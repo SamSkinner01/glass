@@ -25,9 +25,10 @@
 //!
 //! # Server ([`serve`], [`Server`])
 //!
-//! * Binds `0.0.0.0:PORT`; each connection gets its own thread (a task per request, until
-//!   the scheduler exists) and supports keep-alive. Idle connections close after
-//!   [`IDLE_TIMEOUT`].
+//! * Binds `0.0.0.0:PORT`; each connection is served on its own thread and supports
+//!   keep-alive. Idle connections close after [`IDLE_TIMEOUT`]. A thread whose connection
+//!   ends waits for the next one, so a new connection starts a thread only when every
+//!   thread is busy (see [`ConnThreads`]).
 //! * [`Request::path`] excludes the query string and is percent-decoded; [`Request::query`]
 //!   is decoded (`+` is a space) and keeps the first value of a repeated key. Header names
 //!   are lowercase. Bodies may use `content-length` or chunked encoding, up to
@@ -349,6 +350,37 @@ impl Stream {
     fn is_tls(&self) -> bool {
         !matches!(self, Stream::Plain(_))
     }
+}
+
+/// How long a client waits, after a complete response, for the server to close.
+const CLOSE_WAIT: Duration = Duration::from_millis(20);
+
+/// Whether a response's `connection` header says the server will close the connection.
+fn closes(headers: &[(String, String)]) -> bool {
+    find_header(headers, "connection").is_some_and(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case("close")))
+}
+
+/// Waits briefly for the server to close the connection, after a response that ended by its
+/// framing (`content-length`, chunked, or no body). The client asked for
+/// `connection: close`, so the server closes right after the response, and its FIN is
+/// normally already here. Closing second keeps the connection's TIME_WAIT on the server,
+/// not here: a client making many requests would otherwise tie up its ephemeral ports, and
+/// each new `connect` then has to search past them (about 28,000 on Linux by default).
+/// Gives up after [`CLOSE_WAIT`] or the call's deadline, whichever comes first.
+fn await_close(t: &mut Timed) {
+    let mut wait = CLOSE_WAIT;
+    if let Some(d) = t.deadline {
+        wait = wait.min(d.saturating_duration_since(Instant::now()));
+    }
+    if wait.is_zero() || t.s.tcp().set_read_timeout(Some(wait)).is_err() {
+        return;
+    }
+    let mut b = [0u8; 1];
+    let _ = match &mut t.s {
+        Stream::Plain(s) => s.read(&mut b),
+        #[cfg(feature = "tls")]
+        Stream::Tls(s) => s.read(&mut b),
+    };
 }
 
 /// A stream whose every read and write is bounded by an overall deadline.
@@ -673,12 +705,15 @@ fn exchange(
             continue;
         }
         let no_body = method == "HEAD" || status == 204 || status == 304;
+        // Whether the body ended by its framing, before the server closed the connection.
+        let mut framed = true;
         let bytes = if no_body {
             Vec::new()
         } else if let Some(is_chunked) = chunked(&headers) {
             if is_chunked {
                 read_chunked(&mut r, usize::MAX).map_err(body_err)?
             } else {
+                framed = false;
                 read_to_end_lenient(&mut r, usize::MAX).map_err(body_err)?
             }
         } else if let Some(n) = content_length(&headers).map_err(protocol)? {
@@ -686,8 +721,12 @@ fn exchange(
             r.read_exact(&mut b).map_err(|e| io_err(&e))?;
             b
         } else {
+            framed = false;
             read_to_end_lenient(&mut r, usize::MAX).map_err(body_err)?
         };
+        if framed && closes(&headers) && r.buffer().is_empty() {
+            await_close(r.get_mut());
+        }
         return Ok(Response { status, headers, body: String::from_utf8_lossy(&bytes).into_owned() });
     }
 }
@@ -986,6 +1025,61 @@ where
     }
 }
 
+/// The threads of one [`Server::run`] that are waiting for a connection. Starting a thread
+/// for every connection costs more than serving a small request, so a thread whose
+/// connection ends offers itself here. A new connection goes to a waiting thread, and starts
+/// a thread only when none is waiting, so a slow or keep-alive connection never holds up
+/// another. At most [`ConnThreads::MAX_WAITING`] wait; after a burst of connections, the
+/// rest end. When the server stops, the waiting threads end.
+#[derive(Default)]
+pub(crate) struct ConnThreads {
+    /// One slot per waiting thread, and whether the server has stopped.
+    waiting: Mutex<(Vec<std::sync::mpsc::SyncSender<TcpStream>>, bool)>,
+}
+
+impl ConnThreads {
+    /// The most threads kept waiting for a connection.
+    const MAX_WAITING: usize = 64;
+
+    /// Gives `stream` to a waiting thread. Returns it when none is waiting, for the caller to
+    /// start a thread with.
+    pub(crate) fn hand_over(&self, mut stream: TcpStream) -> Option<TcpStream> {
+        loop {
+            let slot = self.waiting.lock().unwrap_or_else(|e| e.into_inner()).0.pop();
+            match slot {
+                None => return Some(stream),
+                Some(tx) => match tx.send(stream) {
+                    Ok(()) => return None,
+                    // That thread has gone; try the next.
+                    Err(std::sync::mpsc::SendError(s)) => stream = s,
+                },
+            }
+        }
+    }
+
+    /// Called by a thread whose connection ended: waits for the next connection, or returns
+    /// `None` when the server has stopped.
+    pub(crate) fn wait_for_next(&self) -> Option<TcpStream> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        {
+            let mut w = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+            if w.1 || w.0.len() >= Self::MAX_WAITING {
+                return None;
+            }
+            w.0.push(tx);
+        }
+        rx.recv().ok()
+    }
+
+    /// The server stopped: wakes every waiting thread to end, and makes busy ones end when
+    /// their connection does.
+    pub(crate) fn close(&self) {
+        let mut w = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        w.1 = true;
+        w.0.clear();
+    }
+}
+
 /// `http.Server`: a bound socket. [`Server::run`] serves it on the calling thread, a thread
 /// per connection; the VM and the native runtime run each request's handler as a task.
 #[derive(Debug)]
@@ -1018,21 +1112,28 @@ impl Server {
     {
         let handler = Arc::new(handler);
         let failure: Arc<Mutex<Option<Panic>>> = Arc::new(Mutex::new(None));
+        let threads = Arc::new(ConnThreads::default());
         for stream in self.listener.incoming() {
             if self.serving.stopping() {
                 break;
             }
             let Ok(stream) = stream else { continue };
-            let (h, f) = (handler.clone(), failure.clone());
+            let Some(stream) = threads.hand_over(stream) else { continue };
+            let (h, f, pool) = (handler.clone(), failure.clone(), threads.clone());
             let stopper = self.serving.stopper();
             std::thread::spawn(move || {
                 let on_panic = |p: Panic| {
                     f.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(p);
                     stopper.stop();
                 };
-                serve_connection(stream, &*h, &on_panic);
+                let mut next = Some(stream);
+                while let Some(stream) = next {
+                    serve_connection(stream, &*h, &on_panic);
+                    next = pool.wait_for_next();
+                }
             });
         }
+        threads.close();
         let panicked = failure.lock().unwrap_or_else(|e| e.into_inner()).take();
         match panicked {
             Some(p) => Err(p),
@@ -1276,6 +1377,48 @@ mod tests {
             get(&caps(&["net"]), "http://no-such-host.invalid/", &[], 1000).unwrap(),
             Err(HttpError::Connect { detail }) if detail.contains("resolve")
         ));
+    }
+
+    #[test]
+    fn connection_threads_are_reused() {
+        let seen = Arc::new(Mutex::new(std::collections::HashSet::new()));
+        let s2 = seen.clone();
+        let (port, stop, t) = start(move |req: Request| {
+            s2.lock().unwrap().insert(std::thread::current().id());
+            echo(req)
+        });
+        let c = local_caps();
+        for _ in 0..30 {
+            assert_eq!(get(&c, &url(port, "/"), &[], 5000).unwrap().unwrap().status, 200);
+        }
+        // One request at a time: a thread whose connection ended takes the next one (unless
+        // the next arrives before it is ready, which is rare).
+        let threads = seen.lock().unwrap().len();
+        assert!(threads <= 15, "30 sequential connections used {threads} threads");
+        stop.stop();
+        t.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn the_client_waits_only_briefly_for_the_server_to_close() {
+        // Says `connection: close` but holds the connection open: the client still returns
+        // soon after the complete response.
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let hold = std::thread::spawn(move || {
+            if let Ok((s, _)) = l.accept() {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let _ = read_head(&mut r);
+                let mut w = s;
+                let _ = w.write_all(b"HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 2\r\n\r\nhi");
+                std::thread::sleep(Duration::from_millis(1000));
+            }
+        });
+        let started = Instant::now();
+        let r = get(&local_caps(), &url(port, "/"), &[], 5000).unwrap().unwrap();
+        assert_eq!(r.body, "hi");
+        assert!(started.elapsed() < Duration::from_millis(500), "took {:?}", started.elapsed());
+        hold.join().unwrap();
     }
 
     #[test]

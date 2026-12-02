@@ -3040,7 +3040,7 @@ A constant whose type comes from its context (an empty collection or `None`) is 
 - One global lock serializes scheduling decisions.
 - Uniqueness checks read counts that other threads may be changing atomically. On x86-64 a racing read can only see a higher count and make an unnecessary copy, but in LLVM's memory model it is a data race.
 
-**Revisit if:** a §10.2 parallel program falls behind Go, a server needs more than about 1,000 concurrent blocking calls, or ADR-096's gate (10,000 tasks blocked on sleep or I/O in under 200 MB) fails natively. The first condition already holds for http_json, which trails Go by about 13% (within §10.2's 1.5× limit). Its time goes to the thread per connection and the helper threads, so an epoll reactor comes first. Work stealing with migration at blocking points and ADR-144's per-value sharing follow.
+**Revisit if:** a §10.2 parallel program falls behind Go, a server needs more than about 1,000 concurrent blocking calls, or ADR-096's gate (10,000 tasks blocked on sleep or I/O in under 200 MB) fails natively. The first condition already holds for http_json, which trails Go by about 13% (within §10.2's 1.5× limit). Its time goes to the thread per connection and the helper threads, so an epoll reactor comes first. Work stealing with migration at blocking points and ADR-144's per-value sharing follow. *(Update, ADR-254: the gap came from the client closing first, not the threads. With that fixed, http_json takes half of Go's time, and the reactor is deferred.)*
 
 ## ADR-237: `glass test --native` runs the VM's test runner, one process per test
 
@@ -3371,3 +3371,42 @@ Correctness is checked by three new differential-corpus programs, each also run 
 - Only the exact expression `s.split(sep).len()` is rewritten. Binding the list first (`let parts = s.split(sep)`) still builds it.
 
 **Revisit if:** binary size or compile time grows noticeably, or a §10.2 program slices tokens longer than 8 characters in its hot loop.
+
+## ADR-254: The HTTP client lets the server close first; server connection threads are reused
+
+**Status:** accepted (defers the epoll reactor planned in ADR-236)
+
+**Context:** In 0.1.0, *http_json* was 3.9× Rust, missing the §10.2 stretch target of 3×. ADR-236 attributed the gap to a thread per connection and planned an epoll reactor. Measuring showed otherwise:
+- System time was 20.9 s for a 3.1 s run (Rust 4.9 s).
+- After a run, about 21,000 connections sat in TIME_WAIT on the client's side, against 9,000 for Rust.
+- The client sends `connection: close` and closed its socket as soon as it had read the body, before the server's FIN arrived. Whichever side closes first keeps the connection's TIME_WAIT for 60 s.
+- On the client, those TIME_WAIT sockets hold ephemeral ports to the same server. Linux's ephemeral range is about 28,000 ports, so every new `connect` searched past thousands of them.
+
+**Decision:**
+- **The client waits for the server's close.** After a response whose framing ended it (a `content-length`, chunked, or no body) and that carries `connection: close`, with nothing more buffered, the client waits for the server to close the connection before closing its own socket. The server closes right after the response, so its FIN is normally already there.
+  - The wait is at most 20 ms, and never past the call's deadline. A server that says `close` but keeps the connection open costs at most that.
+  - The TIME_WAIT then stays on the server, as HTTP/1.1 intends.
+- **Server connection threads are reused.** A thread whose connection ends waits for the next one; up to 64 wait. A new connection goes to a waiting thread, or starts a thread when none is waiting, so a slow or keep-alive connection never holds up another. When the server stops, the waiting threads end.
+- **The epoll reactor is deferred.** With the TIME_WAIT gap fixed, http_json is at half of Go's time, so the reactor would no longer close a measured gap. ADR-236's other revisit conditions still stand: more than about 1,000 concurrent blocking calls, and ADR-096's 10,000-blocked-tasks gate.
+
+**Results** (50,000 requests, 8 clients):
+
+| | Time | System time | Peak memory |
+|---|---|---|---|
+| Before | 3.07 s | 20.9 s | 17.4 MiB |
+| After | **1.43 s** | 7.3 s | 14.9 MiB |
+| Rust | 0.87 s | 4.9 s | 2.2 MiB |
+| Go | 3.00 s | 7.7 s | 17.4 MiB |
+
+- After the change, client-side TIME_WAIT is 2 sockets.
+- Glass is now **1.65× Rust** and **0.48× Go**.
+- Thread reuse alone is worth 1.59 s → 1.43 s, and 17.4 → 14.9 MiB.
+
+**Why:** O5 and P10. The fix sits in std.http, so every Glass program that makes many requests benefits, on the VM too, not only this benchmark.
+
+**Trade-offs:**
+- A client talking to a server that announces `close` and then holds the connection open loses up to 20 ms per request.
+- Up to 64 idle threads stay parked between bursts.
+- The servers still use one thread per connection.
+
+**Revisit if:** a server needs thousands of concurrent connections (ADR-236's reactor), or a well-behaved server is seen to delay its close.
