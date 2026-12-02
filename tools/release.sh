@@ -45,11 +45,13 @@ curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key > /etc/apt/trusted.gpg.d/a
 echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main" > /etc/apt/sources.list.d/llvm.list
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends llvm-22-dev >/dev/null
-if [ ! -x /root/.cargo/bin/cargo ]; then
-    curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable
+# Rust lives in the glass-release-cargo volume, toolchains included.
+export CARGO_HOME=/root/.cargo RUSTUP_HOME=/root/.cargo/rustup PATH=/root/.cargo/bin:$PATH
+if ! rustup run stable cargo --version >/dev/null 2>&1; then
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable --no-modify-path
 fi
-export PATH=/root/.cargo/bin:$PATH
 rustup update -q stable >/dev/null
+rustup default stable >/dev/null
 cd /src
 export LLVM_CONFIG=/usr/lib/llvm-22/bin/llvm-config GLASS_LLVM_STATIC=1 CARGO_TARGET_DIR=/target
 cargo fetch --locked -q
