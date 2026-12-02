@@ -50,7 +50,7 @@ export CARGO_HOME=/root/.cargo RUSTUP_HOME=/root/.cargo/rustup PATH=/root/.cargo
 if ! rustup run stable cargo --version >/dev/null 2>&1; then
     curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable --no-modify-path
 fi
-rustup update -q stable >/dev/null
+rustup update --no-self-update stable >/dev/null 2>&1
 rustup default stable >/dev/null
 cd /src
 export LLVM_CONFIG=/usr/lib/llvm-22/bin/llvm-config GLASS_LLVM_STATIC=1 CARGO_TARGET_DIR=/target
