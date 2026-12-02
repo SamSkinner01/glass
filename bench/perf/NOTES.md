@@ -36,23 +36,34 @@ program, so the worst-program rows matter as much as the means.
 - *shared_map_scan* peaks lower than every other version. Each entry takes 24 bytes in the
   entry array plus an 8-byte index slot, and the tasks share the map instead of copying it.
   *tokenizer* peaks at about half of Go's memory: each token holds its short text inline.
+- *sort_records* (0.42× Go, 0.52× Rust, 0.65× C) sorts the records themselves, in place,
+  with a 32-bit starting position per record to stay stable (ADR-256). Partitions scan
+  memory in order. The key `(r.score, r.id)` only reads fields, so it is computed at each
+  comparison and no key array is built. Rust's `sort_by_key` is a stable merge sort with a
+  scratch buffer, which is also why it peaks at 2.3× Glass's memory. Glass's 1.10× Go's
+  memory is the position array.
+- *Huge pages.* Blocks of 4 MiB or more ask for transparent huge pages (ADR-256), which the
+  usual `madvise` setting otherwise gives nobody. Glass's json and tokenizer each run about
+  20% faster for it, because they read big buffers at random. The Rust, Go and C versions
+  run without huge pages.
 
 **Where Glass is slower, and why** (classified as §10.2 asks: (a) a code generator or
 optimizer gap, (b) a runtime gap, (c) the language rules it out):
 
-- *fib*, 1.6× Rust and 3.5× C (a stretch-target miss): (c). The language keeps Int overflow
+- *fib*, 1.8× Rust and 3.7× C (the one stretch-target miss): (c). The language keeps Int overflow
   checks in release builds. `fib(n - 1) + fib(n - 2)` becomes `llvm.sadd.with.overflow`
   plus a branch, which stops the accumulator-recursion and unrolling transforms that Rust
   (unchecked `+` in release) and GCC apply. This is the documented price of objective 1, so
-  no ADR is proposed. Glass beats Go here.
-- *par_map*, 2.1× Rust and 1.5× C: (c), as fib. The Collatz step `3 * n + 1` and the
+  no ADR is proposed. Glass beats Go here. (0.1.0 measured 29 ms; the code is
+  byte-identical, but ADR-255's smaller runtime moved it to a different alignment.)
+- *par_map*, 1.9× Rust and 1.1× C: (c), as fib. The Collatz step `3 * n + 1` and the
   chain counter are overflow-checked in Glass and unchecked in Rust and C. Glass beats Go.
 - *nbody*, 1.4× Rust: (a). Every `bodies[i].f` access is bounds-checked and every update
   re-checks that the list is unique (copy-on-write). Type-based alias information for list
   headers removed most reloads; the remaining gap is the checks Rust hoists by iterating
   slices. Plan: hoist uniqueness checks out of loops when the list can't be shared inside
   them (a local owned list), and range-check `0..n` loops once.
-- *k_nucleotide*, 1.43× Go (the worst program against Go), 1.24× Rust and 2.1× C, and
+- *k_nucleotide*, 1.33× Go (the worst program against Go), 1.16× Rust and 2.0× C, and
   1.3× Go's memory: (b). Counting is fused into one
   lookup per k-mer (ADR-248), so what's left is the map's layout. A lookup in a big map
   probes the index array and then visits the entry array: two cache misses where Go's Swiss
@@ -60,38 +71,37 @@ optimizer gap, (b) a runtime gap, (c) the language rules it out):
   keeps 15 bytes inline), which costs an allocation per step and a third miss when keys are
   compared; each of those keys also carries a 72-byte string header, which is the memory
   gap. Plan: a Swiss-table layout with the keys next to their control bytes.
-- *sort_records*, 1.25× Rust and 1.6× C, and 1.55× Go's memory: (b). `sorted_by` computes
-  every key first, sorts an index array by calling the key type's comparison function, then
-  permutes the records in place. Rust and C compare inline, and Go sorts the records
-  themselves without a key array. Plan: generate a comparison specialized to the key type
-  and call it from a sort loop compiled with the program.
-- *json*, 1.4× Rust: (b). Rust's version is a hand-written typed reader (what serde's
+- *json*, 1.07× Rust: (b). Rust's version is a hand-written typed reader (what serde's
   derive generates) that makes one pass. Glass's fast path makes two (check, then build) and
   parses numbers through `str::parse`; `json.encode` still goes through the VM's encoder.
 - *regex_log*, 2.9× Rust: (b), and not a like-for-like comparison. Rust's std has no regex,
   so its version matches the pattern by hand. Glass hands each line to the regex engine
   through the effect bridge (ADR-234), which copies it into a VM string.
-- *tokenizer*, 1.2× Go, 3.8× Rust and 3.1× C (stretch-target misses): (a), with (c)
-  behind it. Glass walks the text with `src.slice(start: i, end: i + 1)` and compares
-  one-character Strings, because String has no byte or character indexing (ADR-023). Each
-  step is a runtime call that returns a 16-byte String, built in registers from the
-  string's position cursor, and each comparison is a string comparison compiled inline.
-  The others index bytes. Plan: inline the ASCII case of `slice` into generated code, so a
-  one-character slice and its comparisons become a byte load and byte compares.
-- *http_json*, 1.13× Go and 3.9× Rust (a stretch-target miss): (b). The runtime's
-  server reads each request on a thread per connection and runs each blocking call on a
-  helper thread (no epoll yet, ADR-236). Each request and response also crosses the effect
-  bridge. Rust's version is a minimal server with no routing or header handling.
-- *shared_map_scan*, 2.1× C: (b), the map layout again. C's hand-written table keeps keys and
+- *tokenizer*, 0.73× Go, 2.2× Rust and 1.8× C: (c), with (a) behind it. Glass walks the
+  text with `src.slice(start: i, end: i + 1)` and compares one-character Strings, because
+  String has no byte or character indexing (ADR-023). The others index bytes. Since 0.1.1,
+  slices of 1 to 8 characters, one-character `contains` and `split(sep).len()` are inline
+  or fused (ADR-253), so a step is a byte load and byte compares. What's left is building
+  each token's String and the per-token map updates.
+- *http_json*, 0.48× Go and 1.7× Rust: (b). Until 0.1.1 the client closed each connection
+  before the server did, which left every connection's TIME_WAIT on the client's
+  ephemeral ports, and `connect` slowed down searching past them (ADR-254). Now the
+  server's side holds it. What's left is the thread per connection, the helper thread per
+  blocking call (no epoll, ADR-236) and the effect bridge each request and response
+  crosses. Rust's version is a minimal server with no routing or header handling.
+- *shared_map_scan*, 1.6× C: (b), the map layout again. C's hand-written table keeps keys and
   values in the probe array. Glass beats Rust and Go.
-- *mandelbrot*, 1.02× Go: within run-to-run noise (Rust ran it in 768 ms here and in
+- *mandelbrot*, 1.07× Go: within run-to-run noise (Rust ran it in 768 ms here and in
   906 ms in the previous run), so there is no gap left to classify.
-- *word_freq*, 1.05× Rust: (b). `to_lower` and `split_whitespace` copy every line.
+- *word_freq*, 1.12× Rust (1.05× in 0.1.0, with the same code generator for this program,
+  so code placement is the likely difference): (b). `to_lower` and `split_whitespace` copy every line.
   Plan: make `split_whitespace` on a unique string return slices of it.
-- **Small programs' memory** (fib, nbody, fannkuch, mandelbrot, par_map: 3.2 to 3.5 MiB
-  against Go's 2.1 to 2.6 MiB): (b). The executable carries the VM's codecs, the TLS stack and the
-  runtime's type table, and the allocator maps its first chunk at startup. None of it
-  grows with the input.
+- **Small programs' memory** (fib, nbody, fannkuch, mandelbrot, par_map: 2.4 to 2.9 MiB
+  against Go's 2.1 to 2.7 MiB; 3.2 to 3.5 MiB in 0.1.0): (b). Since 0.1.1, executables link
+  `libm` only when they call it, and only test executables carry the test runner (ADR-255).
+  What's left is code that runs at startup (the OS sandbox, the runtime's start) and Rust
+  std's backtrace symbolizer. The kernel maps an executable's code 64 KiB at a time, so
+  resident size follows total code size. None of it grows with the input.
 
 **What the newer programs measure** (k_nucleotide through par_map). Each has Glass, Rust and
 Go versions, and all but json and http_json have a C version too (a JSON codec or an HTTP
@@ -141,7 +151,8 @@ the comparison fair:
   answers. Four method choices:
   - Every request uses a fresh connection (`connection: close`), because `std.http`'s
     client has no keep-alive. The Go client is set up the same way (`DisableKeepAlives`),
-    so each version measures connection setup plus the handler.
+    so each version measures connection setup plus the handler. Glass's client waits for
+    the server to close first (ADR-254), so TIME_WAIT stays on the server's side.
   - The server and the clients share one process, so `run.py` times this program like the
     others.
   - Glass's server binds 0.0.0.0, because `http.serve` takes only a port; the others bind

@@ -1,0 +1,82 @@
+// Sorting (ADR-256): projection keys, which compare the items in place, against computed
+// keys, which go through a key array, and sorted() on ints, strings, tuples and floats,
+// with many ties. Every sort must be stable.
+struct Rec {
+    id: Int,
+    name: String,
+    score: Int,
+    weight: Float,
+}
+
+fn make(n: Int, spread: Int, seed: Int) -> List[Rec] {
+    var out: List[Rec] = []
+    var s = seed
+    for i in 0..n {
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let k = ((s >> 33) & 0x7FFFFFFF) % spread
+        out.push(Rec { id: i, name: "n${k % 7}", score: k, weight: (k % 5).to_float() / 2.0 })
+    }
+    out
+}
+
+fn ids(rs: List[Rec]) -> List[Int] {
+    rs.map(fn(r) => r.id)
+}
+
+/// Every projection key gives the same order as the same key computed (not projected), which
+/// the runtime sorts by a key array: both are stable sorts.
+fn check(rs: List[Rec]) -> Int {
+    let a = ids(rs.sorted_by(fn(r) => r.score))
+    let a2 = ids(rs.sorted_by(fn(r) => r.score + 0))
+    assert(a == a2)
+    let b = ids(rs.sorted_by(fn(r) => (r.name, r.score)))
+    let b2 = ids(rs.sorted_by(fn(r) => (r.name + "", r.score + 0)))
+    assert(b == b2)
+    let c = ids(rs.sorted_by(fn(r) => r.weight))
+    let c2 = ids(rs.sorted_by(fn(r) => r.weight + 0.0))
+    assert(c == c2)
+    let d = ids(rs.sorted_by(fn(r) => r.name))
+    let d2 = ids(rs.sorted_by(fn(r) => r.name + ""))
+    assert(d == d2)
+    // Dying receivers sort in place.
+    let e = ids(make(n: rs.len(), spread: 3, seed: 9).sorted_by(fn(r) => (r.score, r.name)))
+    let e2 = ids(make(n: rs.len(), spread: 3, seed: 9).sorted_by(fn(r) => (r.score + 0, r.name)))
+    assert(e == e2)
+    a.fold(0, fn(acc, x) => (acc * 31 + x) % 1000000007) + b.len() + c.len() + d.len() + e.len()
+}
+
+fn main() uses io {
+    var total = 0
+    for n in [0, 1, 2, 3, 5, 16, 17, 18, 33, 100, 1000, 5000] {
+        for spread in [1, 2, 3, 10, 1000000] {
+            total = (total + check(make(n: n, spread: spread, seed: n * 7 + spread))) % 1000000007
+        }
+    }
+    // Already sorted, reversed, and all equal: quicksort's bad cases.
+    let sorted = make(n: 3000, spread: 1000000, seed: 5).sorted_by(fn(r) => r.score + 0)
+    total = (total + check(sorted)) % 1000000007
+    total = (total + check(sorted.reversed())) % 1000000007
+    print("ok ${total}")
+    more()
+}
+
+test "projection sorts are stable" for n: Int in 0..300, spread: Int in 1..20, seed: Int {
+    let _ = check(make(n: n, spread: spread, seed: seed))
+}
+
+fn plain_sorts(n: Int, seed: Int) -> String {
+    let rs = make(n: n, spread: 50, seed: seed)
+    let ints = rs.map(fn(r) => r.score).sorted()
+    let strs = rs.map(fn(r) => "${r.name}${r.score % 3}").sorted()
+    let tups = rs.map(fn(r) => (r.score % 4, r.name)).sorted()
+    // 0.0 and -0.0 compare equal but print differently: their order shows stability.
+    let zs = rs.map(fn(r) => if r.score % 2 == 0 { 0.0 } else { -0.0 }).sorted()
+    let fs = rs.map(fn(r) => r.weight - 1.0).sorted()
+    "${ints.take(5)} ${strs.take(3)} ${tups.take(3)} ${zs.take(6)} ${fs.skip(fs.len() - 3)} ${ints.len()}"
+}
+
+fn more() uses io {
+    for n in [0, 1, 2, 17, 100, 2000] {
+        print(plain_sorts(n: n, seed: n + 1))
+    }
+}

@@ -303,6 +303,21 @@ fn map(size: usize) -> *mut u8 {
     p.cast()
 }
 
+/// Blocks this large or larger are backed by 2 MiB pages where the system allows it.
+const HUGE_MIN: usize = 4 << 20;
+
+/// Asks for 2 MiB pages for the block `p` of `size` bytes, if it is at least [`HUGE_MIN`]
+/// (ADR-256). A big list or map is read at random places (a sort, a lookup), and with 4 KiB
+/// pages nearly every such read also misses the TLB. Under the common `madvise` setting of
+/// transparent huge pages, nothing gets them unless asked. The cost is at most one partly
+/// used 2 MiB page per block. A refusal (THP off, an old kernel) changes nothing.
+fn huge(p: *mut u8, size: usize) -> *mut u8 {
+    if size >= HUGE_MIN {
+        unsafe { libc::madvise(p.cast(), round_page(size), libc::MADV_HUGEPAGE) };
+    }
+    p
+}
+
 #[inline(always)]
 fn round_page(size: usize) -> usize {
     (size + PAGE - 1) & !(PAGE - 1)
@@ -354,7 +369,7 @@ pub unsafe fn alloc(size: usize) -> *mut u8 {
     let size = size.max(1);
     count(1);
     if size > MEDIUM_MAX {
-        return map(round_page(size));
+        return huge(map(round_page(size)), size);
     }
     let c = class_of(size);
     HEAP.with(|h| {
@@ -400,6 +415,9 @@ pub unsafe fn realloc(p: *mut u8, old: usize, new: usize) -> *mut u8 {
         let q = libc::mremap(p.cast(), round_page(o), round_page(n), libc::MREMAP_MAYMOVE);
         if q == libc::MAP_FAILED {
             out_of_memory(n);
+        }
+        if o < HUGE_MIN {
+            return huge(q.cast(), n);
         }
         return q.cast();
     }

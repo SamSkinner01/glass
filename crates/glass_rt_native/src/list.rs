@@ -377,9 +377,7 @@ pub unsafe extern "C" fn glass_rt_list_sort(
     }
     glass_rt_list_unique(slot, ti);
     let l = *slot;
-    let size = (*ti).size as usize;
-    let base = data(l);
-    sort_indexed(base, size, n, |x, y| cmp(base.add(x * size), base.add(y * size)).cmp(&0));
+    sort_in_place(data(l), (*ti).size as usize, n, None, cmp);
 }
 
 /// Sorts `*slot` by precomputed keys (`keys` holds one key of `ksize` bytes per item).
@@ -397,53 +395,199 @@ pub unsafe extern "C" fn glass_rt_list_sort_by_keys(
     }
     glass_rt_list_unique(slot, ti);
     let l = *slot;
-    let size = (*ti).size as usize;
-    let ks = ksize as usize;
-    sort_indexed(data(l), size, n, |x, y| cmp(keys.add(x * ks), keys.add(y * ks)).cmp(&0));
+    // The key list is a temporary the caller frees as a whole, so its order doesn't matter.
+    sort_in_place(data(l), (*ti).size as usize, n, Some((keys.cast_mut(), ksize as usize)), cmp);
 }
 
-/// Stable-sorts the `n` items of `size` bytes at `base` by `order` on their indices: sorts
-/// an index array (32-bit when it fits), then permutes the items in place.
-unsafe fn sort_indexed(base: *mut u8, size: usize, n: usize, order: impl Fn(usize, usize) -> std::cmp::Ordering) {
-    if n <= u32::MAX as usize {
-        let mut idx: Vec<u32> = (0..n as u32).collect();
-        idx.sort_by(|&x, &y| order(x as usize, y as usize));
-        permute(base, size, &idx);
-    } else {
-        let mut idx: Vec<usize> = (0..n).collect();
-        idx.sort_by(|&x, &y| order(x, y));
-        permute(base, size, &idx);
+/// `sorted_by(key)` with a projection key (ADR-256): stable-sorts the list in `*slot` (made
+/// unique first) by `cmp`, which compares two items by their keys.
+#[no_mangle]
+pub unsafe extern "C" fn glass_rt_list_sort_by_cmp(
+    slot: *mut *mut ListObj,
+    ti: *const TypeInfo,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+) {
+    let n = (**slot).len as usize;
+    if n < 2 {
+        return;
+    }
+    glass_rt_list_unique(slot, ti);
+    let l = *slot;
+    sort_in_place(data(l), (*ti).size as usize, n, None, cmp);
+}
+
+/// An item's position before sorting.
+trait Pos: Copy + Ord {
+    fn at(i: usize) -> Self;
+}
+impl Pos for u32 {
+    fn at(i: usize) -> Self {
+        i as u32
+    }
+}
+impl Pos for u64 {
+    fn at(i: usize) -> Self {
+        i as u64
     }
 }
 
-/// Reorders `n = idx.len()` items of `size` bytes so item `i` becomes old item `idx[i]`,
-/// in place: follows each cycle of the permutation with one item of scratch space and a
-/// bit per item.
-unsafe fn permute<I: Copy + TryInto<usize>>(base: *mut u8, size: usize, idx: &[I]) {
-    let at = |k: usize| -> usize { idx[k].try_into().unwrap_or(0) };
-    let n = idx.len();
-    let mut done = vec![0u64; n.div_ceil(64)];
-    let mut tmp: Vec<u8> = vec![0; size];
-    let t = tmp.as_mut_ptr();
-    for i in 0..n {
-        if done[i / 64] & (1 << (i % 64)) != 0 {
-            continue;
+/// Stable-sorts the `n` items of `size` bytes at `base`, moving the items themselves, as
+/// Go's and C's sorts do. `cmp` compares two items, or, given `keys` (`n` keys of `ksize`
+/// bytes, one per item, which move with their items), two keys.
+///
+/// Each item also carries its starting position in a side array, and ties break on it:
+/// every item then compares distinct, so this unstable sort (quicksort, insertion sort for
+/// short ranges, heapsort if quicksort goes too deep) gives exactly the stable order.
+/// Partitions scan memory in order, so a list much bigger than the cache sorts at memory
+/// speed, with no index array to chase (ADR-256).
+unsafe fn sort_in_place(
+    base: *mut u8,
+    size: usize,
+    n: usize,
+    keys: Option<(*mut u8, usize)>,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+) {
+    fn run<P: Pos, const KEYS: bool>(s: Sorter<P, KEYS>, n: usize) {
+        let depth = 2 * (usize::BITS - n.leading_zeros()) as usize;
+        unsafe { s.quicksort(0, n, depth) }
+    }
+    let (keys, ksize) = keys.unwrap_or((ptr::null_mut(), 0));
+    if n <= u32::MAX as usize {
+        let mut pos: Vec<u32> = (0..n).map(Pos::at).collect();
+        let pos = pos.as_mut_ptr();
+        match keys.is_null() {
+            true => run(Sorter::<u32, false> { base, size, keys, ksize, pos, cmp }, n),
+            false => run(Sorter::<u32, true> { base, size, keys, ksize, pos, cmp }, n),
         }
-        done[i / 64] |= 1 << (i % 64);
-        if at(i) == i {
-            continue;
+    } else {
+        let mut pos: Vec<u64> = (0..n).map(Pos::at).collect();
+        let pos = pos.as_mut_ptr();
+        match keys.is_null() {
+            true => run(Sorter::<u64, false> { base, size, keys, ksize, pos, cmp }, n),
+            false => run(Sorter::<u64, true> { base, size, keys, ksize, pos, cmp }, n),
         }
-        ptr::copy_nonoverlapping(base.add(i * size), t, size);
-        let mut j = i;
-        loop {
-            let k = at(j);
-            if k == i {
-                ptr::copy_nonoverlapping(t, base.add(j * size), size);
+    }
+}
+
+/// `KEYS`: compare `keys` (which move with the items); otherwise the items themselves.
+struct Sorter<P, const KEYS: bool> {
+    base: *mut u8,
+    size: usize,
+    keys: *mut u8,
+    ksize: usize,
+    pos: *mut P,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+}
+
+impl<P: Pos, const KEYS: bool> Sorter<P, KEYS> {
+    /// Whether item `i` sorts before item `j`.
+    #[inline(always)]
+    unsafe fn less(&self, i: usize, j: usize) -> bool {
+        let (a, b) = if KEYS {
+            (self.keys.add(i * self.ksize), self.keys.add(j * self.ksize))
+        } else {
+            (self.base.add(i * self.size), self.base.add(j * self.size))
+        };
+        match (self.cmp)(a, b) {
+            0 => *self.pos.add(i) < *self.pos.add(j),
+            c => c < 0,
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn swap(&self, i: usize, j: usize) {
+        if i == j {
+            return;
+        }
+        ptr::swap_nonoverlapping(self.base.add(i * self.size), self.base.add(j * self.size), self.size);
+        if KEYS {
+            ptr::swap_nonoverlapping(self.keys.add(i * self.ksize), self.keys.add(j * self.ksize), self.ksize);
+        }
+        ptr::swap(self.pos.add(i), self.pos.add(j));
+    }
+
+    /// Sorts items `lo..hi`.
+    unsafe fn quicksort(&self, mut lo: usize, mut hi: usize, mut depth: usize) {
+        while hi - lo > 16 {
+            if depth == 0 {
+                self.heapsort(lo, hi);
+                return;
+            }
+            depth -= 1;
+            // Median of three, moved to `lo` as the pivot.
+            let mid = lo + (hi - lo) / 2;
+            let (a, b, c) = (lo + 1, mid, hi - 1);
+            let m = if self.less(a, b) {
+                if self.less(b, c) { b } else if self.less(a, c) { c } else { a }
+            } else if self.less(a, c) {
+                a
+            } else if self.less(b, c) {
+                c
+            } else {
+                b
+            };
+            self.swap(lo, m);
+            // Hoare partition around the pivot at `lo`; no two items are equal.
+            let (mut i, mut j) = (lo + 1, hi - 1);
+            loop {
+                while i <= j && self.less(i, lo) {
+                    i += 1;
+                }
+                while j >= i && self.less(lo, j) {
+                    j -= 1;
+                }
+                if i >= j {
+                    break;
+                }
+                self.swap(i, j);
+                i += 1;
+                j -= 1;
+            }
+            self.swap(lo, j);
+            // Recurse into the smaller side, loop on the larger.
+            if j - lo < hi - (j + 1) {
+                self.quicksort(lo, j, depth);
+                lo = j + 1;
+            } else {
+                self.quicksort(j + 1, hi, depth);
+                hi = j;
+            }
+        }
+        self.insertion_sort(lo, hi);
+    }
+
+    unsafe fn insertion_sort(&self, lo: usize, hi: usize) {
+        for i in lo + 1..hi {
+            let mut j = i;
+            while j > lo && self.less(j, j - 1) {
+                self.swap(j, j - 1);
+                j -= 1;
+            }
+        }
+    }
+
+    unsafe fn heapsort(&self, lo: usize, hi: usize) {
+        let n = hi - lo;
+        let sift = |mut root: usize, end: usize| loop {
+            let mut child = 2 * root + 1;
+            if child >= end {
                 break;
             }
-            ptr::copy_nonoverlapping(base.add(k * size), base.add(j * size), size);
-            done[k / 64] |= 1 << (k % 64);
-            j = k;
+            if child + 1 < end && self.less(lo + child, lo + child + 1) {
+                child += 1;
+            }
+            if !self.less(lo + root, lo + child) {
+                break;
+            }
+            self.swap(lo + root, lo + child);
+            root = child;
+        };
+        for i in (0..n / 2).rev() {
+            sift(i, n);
+        }
+        for end in (1..n).rev() {
+            self.swap(lo, lo + end);
+            sift(0, end);
         }
     }
 }

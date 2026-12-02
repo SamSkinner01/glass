@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "glass_check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "glass_pkg",
@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "glass_cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "glass_check",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "glass_codegen"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_check",
  "glass_diag",
@@ -414,14 +414,14 @@ dependencies = [
 
 [[package]]
 name = "glass_diag"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "glass_fmt"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "glass_syntax",
@@ -429,14 +429,14 @@ dependencies = [
 
 [[package]]
 name = "glass_ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
 ]
 
 [[package]]
 name = "glass_lower"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_check",
  "glass_diag",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "glass_lsp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_check",
  "glass_diag",
@@ -463,11 +463,11 @@ dependencies = [
 
 [[package]]
 name = "glass_opt"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "glass_pkg"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "glass_syntax",
@@ -479,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "glass_rt_native"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "glass_ir",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "glass_runtime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "httparse",
  "indexmap",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "glass_sandbox"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_runtime",
  "libc",
@@ -513,11 +513,11 @@ dependencies = [
 
 [[package]]
 name = "glass_std"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "glass_syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "serde_json",
@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "glass_vm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glass_diag",
  "glass_ir",

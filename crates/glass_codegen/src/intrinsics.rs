@@ -75,6 +75,33 @@ impl Cg<'_> {
         self.val(format!("load {ty}, ptr {res}"))
     }
 
+    /// The key function of `sorted_by(key)`, when `key` is a literal function with no captures
+    /// whose body only reads fields of its parameter and builds tuples of them, as in
+    /// `fn(r) => (r.score, r.id)`. Such a key can't panic and has no effects, so computing it
+    /// at every comparison, instead of once per element, can't be observed.
+    pub(crate) fn projection_key(&self, key: &Operand) -> Option<FuncId> {
+        let l = key.local()?;
+        let f = self.m.func(self.cur?);
+        let mut defs = f.blocks.iter().flat_map(|b| &b.insts).filter(|i| match &i.kind {
+            InstKind::Assign(d, _) => *d == l,
+            InstKind::CallMut { dst, .. } => *dst == Some(l),
+            _ => false,
+        });
+        let (Some(def), None) = (defs.next(), defs.next()) else { return None };
+        let InstKind::Assign(_, Rvalue::Closure(g, caps)) = &def.kind else { return None };
+        let gf = self.m.func(*g);
+        if !caps.is_empty() || gf.ncaptures != 0 || gf.nparams != 1 || gf.var_self || gf.blocks.len() != 1 {
+            return None;
+        }
+        let b = &gf.blocks[0];
+        let plain = b.insts.iter().all(|i| match &i.kind {
+            InstKind::Assign(_, Rvalue::Use(_) | Rvalue::Tuple(_)) => true,
+            InstKind::Assign(_, Rvalue::Read(p)) => p.proj.iter().all(|s| matches!(s, Proj::Field(_))),
+            _ => false,
+        });
+        (plain && matches!(b.term, Terminator::Return(_))).then_some(*g)
+    }
+
     fn one_stage(&mut self, plan: &FnPlan, src: &Operand, stages: Vec<ChainStage>, sink: ChainSink, t: TypeId) -> String {
         let c = Chain { source: ChainSource::List(src.clone()), stages, sink };
         crate::chain::emit_chain(self, plan, &c, t)
@@ -443,6 +470,21 @@ impl Cg<'_> {
                 let size = self.lay.get(et).size;
                 let cmp = self.helper(crate::emit::Helper::PCmpTotal, et);
                 self.val(format!("call zeroext i1 @glass_rt_list_is_sorted(ptr {l}, i64 {size}, ptr {cmp})"))
+            }
+            ListSortedBy if self.projection_key(&a[1]).is_some() => {
+                // The key is a projection of the element: compare elements through it, with no
+                // array of keys (ADR-256).
+                let g = self.projection_key(&a[1]).expect("checked");
+                let lt = self.arg_ty(&a[0], t);
+                let et = self.lay.types.list_elem(lt).unwrap_or(TypeId::UNIT);
+                let l = self.operand(plan, &a[0], lt, Mode::Consume);
+                let slot = self.spill("ptr", &l);
+                let ti = self.ti(et);
+                let site = self.site();
+                self.sort_sites.entry(g.0).or_insert(site);
+                let cmp = self.helper(crate::emit::Helper::SortBy(g.0), et);
+                self.emit(format!("call void @glass_rt_list_sort_by_cmp(ptr {slot}, ptr {ti}, ptr {cmp})"));
+                self.val(format!("load ptr, ptr {slot}"))
             }
             ListSortedBy => {
                 let lt = self.arg_ty(&a[0], t);

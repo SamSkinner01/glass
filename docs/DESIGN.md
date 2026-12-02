@@ -3444,3 +3444,47 @@ For comparison, peak memory is 2,096 KiB for C, 2,132 KiB for Go and 2,196 KiB f
 - `GLASS_CC` linkers must accept `-Wl,--as-needed`. All of cc, gcc, clang, lld and mold do.
 
 **Revisit if:** small-program memory becomes a target. Ordering startup code together at link time (`--section-ordering-file`, binutils 2.43+) would shrink the resident share further.
+
+## ADR-256: Native sorts move the items in place, projection keys need no key array, and big blocks ask for huge pages
+
+**Status:** accepted
+
+**Context:** In 0.1.0, *sort_records* (10 million 40-byte records sorted by `(r.score, r.id)`) took 2.6 s and 608 MB, against Go's 2.7 s and 394 MB.
+- `sorted_by` computed every key into an array (160 MB).
+- It then stable-sorted a 32-bit index array (40 MB, plus 20 MB of merge scratch) by reading `keys[i]`, and finally permuted the records.
+- Go sorts the records themselves. A first attempt that compared records through the key function, still via an index array, cut memory to 452 MB but slowed the sort to 3.4 s. Every comparison then reached into 400 MB at random.
+
+**Decision:**
+- **In-place sorts.** `sorted()`, `sorted_by` and `sorted_by` with a key array all sort the items themselves: an introsort (median-of-three quicksort, insertion sort below 17 items, heapsort past a depth of 2·log₂ n).
+  - The introsort is unstable, so each item carries its starting position in a 32-bit side array (64-bit past 2³² items), and ties break on that position. No two items then compare equal, so the result is exactly the stable order.
+  - Keys, when there are any, move with their items.
+  - Partitions scan memory in order, which is what makes Go's and C's sorts fast on large arrays.
+- **Projection keys.** When the key is a literal function with no captures whose body only reads fields of its parameter and builds tuples of them (`fn(r) => (r.score, r.id)`), codegen emits a comparator that calls it on both items. No key array is built.
+  - Such a key can't panic and has no effects, so computing it at every comparison instead of once per item can't be observed.
+  - Any other key, including `-r.stars` (negation can overflow) or `r.name.to_lower()`, still goes through a key array.
+- **Huge pages for big blocks.** Blocks of 4 MiB or more are `madvise(MADV_HUGEPAGE)`, including a block that grows past 4 MiB through `mremap`. Most Linux systems ship transparent huge pages in `madvise` mode, so nothing gets 2 MiB pages unless it asks. With 4 KiB pages, a random read into a big list or map nearly always misses the TLB as well as the cache.
+
+**Results** (*sort_records*, 10 million records):
+
+| Version | Time | Peak memory |
+|---|---|---|
+| 0.1.0 | 2.61 s | 608 MB |
+| Key array, with huge pages, index sort | 2.04 s | 609 MB |
+| Projection comparator, index sort | 2.81 s | 453 MB |
+| Projection comparator, in place (this ADR) | **1.13 s** | **433 MB** |
+| Computed key, in place (this ADR) | 1.42 s | 589 MB |
+| Go | 2.71 s | 394 MB |
+| Rust | 2.16 s | 1,018 MB |
+
+- Glass's *sort_records* is now 0.42× Go's time and 1.10× its memory.
+- Across the suite, huge pages make *json* and *tokenizer* about 20% faster. A run with huge pages disabled for the process (`PR_SET_THP_DISABLE`) leaves *k_nucleotide*, *word_freq* and *csv_groupby* unchanged within noise, and no program is slower with them. The suite's geometric mean moved from 0.81× to 0.69× Go's time and from 0.92× to 0.79× Go's memory across 0.1.1 (ADR-253 to ADR-256 together).
+- Correctness is checked by a new differential-corpus program (`sorts`) and its property test. They compare projection-key sorts against the same keys computed (`r.score + 0`), and `sorted()` against the VM, on ints, strings, tuples and floats with many ties. Stability is visible in the order of `0.0` and `-0.0`.
+
+**Why:** O5. The sorts did more memory traffic than the problem needs. The language's semantics (stable `sorted_by`, keys computed once) are unchanged wherever a difference could be observed.
+
+**Trade-offs:**
+- Introsort makes O(n log n) calls to the comparison function where the old merge sort on an index array made fewer on presorted input. Already-sorted input is now about as fast as random input, not faster.
+- Huge pages may round a big block's resident size up by at most one 2 MiB page.
+- The projection test is syntactic, so an equivalent key written differently, such as through a helper function, takes the key-array path.
+
+**Revisit if:** a §10.2 program sorts presorted data in its hot path (add run detection), or huge pages are seen to raise peak memory measurably.

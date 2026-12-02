@@ -42,6 +42,9 @@ pub enum Helper {
     TypeInfo,
     /// Makes the box of variant `k` unique: `(ptr payload_slot) -> ptr box`.
     BoxUnique(u32),
+    /// Compares two elements by the key function `g` (a projection: see
+    /// `Cg::projection_key`): `(ptr a, ptr b) -> i32`.
+    SortBy(u32),
 }
 
 pub struct Cg<'m> {
@@ -70,6 +73,8 @@ pub struct Cg<'m> {
     strobjs: HashMap<String, String>,
     sites: HashMap<(u32, u32, u32), String>,
     pub helpers: HashMap<(Helper, TypeId), String>,
+    /// The call site a [`Helper::SortBy`] comparator passes its key function.
+    pub sort_sites: HashMap<u32, String>,
     queue: Vec<(Helper, TypeId)>,
     thunks: HashMap<FuncId, String>,
     thunk_queue: Vec<FuncId>,
@@ -210,6 +215,7 @@ impl<'m> Cg<'m> {
             strobjs: HashMap::new(),
             sites: HashMap::new(),
             helpers: HashMap::new(),
+            sort_sites: HashMap::new(),
             queue: Vec::new(),
             thunks: HashMap::new(),
             thunk_queue: Vec::new(),
@@ -432,6 +438,7 @@ impl<'m> Cg<'m> {
             Helper::PShow => format!("@\"gh.pshow.{}\"", t.0),
             Helper::TypeInfo => format!("@\"ti.{}\"", t.0),
             Helper::BoxUnique(k) => format!("@\"gh.bunique.{}.{k}\"", t.0),
+            Helper::SortBy(g) => format!("@\"gh.sortby.{}.{g}\"", t.0),
         };
         self.helpers.insert((h, t), name.clone());
         self.queue.push((h, t));

@@ -4,7 +4,7 @@
 //! and copy-on-write of boxed enum payloads.
 
 use crate::emit::{Cg, Helper};
-use glass_ir::{BuiltinEnum, Type, TypeId};
+use glass_ir::{BuiltinEnum, FuncId, Type, TypeId};
 use std::fmt::Write as _;
 
 const KIND_INT: u32 = 1;
@@ -370,9 +370,38 @@ impl Cg<'_> {
                 self.gen_box_unique(t, k);
                 format!("define internal ptr {name}(ptr %slot)")
             }
+            Helper::SortBy(g) => {
+                self.gen_sort_by(t, FuncId(g));
+                format!("define internal i32 {name}(ptr %a, ptr %b)")
+            }
             Helper::TypeInfo => unreachable!(),
         };
         self.end_fn(&header, saved);
+    }
+
+    /// Compares the elements (of type `et`) at `%a` and `%b` by the keys the projection `g`
+    /// gives them, in the keys' total order.
+    fn gen_sort_by(&mut self, et: TypeId, g: FuncId) {
+        let kt = self.m.func(g).ret;
+        let (ety, kty) = (self.ty(et), self.ty(kt));
+        let thunk = self.thunk(g);
+        let site = self.sort_sites.get(&g.0).cloned().unwrap_or_else(|| "null".into());
+        let mut slots = Vec::new();
+        for p in ["%a", "%b"] {
+            let e = self.val(format!("load {ety}, ptr {p}"));
+            let k = self.val(format!("call {kty} {thunk}(ptr null, {ety} {e}, ptr {site})"));
+            let slot = self.alloca(&kty);
+            self.emit(format!("store {kty} {k}, ptr {slot}"));
+            slots.push(slot);
+        }
+        let cmp = self.helper(Helper::PCmpTotal, kt);
+        let r = self.val(format!("call i32 {cmp}(ptr {}, ptr {})", slots[0], slots[1]));
+        if self.managed(kt) {
+            for s in &slots {
+                self.drop_at(kt, s);
+            }
+        }
+        self.emit(format!("ret i32 {r}"));
     }
 
     fn gen_type_info(&mut self, name: &str, t: TypeId) {
