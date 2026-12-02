@@ -125,6 +125,184 @@ impl Cg<'_> {
         })
     }
 
+    /// `s.slice(start: x, end: y)`. Walking a string with short slices
+    /// (`src.slice(start: i, end: i + 1)`, `src.slice(start: start, end: i)` for a token) is
+    /// done inline for 1 to 8 characters of a heap string while no task runs in parallel:
+    ///
+    /// * an ASCII string: the 8-byte word holding the slice is loaded from `x` (or, near the
+    ///   end, ending at `y`), and the slice's bytes are kept;
+    /// * any other string: the 8 bytes starting at the cursor (when `x` is the cursor's
+    ///   character) or ending at it (when `y` is), if the slice's bytes are all ASCII. Then
+    ///   they are exactly its characters. Starting at the cursor moves it to the slice's end,
+    ///   as `glass_rt_str_slice` does; ending at it leaves it there.
+    ///
+    /// Loads stay inside the string's bytes; when 8 bytes don't fit, or in any other case,
+    /// the runtime does the slice (and reports one out of range).
+    ///
+    /// `StrObj` field offsets (`glass_rt_native::string`, checked by its tests): byte_len 8,
+    /// char_len 16, data 24, cur_char 56, cur_byte 64.
+    pub(crate) fn str_slice(&mut self, s: &str, x: &str, y: &str, site: &str) -> String {
+        use crate::emit::{TBAA_STR_BYTES as B, TBAA_STR_HDR as H};
+        const HIGHS: &str = "-9187201950435737472"; // 0x8080_8080_8080_8080
+        let w0 = self.val(format!("extractvalue {{i64, i64}} {s}, 0"));
+        let w1 = self.val(format!("extractvalue {{i64, i64}} {s}, 1"));
+        let heap = self.val(format!("icmp slt i64 {w1}, 0"));
+        let n = self.val(format!("sub i64 {y}, {x}"));
+        let nm1 = self.val(format!("sub i64 {n}, 1"));
+        let small = self.val(format!("icmp ult i64 {nm1}, 8"));
+        let mt = self.val("load i8, ptr @glass_rt_mt, align 1, !tbaa !8");
+        let single = self.val(format!("icmp eq i8 {mt}, 0"));
+        let c = self.val(format!("and i1 {heap}, {small}"));
+        let c = self.val(format!("and i1 {c}, {single}"));
+        let [l_obj, l_sel, l_a, l_af, l_ab, l_ab2, l_c, l_cf, l_cf2, l_cf3, l_cy, l_cb, l_cb2, l_mk, l_slow, l_join] =
+            std::array::from_fn(|_| self.label());
+        self.emit(format!("br i1 {c}, label %{l_obj}, label %{l_slow}, !prof !1"));
+
+        self.start(&l_obj);
+        let o = self.val(format!("inttoptr i64 {w0} to ptr"));
+        let field = |cg: &mut Self, off: u32| cg.val(format!("getelementptr inbounds i8, ptr {o}, i64 {off}"));
+        let blp = field(self, 8);
+        let bl = self.val(format!("load i64, ptr {blp}, align 8{H}"));
+        let clp = field(self, 16);
+        let cl = self.val(format!("load i64, ptr {clp}, align 8{H}"));
+        let dp = field(self, 24);
+        let data = self.val(format!("load ptr, ptr {dp}, align 8{H}"));
+        // The slice's bytes are the low n bytes of a word loaded at its start, or the high n
+        // bytes of one loaded ending at its end.
+        let bits = self.val(format!("shl i64 {n}, 3"));
+        let sh = self.val(format!("sub i64 64, {bits}"));
+        let low = self.val(format!("lshr i64 -1, {sh}"));
+        let x_ok = self.val(format!("icmp sge i64 {x}, 0"));
+        let y_ok = self.val(format!("icmp sle i64 {y}, {cl}"));
+        let inside = self.val(format!("and i1 {x_ok}, {y_ok}"));
+        self.emit(format!("br i1 {inside}, label %{l_sel}, label %{l_slow}, !prof !1"));
+
+        self.start(&l_sel);
+        let ascii = self.val(format!("icmp eq i64 {cl}, {bl}"));
+        self.emit(format!("br i1 {ascii}, label %{l_a}, label %{l_c}"));
+
+        // ASCII: characters are bytes.
+        self.start(&l_a);
+        let x8 = self.val(format!("add i64 {x}, 8"));
+        let fwd = self.val(format!("icmp sle i64 {x8}, {bl}"));
+        self.emit(format!("br i1 {fwd}, label %{l_af}, label %{l_ab}"));
+        self.start(&l_af);
+        let p = self.val(format!("getelementptr inbounds i8, ptr {data}, i64 {x}"));
+        let wv = self.val(format!("load i64, ptr {p}, align 1{B}"));
+        let v_af = self.val(format!("and i64 {wv}, {low}"));
+        self.emit(format!("br label %{l_mk}"));
+        self.start(&l_ab);
+        let back = self.val(format!("icmp sge i64 {y}, 8"));
+        self.emit(format!("br i1 {back}, label %{l_ab2}, label %{l_slow}"));
+        self.start(&l_ab2);
+        let at = self.val(format!("sub i64 {y}, 8"));
+        let p = self.val(format!("getelementptr inbounds i8, ptr {data}, i64 {at}"));
+        let wv = self.val(format!("load i64, ptr {p}, align 1{B}"));
+        let v_ab = self.val(format!("lshr i64 {wv}, {sh}"));
+        self.emit(format!("br label %{l_mk}"));
+
+        // Not ASCII: from the cursor, forward or back, over ASCII bytes only.
+        self.start(&l_c);
+        let ccp = field(self, 56);
+        let cc = self.val(format!("load i64, ptr {ccp}, align 8{H}"));
+        let cbp = field(self, 64);
+        let cb = self.val(format!("load i64, ptr {cbp}, align 8{H}"));
+        let at_x = self.val(format!("icmp eq i64 {x}, {cc}"));
+        self.emit(format!("br i1 {at_x}, label %{l_cf}, label %{l_cy}"));
+        self.start(&l_cf);
+        let cb8 = self.val(format!("add i64 {cb}, 8"));
+        let room = self.val(format!("icmp sle i64 {cb8}, {bl}"));
+        self.emit(format!("br i1 {room}, label %{l_cf2}, label %{l_slow}"));
+        self.start(&l_cf2);
+        let p = self.val(format!("getelementptr inbounds i8, ptr {data}, i64 {cb}"));
+        let wv = self.val(format!("load i64, ptr {p}, align 1{B}"));
+        let v_cf = self.val(format!("and i64 {wv}, {low}"));
+        let hi = self.val(format!("and i64 {v_cf}, {HIGHS}"));
+        let plain = self.val(format!("icmp eq i64 {hi}, 0"));
+        self.emit(format!("br i1 {plain}, label %{l_cf3}, label %{l_slow}, !prof !1"));
+        self.start(&l_cf3);
+        let cbn = self.val(format!("add i64 {cb}, {n}"));
+        self.emit(format!("store i64 {y}, ptr {ccp}, align 8{H}"));
+        self.emit(format!("store i64 {cbn}, ptr {cbp}, align 8{H}"));
+        self.emit(format!("br label %{l_mk}"));
+        self.start(&l_cy);
+        let at_y = self.val(format!("icmp eq i64 {y}, {cc}"));
+        let room = self.val(format!("icmp sge i64 {cb}, 8"));
+        let ok = self.val(format!("and i1 {at_y}, {room}"));
+        self.emit(format!("br i1 {ok}, label %{l_cb}, label %{l_slow}"));
+        self.start(&l_cb);
+        let at = self.val(format!("sub i64 {cb}, 8"));
+        let p = self.val(format!("getelementptr inbounds i8, ptr {data}, i64 {at}"));
+        let wv = self.val(format!("load i64, ptr {p}, align 1{B}"));
+        let v_cb = self.val(format!("lshr i64 {wv}, {sh}"));
+        let hi = self.val(format!("and i64 {v_cb}, {HIGHS}"));
+        let plain = self.val(format!("icmp eq i64 {hi}, 0"));
+        self.emit(format!("br i1 {plain}, label %{l_cb2}, label %{l_slow}, !prof !1"));
+        self.start(&l_cb2);
+        self.emit(format!("br label %{l_mk}"));
+
+        // An inline ASCII string of n bytes: the bytes, then the length in the top byte.
+        self.start(&l_mk);
+        let v = self.val(format!("phi i64 [{v_af}, %{l_af}], [{v_ab}, %{l_ab2}], [{v_cf}, %{l_cf3}], [{v_cb}, %{l_cb2}]"));
+        let len = self.val(format!("shl i64 {n}, 56"));
+        let r0 = self.val(format!("insertvalue {{i64, i64}} poison, i64 {v}, 0"));
+        let fast = self.val(format!("insertvalue {{i64, i64}} {r0}, i64 {len}, 1"));
+        self.emit(format!("br label %{l_join}"));
+
+        self.start(&l_slow);
+        let slow = self.val(format!("call {{i64, i64}} @glass_rt_str_slice({{i64, i64}} {s}, i64 {x}, i64 {y}, ptr {site})"));
+        self.emit(format!("br label %{l_join}"));
+
+        self.start(&l_join);
+        self.val(format!("phi {{i64, i64}} [{fast}, %{l_mk}], [{slow}, %{l_slow}]"))
+    }
+
+    /// `s.contains(part)`. A short `s` (inline) and a one-character ASCII `part`, as in
+    /// `"+-*/".contains(c)`, are checked inline: an ASCII byte never occurs inside a
+    /// multi-byte UTF-8 sequence, so finding the byte finds the character. Each word of `s`
+    /// is XORed with the byte repeated, and a zero byte in the result is a match. The
+    /// padding after the text is zero and the length byte is cleared to zero, so neither can
+    /// match a non-zero needle. Everything else calls `glass_rt_str_contains`.
+    pub(crate) fn str_contains(&mut self, s: &str, p: &str) -> String {
+        const ONES: &str = "72340172838076673"; // 0x0101_0101_0101_0101
+        const HIGHS: &str = "-9187201950435737472"; // 0x8080_8080_8080_8080
+        const BYTES: &str = "72057594037927935"; // 0x00FF_FFFF_FFFF_FFFF: drops the length byte
+        const ONE_ASCII: &str = "72057594037927936"; // 1 << 56: inline, length 1, ASCII
+        let s0 = self.val(format!("extractvalue {{i64, i64}} {s}, 0"));
+        let s1 = self.val(format!("extractvalue {{i64, i64}} {s}, 1"));
+        let p0 = self.val(format!("extractvalue {{i64, i64}} {p}, 0"));
+        let p1 = self.val(format!("extractvalue {{i64, i64}} {p}, 1"));
+        let inline = self.val(format!("icmp sge i64 {s1}, 0"));
+        let one = self.val(format!("icmp eq i64 {p1}, {ONE_ASCII}"));
+        let nonzero = self.val(format!("icmp ne i64 {p0}, 0"));
+        let c = self.val(format!("and i1 {inline}, {one}"));
+        let c = self.val(format!("and i1 {c}, {nonzero}"));
+        let (l_fast, l_slow, l_join) = (self.label(), self.label(), self.label());
+        self.emit(format!("br i1 {c}, label %{l_fast}, label %{l_slow}"));
+
+        self.start(&l_fast);
+        let rep = self.val(format!("mul i64 {p0}, {ONES}"));
+        let s1m = self.val(format!("and i64 {s1}, {BYTES}"));
+        let mut any = String::new();
+        for w in [s0, s1m] {
+            let x = self.val(format!("xor i64 {w}, {rep}"));
+            let dec = self.val(format!("sub i64 {x}, {ONES}"));
+            let inv = self.val(format!("xor i64 {x}, -1"));
+            let z = self.val(format!("and i64 {dec}, {inv}"));
+            let z = self.val(format!("and i64 {z}, {HIGHS}"));
+            any = if any.is_empty() { z } else { self.val(format!("or i64 {any}, {z}")) };
+        }
+        let fast = self.val(format!("icmp ne i64 {any}, 0"));
+        self.emit(format!("br label %{l_join}"));
+
+        self.start(&l_slow);
+        let slow = self.val(format!("call zeroext i1 @glass_rt_str_contains({{i64, i64}} {s}, {{i64, i64}} {p})"));
+        self.emit(format!("br label %{l_join}"));
+
+        self.start(&l_join);
+        self.val(format!("phi i1 [{fast}, %{l_fast}], [{slow}, %{l_slow}]"))
+    }
+
     fn end_if(&mut self, next: &str) {
         self.emit(format!("br label %{next}"));
         self.start(next);

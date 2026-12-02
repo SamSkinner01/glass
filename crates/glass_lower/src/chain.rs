@@ -34,6 +34,29 @@ impl<'a, 'c, 'm> FnCx<'a, 'c, 'm> {
         })
     }
 
+    /// `s.split(sep).len()` counts the parts without building them
+    /// ([`glass_ir::Intrinsic::StrSplitCount`]). The list is a temporary nothing else can
+    /// see, and `s` and `sep` are evaluated in the same order, so only the allocation goes.
+    /// Not inside `assert`, which shows each subexpression's value when it fails.
+    pub fn try_split_count(&mut self, e: &'c Expr) -> Option<Operand> {
+        if !self.parts.is_empty() {
+            return None;
+        }
+        let (name, recv) = self.std_method(e)?;
+        if name != "List.len" {
+            return None;
+        }
+        let (inner, s) = self.std_method(recv)?;
+        if inner != "String.split" {
+            return None;
+        }
+        let [sep] = &Self::ast_args(strip(recv))[..] else { return None };
+        let s = self.expr(s);
+        let sep = self.expr(&sep.value);
+        self.b.at(e.span);
+        Some(Operand::Move(self.b.intrinsic_typed(glass_ir::Intrinsic::StrSplitCount, vec![s, sep], glass_ir::TypeId::INT)))
+    }
+
     /// Lowers `e` as a fused chain, if it ends one worth fusing.
     pub fn try_chain(&mut self, e: &'c Expr) -> Option<Operand> {
         if !self.parts.is_empty() {

@@ -89,6 +89,9 @@ intrinsics! {
     StrEndsWith = "String.ends_with", 2, N, None;
     StrIndexOf = "String.index_of", 2, N, None;
     StrSplit = "String.split", 2, N, None;
+    /// Internal: `s.split(sep).len()` without building the list. The lowering emits it for
+    /// that exact expression; the stdlib has no such method, so user code can't name it.
+    StrSplitCount = "String.split_count", 2, N, None;
     StrSplitWhitespace = "String.split_whitespace", 1, N, None;
     StrLines = "String.lines", 1, N, None;
     StrTrim = "String.trim", 1, N, None;
@@ -459,6 +462,11 @@ impl Intrinsic {
                 sig.expect(0, s)?;
                 sig.expect(1, s)?;
                 Some(t.list(s))
+            }
+            StrSplitCount => {
+                sig.expect(0, s)?;
+                sig.expect(1, s)?;
+                Some(TypeId::INT)
             }
             StrSplitWhitespace | StrLines => {
                 sig.expect(0, s)?;

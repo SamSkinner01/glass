@@ -668,6 +668,19 @@ mod tests {
         }
     }
 
+    /// Generated code reads these fields directly (`str_slice` in glass_codegen's
+    /// helpers.rs, and heap string literals in emit.rs).
+    #[test]
+    fn str_obj_layout_matches_generated_code() {
+        use std::mem::offset_of;
+        assert_eq!(offset_of!(StrObj, byte_len), 8);
+        assert_eq!(offset_of!(StrObj, char_len), 16);
+        assert_eq!(offset_of!(StrObj, data), 24);
+        assert_eq!(offset_of!(StrObj, cur_char), 56);
+        assert_eq!(offset_of!(StrObj, cur_byte), 64);
+        assert_eq!(HEADER, 72);
+    }
+
     #[test]
     fn short_slices_walk_with_the_cursor() {
         unsafe {

@@ -192,6 +192,9 @@ impl<'a, 'c, 'm> FnCx<'a, 'c, 'm> {
             }
             _ => {}
         }
+        if let Some(op) = self.try_split_count(e) {
+            return op;
+        }
         if let Some(op) = self.try_chain(e) {
             return op;
         }

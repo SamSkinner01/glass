@@ -252,6 +252,7 @@ impl Vm {
             StrEndsWith => Value::Bool(a[0].as_gstr().ends_with(a[1].as_str())),
             StrIndexOf => Value::option(a[0].as_gstr().index_of(a[1].as_str()).map(Value::Int)),
             StrSplit => strs(a[0].as_gstr().split(a[1].as_str())),
+            StrSplitCount => Value::Int(a[0].as_gstr().split_count(a[1].as_str()) as i64),
             StrSplitWhitespace => strs(a[0].as_gstr().split_whitespace()),
             StrLines => strs(a[0].as_gstr().lines()),
             StrTrim => Value::gstr(a[0].as_gstr().trim()),

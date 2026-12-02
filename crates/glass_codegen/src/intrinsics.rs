@@ -129,7 +129,7 @@ impl Cg<'_> {
                 let s = self.barg(plan, &a[0], TypeId::STRING);
                 let x = self.barg(plan, &a[1], TypeId::INT);
                 let y = self.barg(plan, &a[2], TypeId::INT);
-                self.val(format!("call {{i64, i64}} @glass_rt_str_slice({{i64, i64}} {s}, i64 {x}, i64 {y}, ptr {site})"))
+                self.str_slice(&s, &x, &y, &site)
             }
             StrContains | StrStartsWith | StrEndsWith => {
                 let s = self.barg(plan, &a[0], TypeId::STRING);
@@ -139,6 +139,9 @@ impl Cg<'_> {
                     StrStartsWith => "glass_rt_str_starts_with",
                     _ => "glass_rt_str_ends_with",
                 };
+                if i == StrContains {
+                    return self.str_contains(&s, &p);
+                }
                 self.val(format!("call zeroext i1 @{f}({{i64, i64}} {s}, {{i64, i64}} {p})"))
             }
             StrIndexOf => {
@@ -152,6 +155,11 @@ impl Cg<'_> {
                 let s = self.barg(plan, &a[0], TypeId::STRING);
                 let p = self.barg(plan, &a[1], TypeId::STRING);
                 self.val(format!("call ptr @glass_rt_str_split({{i64, i64}} {s}, {{i64, i64}} {p})"))
+            }
+            StrSplitCount => {
+                let s = self.barg(plan, &a[0], TypeId::STRING);
+                let p = self.barg(plan, &a[1], TypeId::STRING);
+                self.val(format!("call i64 @glass_rt_str_split_count({{i64, i64}} {s}, {{i64, i64}} {p})"))
             }
             StrSplitWhitespace | StrLines => {
                 let s = self.barg(plan, &a[0], TypeId::STRING);

@@ -75,6 +75,17 @@ impl Buf {
 
 /// Number of characters in valid UTF-8: every byte that isn't a continuation byte.
 #[inline]
+/// How many parts `text.split(sep)` has, for a non-empty `sep`: one more than the number of
+/// non-overlapping matches, found left to right as `split` finds them.
+pub fn count_split_parts(text: &str, sep: &str) -> usize {
+    debug_assert!(!sep.is_empty());
+    match sep.as_bytes() {
+        // One byte is one ASCII character; counting bytes is a simple vectorized loop.
+        [b] => text.as_bytes().iter().filter(|&&c| c == *b).count() + 1,
+        _ => text.matches(sep).count() + 1,
+    }
+}
+
 pub(crate) fn count_chars(b: &[u8]) -> usize {
     b.iter().filter(|&&c| (c as i8) >= -0x40).count()
 }
@@ -370,6 +381,14 @@ impl GlassStr {
         }
         out.push(self.sub(last, self.len, self.chars - last_c, last_c));
         out
+    }
+
+    /// `self.split(sep).len()`, without building the parts.
+    pub fn split_count(&self, sep: &str) -> usize {
+        if sep.is_empty() {
+            return self.chars;
+        }
+        count_split_parts(self.as_str(), sep)
     }
 
     fn char_strings(&self) -> Vec<GlassStr> {

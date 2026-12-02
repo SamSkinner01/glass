@@ -1,0 +1,32 @@
+// s.split(sep).len() counts without building the parts (ADR-253).
+fn unfused(s: String, sep: String) -> Int {
+    let parts = s.split(sep)
+    parts.len()
+}
+
+fn main() uses io {
+    let cases = [
+        ("a,b,c", ","),
+        ("", ","),
+        ("", ""),
+        ("abc", ""),
+        ("héllo wörld", ""),
+        ("héllo wörld", "ö"),
+        ("aaa", "aa"),
+        ("aaaa", "aa"),
+        ("x\ny\n", "\n"),
+        ("no sep here", "|"),
+        ("é,é,é", ","),
+        ("ab→cd→", "→"),
+        (",,,", ","),
+    ]
+    for c in cases {
+        let (s, sep) = c
+        print("${s.split(sep).len()} ${unfused(s: s, sep: sep)}")
+    }
+}
+
+test "the count matches the parts" for s: String, k: Int in 0..4 {
+    let sep = ["", ",", "aa", "é"][k]
+    assert(s.split(sep).len() == unfused(s: s, sep: sep))
+}

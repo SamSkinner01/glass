@@ -64,6 +64,16 @@ pub unsafe extern "C" fn glass_rt_str_split(s: GStr, sep: GStr) -> *mut ListObj 
     list_of_strs(out.into_iter())
 }
 
+/// `s.split(sep).len()`, without building the parts (`Intrinsic::StrSplitCount`).
+#[no_mangle]
+pub unsafe extern "C" fn glass_rt_str_split_count(s: GStr, sep: GStr) -> i64 {
+    let sp = sep.as_str();
+    if sp.is_empty() {
+        return s.char_len() as i64;
+    }
+    glass_runtime::str::count_split_parts(s.as_str(), sp) as i64
+}
+
 /// `s.split_whitespace()`.
 #[no_mangle]
 pub unsafe extern "C" fn glass_rt_str_split_whitespace(s: GStr) -> *mut ListObj {

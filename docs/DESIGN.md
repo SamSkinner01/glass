@@ -3335,3 +3335,39 @@ The runtime groundwork exists: `glass_runtime` `net.rs`/`http.rs` take a bind ho
 **Trade-offs:** One more call for the simplest server.
 
 **Revisit if:** the user prefers keeping `serve(port, handler)` with a `host` parameter instead.
+
+## ADR-253: Short string slices and one-character `contains` run inline; `split(sep).len()` counts
+
+**Status:** accepted
+
+**Context:** In 0.1.0, *tokenizer* was 3.8× Rust, missing the §10.2 stretch target of 3×. No profiler was available, so the cost was split up by timing variants of the program. Of its 636 ms:
+- walking the text with `src.slice(start: i, end: i + 1)` took about 150 ms, nearly all of it the runtime call per character;
+- `src.split("\n").len()`, which counts lines, took 78 ms and 85 MB, building 621,000 strings nobody reads;
+- `"+-*/%=<>!&|.".contains(c)` took 23 ms in runtime calls.
+
+**Decision:**
+- **Inline slices.** Native code takes 1 to 8 characters of a heap string inline while no task runs in parallel (`@glass_rt_mt` clear), and calls the runtime for everything else.
+  - For an ASCII string, the slice comes from one 8-byte load.
+  - For any other string, the 8 bytes starting at or ending at the string's position cursor are loaded, and the slice is taken from them if its bytes are all ASCII, because then they are exactly its characters. A slice starting at the cursor moves the cursor to its end, as `glass_rt_str_slice` does.
+  - Loads stay inside the string's bytes. A test pins the `StrObj` field offsets the generated code reads.
+- **Inline `contains`.** `s.contains(part)` with an inline `s` and a one-character ASCII `part` is a word-at-a-time byte search in registers. An ASCII byte never occurs inside a multi-byte UTF-8 sequence, so finding the byte finds the character.
+- **`split(sep).len()` counts.** The lowering turns `<String>.split(sep).len()` into the internal intrinsic `StrSplitCount`, on the VM and natively. The list was a temporary nothing else could see, and the operands are evaluated in the same order, so only the allocation disappears. The rewrite isn't applied inside `assert`, which shows every subexpression when it fails.
+- String object fields and string bytes get their own alias classes (TBAA), so the cursor stores in a loop don't force Glass values to be reloaded.
+
+**Results:**
+- tokenizer: 636 ms → **450 ms**, 3.85× → **2.73× Rust** and 0.88× Go;
+- peak memory: 283 MB → 198 MB (Rust 174 MB).
+
+Correctness is checked by three new differential-corpus programs, each also run with property tests on both engines:
+- `str_slices`: every slice of several ASCII and non-ASCII strings, walked forwards, token by token and backwards, against `chars()`;
+- `str_contains`: `contains` against `index_of`;
+- `split_count`: the count against the parts.
+
+**Why:** P10 and O5: the gap was in the compiler, and the program is written the way a model writes it.
+
+**Trade-offs:**
+- A slice is about 40 instructions of generated code instead of one call, so binaries are slightly larger.
+- The inline paths are off while tasks run in parallel, as the runtime's cursor already was.
+- Only the exact expression `s.split(sep).len()` is rewritten. Binding the list first (`let parts = s.split(sep)`) still builds it.
+
+**Revisit if:** binary size or compile time grows noticeably, or a §10.2 program slices tokens longer than 8 characters in its hot loop.

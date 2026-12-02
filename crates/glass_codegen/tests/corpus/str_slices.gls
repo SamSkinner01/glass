@@ -1,0 +1,86 @@
+// Inline short slices (ADR-253): ASCII and non-ASCII heap strings, walked one character
+// at a time, token by token and backwards; every slice is checked against chars().
+fn reference(cs: List[Char], start: Int, end: Int) -> String {
+    cs.slice(start: start, end: end).map(fn(c) => "${c}").join("")
+}
+
+fn check(s: String, cs: List[Char], start: Int, end: Int) -> String {
+    let got = s.slice(start: start, end: end)
+    let want = reference(cs, start: start, end: end)
+    assert(got == want)
+    assert(got.len() == end - start)
+    got
+}
+
+fn walk(s: String) -> String {
+    let cs = s.chars()
+    let n = s.len()
+    var out = ""
+    // One character at a time, with lookahead, as a tokenizer does.
+    var i = 0
+    while i < n {
+        let c = check(s, cs, start: i, end: i + 1)
+        if i + 2 <= n {
+            let two = check(s, cs, start: i, end: i + 2)
+            out = out + two.slice(start: 0, end: 1)
+        }
+        out = out + c
+        i += 1
+    }
+    // Token style: scan k characters, then slice back to the start.
+    for k in 1..11 {
+        var j = 0
+        while j < n {
+            let start = j
+            var m = 0
+            while j < n && m < k {
+                let _c = check(s, cs, start: j, end: j + 1)
+                j += 1
+                m += 1
+            }
+            out = out + check(s, cs, start: start, end: j)
+        }
+    }
+    // Every slice of up to 10 characters, from every start, forward.
+    for len in 0..11 {
+        var a = 0
+        while a + len <= n {
+            out = out + check(s, cs, start: a, end: a + len)
+            a += 1
+        }
+    }
+    // Backwards.
+    var b = n
+    while b > 0 {
+        let lo = (b - 9).max(0)
+        out = out + check(s, cs, start: lo, end: b)
+        b -= 1
+    }
+    "${out.len()} ${out.slice(start: 0, end: out.len().min(40))}"
+}
+
+fn main() uses io {
+    let texts = [
+        "the quick brown fox jumps over the lazy dog, 0123456789",
+        "naïve café: déjà vu, ünïcödé text with ascii runs between éé and more plain words",
+        "ééééééééééééééééééééé",
+        "a→b→c→d→e→f→g→h→i→j→k",
+        "x = \"héllo\" // comment with ü\nlet y = 42 + x.len()\n",
+        "short tail é",
+        "0123456789abcdefg",
+    ]
+    for t in texts {
+        print(walk(t))
+        print(walk(t + t + t))
+    }
+}
+
+test "slices match chars" for s: String, a: Int in 0..40, k: Int in 0..10 {
+    let t = s + "padding to make it a heap string ✓" + s
+    let cs = t.chars()
+    let n = t.len()
+    let start = a.min(n)
+    let end = (start + k).min(n)
+    let _x = check(t, cs, start: start, end: end)
+    let _y = check(t, cs, start: start, end: end)
+}

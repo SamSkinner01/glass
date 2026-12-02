@@ -137,6 +137,11 @@ pub const IMMORTAL: i64 = 1 << 60;
 /// are tagged; untagged accesses may alias anything.
 pub const TBAA_HDR: &str = ", !tbaa !4";
 
+/// The fields of a heap string's `StrObj` (lengths, data pointer, cursor), and the bytes it
+/// points to. Neither is ever a list header or a Glass value.
+pub const TBAA_STR_HDR: &str = ", !tbaa !10";
+pub const TBAA_STR_BYTES: &str = ", !tbaa !12";
+
 /// The tag for a scalar Glass value in memory (aggregate accesses stay untagged).
 pub fn tbaa_val(ty: &str) -> &'static str {
     match ty {
@@ -712,6 +717,8 @@ impl<'m> Cg<'m> {
         out.push_str("!2 = !{!\"glass\"}\n!3 = !{!\"list header\", !2, i64 0}\n!4 = !{!3, !3, i64 0}\n");
         out.push_str("!5 = !{!\"value\", !2, i64 0}\n!6 = !{!5, !5, i64 0}\n");
         out.push_str("!7 = !{!\"runtime flag\", !2, i64 0}\n!8 = !{!7, !7, i64 0}\n");
+        out.push_str("!9 = !{!\"string header\", !2, i64 0}\n!10 = !{!9, !9, i64 0}\n");
+        out.push_str("!11 = !{!\"string bytes\", !2, i64 0}\n!12 = !{!11, !11, i64 0}\n");
         out
     }
 

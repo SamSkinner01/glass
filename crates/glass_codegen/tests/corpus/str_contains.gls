@@ -1,0 +1,33 @@
+// Inline one-byte contains on short strings (ADR-253), against index_of.
+fn main() uses io {
+    let cases = [
+        ("+-*/%=<>!&|.", "|"),
+        ("+-*/%=<>!&|.", "x"),
+        ("abcdefghijklmno", "o"),
+        ("abcdefghijklmno", "h"),
+        ("abcdefghijklmno", "g"),
+        ("abcdefghijklmno", "i"),
+        ("abcdefghijklmnop", "p"),
+        ("", "a"),
+        ("abc", ""),
+        ("abc", "\u{0}"),
+        ("a\u{0}b", "\u{0}"),
+        ("héllo", "l"),
+        ("héllo", "é"),
+        ("héllo", "h"),
+        ("é", "e"),
+        ("short", "st"),
+        ("(){}[],;:", ":"),
+        ("(){}[],;:", "("),
+        ("(){}[],;:", "a"),
+    ]
+    for c in cases {
+        let (s, part) = c
+        print("${s.contains(part)} ${s.index_of(part).is_some()}")
+    }
+}
+
+test "contains agrees with index_of" for s: String, k: Int in 0..128 {
+    let part = Char.from_code(k).expect("ASCII")
+    assert(s.contains("${part}") == s.index_of("${part}").is_some())
+}
