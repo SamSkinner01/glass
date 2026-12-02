@@ -1,0 +1,110 @@
+# Glass
+
+**Glass is a programming language designed to be written by AI models and reviewed by people.**
+
+Most code is now drafted by AI agents working in a loop: write, check, run the tests, read the feedback, edit. Today's languages were designed for human authors, so they reward brevity and rely on the author remembering conventions and seeing the whole codebase. Glass is designed for the agent's loop instead. It's small enough to learn from one document in a model's context, it turns a model's typical mistakes into compile errors, and every error comes with a machine-readable fix. A person still decides what the code is allowed to touch, and can see that at a glance.
+
+Glass compiles to native code through LLVM and aims to be faster than Go. It's for the code agents are most often asked to write: scripts, CLI tools, data processing, API glue, automation and backend services.
+
+📖 **Documentation:** [samskinner01.github.io/glass](https://samskinner01.github.io/glass/), with a [guide](docs/guide/README.md), the [language reference](docs/LANGUAGE.md), the [standard library](docs/STDLIB.md) and [editor setup](docs/EDITORS.md).
+
+```glass
+use std.http
+use std.json
+
+/// A repository as the API returns it.
+pub struct Repo {
+    name: String,
+    stars: Int,
+}
+
+/// Fetches a user's repositories, most-starred first.
+pub fn fetch_repos(user: String) -> Result[List[Repo], String] uses net {
+    let resp = http.get("https://api.example.com/users/${user}/repos")
+        .map_err(fn(e) => "request failed: ${e}")?
+    let repos: List[Repo] = json.decode(resp.body)
+        .map_err(fn(e) => "unexpected response: ${e}")?
+    Ok(repos.sorted_by(fn(r) => -r.stars))
+}
+
+test "most-starred first" for a: Int in 0..1000, b: Int in 0..1000 {
+    let repos = [Repo { name: "a", stars: a }, Repo { name: "b", stars: b }]
+    let sorted = repos.sorted_by(fn(r) => -r.stars)
+    assert(sorted[0].stars >= sorted[1].stars)
+}
+```
+
+## What "designed for AI" means
+
+| An AI model writing code… | …so Glass |
+|---|---|
+| has never seen the language, and learns it from a spec in its context | fits its whole reference and standard library into about 12,700 tokens (`glass spec`), and borrows the most common syntax from Rust, TypeScript, Python, Go and Swift |
+| sees a context window, not the whole codebase | makes every function readable from its own text plus the signatures it calls: full signatures at the top level, no global mutable state, no implicit conversions, overloading, exceptions, null, macros or inheritance |
+| makes confident small mistakes: swapped arguments, missed cases, invented names | turns them into compile errors: exhaustive `match`, required named arguments when two parameters share a type, unused results, checked Int overflow, and a recognized diagnostic for habits carried over from other languages |
+| improves by iterating on feedback | gives every error a code, a location and, where possible, a fix as JSON; `glass check --fix` applies the fixes it is sure of |
+| edits by search and replace | has one formatting, one way to write each thing, and syntax that survives textual edits |
+| writes code nobody has reviewed yet | denies effects by default: a function declares what it `uses` (`net`, `fs`, `io`, ...), and a program can only do what the runner grants (`--allow net=api.example.com`), enforced by an OS sandbox |
+
+The design ranks its goals, in this order: first-attempt correctness, actionable feedback, local reasoning, safe execution, runtime performance, learnability, human reviewability, and token efficiency. Verbosity is cheap for a machine author, and ambiguity is expensive. The full reasoning is in [`PROMPT.md`](PROMPT.md), and the [design decisions](docs/DESIGN.md) are recorded as 204 short ADRs.
+
+## How far along it is
+
+**Version 0.1.0: the whole v1 plan is built. It isn't packaged for release yet, so you build it from source.**
+
+All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptance-criteria-dont-start-a-phase-until-the-previous-one-passes) are built and met their acceptance criteria:
+- the parser, formatter and type checker, with effects, contracts, property tests and typed holes;
+- a bytecode VM for instant `run` and `test`, and an LLVM native backend with compile-time reference counting;
+- capabilities and an OS sandbox;
+- structured concurrency on an M:N scheduler;
+- packages with hash-pinned git dependencies;
+- a language server, a VS Code extension and a tree-sitter grammar.
+
+| Measured | Result |
+|---|---|
+| Speed: 16-program suite against Go, Rust and C ([report](bench/perf/REPORT.md)) | **0.81× Go's time** (geometric mean), slowest program 1.43× Go; 1.26× Rust, 1.28× C |
+| Peak memory on the same suite | **0.92× Go's** |
+| AI authoring: 33 tasks, Glass against Python ([report](bench/ai/REPORT.md)) | **100%** of first attempts parse; 91–94% type-check and pass the hidden tests first time; **100% pass within 5 rounds**, the same as Python |
+| Correct once it compiles | 66 of 66 Glass attempts that type-checked passed every hidden test |
+| `glass check` on 10,800 lines ([report](bench/compile/REPORT.md)) | 64 ms |
+| Language server on 10,000 lines | completion 0.85 ms, hover 0.03 ms (95th percentile) |
+| Compiler test suite | 623 tests passing |
+
+**Limits of v0.1.0:**
+- **Platforms.** Only Linux on x86-64 has been tested.
+- **AI evaluation.** It used two Claude models standing in for a general model command, on a task set easy enough that Python also passed everything first time. It shows Glass is as learnable as a language models know well. It doesn't yet show Glass beating one.
+- **Performance.** Two stretch targets are missed. No program should be more than 3× slower than Rust, but `http_json` (3.9×) and `tokenizer` (3.8×) are. Against C the limit is also 3×, and `fib` is 3.5×, because Int overflow checks stay on in release builds. Small programs use about 1 MiB more memory than Go.
+- **Servers.** `http.serve` and `net.listen` bind every network interface. A loopback default is proposed in ADR-252.
+
+**Next, in 0.1.1:**
+- close the stretch-target gaps: inline one-character string slicing, and an epoll reactor for network I/O;
+- trim startup memory;
+- build a harder, multi-file AI task set.
+
+## Getting started
+
+You need Rust (developed with 1.97), LLVM 22 with `llvm-config` on your `PATH` (or `LLVM_CONFIG` set), and a C compiler (`cc`) for linking native executables.
+
+```sh
+cargo install --path crates/glass_cli
+glass new hello && cd hello
+glass run src/main.gls      # runs on the VM, starts instantly
+glass test                  # unit and property tests
+glass build --release       # a native executable
+```
+
+For completion, hover, live errors and quick fixes, set up [VS Code, VSCodium or Neovim](docs/EDITORS.md). To hand Glass to a model, give it the output of `glass spec`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `crates/` | The toolchain, all in Rust: `glass_syntax` (lexer, parser), `glass_check` (types, effects, diagnostics), `glass_fmt`, `glass_ir`, `glass_lower`, `glass_vm`, `glass_codegen` (LLVM), `glass_runtime` and `glass_rt_native`, `glass_sandbox`, `glass_pkg`, `glass_lsp`, and `glass_cli` (the `glass` command) |
+| `docs/` | The guide, language reference, standard library, diagnostics and design decisions |
+| `editors/` | The VS Code extension and the tree-sitter grammar |
+| `examples/` | Complete example programs, each with tests |
+| `bench/` | The AI authoring harness (`ai/`), compile speed (`compile/`) and the performance suite (`perf/`) |
+| `grammar/` | EBNF and GBNF grammars, the latter for constrained decoding |
+| `spike/` | The Phase 0 memory-model experiment |
+| `PROMPT.md` | The design and implementation plan Glass was built from |
+
+**Running the tests:** run them one crate at a time, as in `cargo test -p glass_check`. The whole workspace at once needs a lot of memory.
