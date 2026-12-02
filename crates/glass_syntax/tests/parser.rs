@@ -507,6 +507,21 @@ fn outline_mode_allows_bodiless_declarations() {
     assert!(!d.is_empty());
 }
 
+/// A field named with a keyword is reported as one: not as a misplaced struct invariant
+/// (`requires`) or the start of a test item (`test`), and the struct still parses.
+#[test]
+fn keyword_field_names_are_reported_as_names() {
+    let src = "struct P {\n    requires: List[String],\n    test: Int,\n    name: String,\n}\n\nfn f() -> Int {\n    1\n}\n";
+    let (ast, d) = parse_file(&SourceFile::new("k.gls", src));
+    let msgs: Vec<&str> = d.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        msgs,
+        vec!["expected a field name, found the keyword `requires`", "expected a field name, found the keyword `test`"],
+        "{d:#?}"
+    );
+    assert_eq!(ast.items.len(), 2);
+}
+
 #[test]
 fn ids_are_dense() {
     let file = SourceFile::new("t.gls", "fn f(x: Int) -> Int {\n    let y = x + 1\n    match y { 0 => 1, n => n }\n}\n");

@@ -290,8 +290,9 @@ impl<'a> Parser<'a> {
         let had_header = !invariants.is_empty();
         let mut misplaced: Vec<(Span, Expr)> = Vec::new();
         let (fields, body_span) = self.comma_list(open, T::RBrace, "fields", |p| {
-            // `requires` among the fields: the invariant belongs in the header.
-            while p.at(T::KwRequires) {
+            // `requires` among the fields: the invariant belongs in the header. (`requires:`
+            // is a field named with a keyword, reported as such.)
+            while p.at(T::KwRequires) && p.peek_at(1) != T::Colon {
                 let kw = p.bump().span;
                 let saved = p.ctx();
                 p.no_struct = true;

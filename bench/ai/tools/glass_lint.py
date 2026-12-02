@@ -296,7 +296,7 @@ def lint_text(src, extra_srcs=()):
             warn(m.start(), f"`{name}` is never used (E0504)")
         if m.group(1) == "var":
             mut = re.search(
-                rf"(?<![.\w]){re.escape(name)}\s*(\[|\.\s*{IDENT}\s*(\(|=[^=]|[-+*/%&|^]=|\[)|([-+*/%&|^]|<<|>>)?=(?!=))",
+                rf"(?<![.\w]){re.escape(name)}\s*(\[|(\.\s*{IDENT}\s*)+(\(|=[^=]|[-+*/%&|^]=|\[)|([-+*/%&|^]|<<|>>)?=(?!=))",
                 after,
             )
             if not mut:
@@ -371,7 +371,8 @@ def lint_text(src, extra_srcs=()):
         warn(m.start(), "`.unwrap()` doesn't exist; use `.expect(\"why\")`")
     for m in re.finditer(r"\.to_string\s*\(|\bstr\s*\(", masked):
         warn(m.start(), "no `to_string`/`str`; use interpolation")
-    for m in re.finditer(r"(?<![$\\])\{([a-z_][a-z0-9_]*)(\.[a-z_][a-z0-9_]*)*\}", src):
+    # `{{name}}` is template syntax (Mustache, Jinja), not a forgotten `$`.
+    for m in re.finditer(r"(?<![$\\{])\{([a-z_][a-z0-9_]*)(\.[a-z_][a-z0-9_]*)*\}(?!\})", src):
         if masked[m.start()] == " ":  # inside a string
             warn(m.start(), f"`{{{m.group(1)}}}` in a string: mistaken interpolation if `{m.group(1)}` is in scope (E0007)")
     for m in re.finditer(r"(?<![\\$])\$([a-z_][a-z0-9_]*)", src):

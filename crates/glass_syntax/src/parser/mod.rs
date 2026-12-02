@@ -540,7 +540,8 @@ impl<'a> Parser<'a> {
     pub(crate) fn at_item_start(&self) -> bool {
         match self.peek() {
             T::KwFn => self.peek_at(1) == T::Ident,
-            T::KwStruct | T::KwEnum | T::KwImpl | T::KwConst | T::KwTest | T::KwUse | T::KwPub => true,
+            // `test: Int` is a field named with a keyword, not an item.
+            T::KwStruct | T::KwEnum | T::KwImpl | T::KwConst | T::KwTest | T::KwUse | T::KwPub => self.peek_at(1) != T::Colon,
             _ => false,
         }
     }
