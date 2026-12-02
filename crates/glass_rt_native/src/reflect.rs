@@ -97,6 +97,8 @@ unsafe fn handle_value(p: *const HandleObj) -> Value {
         Handle::Regex(r) => Handle::Regex(r.clone()),
         Handle::Conn(c) => Handle::Conn(c.clone()),
         Handle::Instant(i) => Handle::Instant(*i),
+        Handle::Server(s) => Handle::Server(s.clone()),
+        Handle::Listener(l) => Handle::Listener(l.clone()),
     };
     Value::Handle(Rc::new(h))
 }

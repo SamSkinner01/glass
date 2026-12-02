@@ -266,8 +266,9 @@ impl Cg<'_> {
             RandomFloat => self.val("call double @glass_rt_random_float()"),
 
             // ---- servers: a task per request or connection ----
-            HttpServe | NetListen => {
-                let port = self.operand(plan, &a[0], TypeId::INT, Mode::Borrow);
+            ServerServe | ListenerServe => {
+                let ht = self.op_ty(&a[0]).unwrap_or(TypeId::UNIT);
+                let server = self.operand(plan, &a[0], ht, Mode::Borrow);
                 let ft = self.op_ty(&a[1]).unwrap_or(TypeId::UNIT);
                 let fv = self.operand(plan, &a[1], ft, Mode::Borrow);
                 let (params, fret) = match self.lay.types.get(ft).clone() {
@@ -282,9 +283,9 @@ impl Cg<'_> {
                 let (code, env) = self.fn_parts(&fv);
                 let ty = self.ty(t);
                 let out = self.alloca(&ty);
-                let kind = if i == HttpServe { 0 } else { 1 };
+                let kind = if i == ServerServe { 0 } else { 1 };
                 self.emit(format!(
-                    "call void @glass_rt_serve(i32 {kind}, i64 {port}, ptr {thunk}, ptr {code}, ptr {env}, i32 {}, i32 {}, i32 {}, ptr {out}, ptr {site})",
+                    "call void @glass_rt_serve(i32 {kind}, ptr {server}, ptr {thunk}, ptr {code}, ptr {env}, i32 {}, i32 {}, i32 {}, ptr {out}, ptr {site})",
                     arg.0, fret.0, t.0
                 ));
                 self.val(format!("load {ty}, ptr {out}"))
@@ -342,6 +343,8 @@ fn is_bridged(i: Intrinsic) -> bool {
             | RegexCaptures
             | RegexReplaceAll
             | RegexSplit
+            | ServerPort
+            | ListenerPort
     )
 }
 
@@ -380,5 +383,5 @@ declare void @glass_rt_sleep(i64)
 declare i64 @glass_rt_time_unix_ms()
 declare i64 @glass_rt_random_int(i64, i64, ptr)
 declare double @glass_rt_random_float()
-declare void @glass_rt_serve(i32, i64, ptr, ptr, ptr, i32, i32, i32, ptr, ptr)
+declare void @glass_rt_serve(i32, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, ptr)
 ";

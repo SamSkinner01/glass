@@ -20,8 +20,9 @@
 //!   test`, where the clock jumps to the next deadline instead of waiting).
 //! * **The FIFO scheduler** (`glass run`) runs ready tasks in the order they became ready. The
 //!   **test scheduler** picks a random ready task with a generator seeded from the test seed;
-//!   blocking calls then run inline, and server events are only taken when nothing else can
-//!   run, so a schedule replays exactly (see [`crate::reactor`]).
+//!   blocking calls then run inline (unless the test bound a server socket, ADR-252), and
+//!   events are only taken when nothing else can run, so a schedule replays exactly (see
+//!   [`crate::reactor`]).
 //! * **`Atom.update`** is atomic because its function is pure: it can't sleep, do I/O or
 //!   touch an Atom. If it opens a `scope` of its own, only the updating task and the tasks
 //!   started during the update run until it ends; joining a task started before it panics.
@@ -712,7 +713,7 @@ impl Vm {
                 // fires; but don't wait forever when a sleeper is due, since the call may be
                 // waiting for it (a read whose data a sleeping task will write).
                 let timeout = self.sched.next_deadline().map(|_| VIRTUAL_CALL_WAIT);
-                if self.wait_event(timeout) {
+                if self.wait_event(self.bounded_wait(timeout)) {
                     continue;
                 }
             }

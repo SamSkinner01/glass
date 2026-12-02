@@ -18,9 +18,11 @@
 //!   exists the call simply runs inline (no thread hop for a sequential script).
 //! * **`glass test` (seeded scheduler):** the job runs **inline** on the VM thread. A blocking
 //!   call takes no virtual time and the interleaving depends only on the seed, so a test
-//!   replays exactly. The cost: tasks of one test can't talk to each other over a socket
-//!   (the first read would block the only thread); test a handler as a pure function, or run
-//!   such programs under `glass run`.
+//!   replays exactly. The exception is a test holding a socket it bound with `http.listen`
+//!   or `net.listen` (ADR-252): its tasks may be the server's clients, so while the socket
+//!   is open, calls go to the helper pool as under `glass run` and the server's tasks run
+//!   meanwhile. Such a test depends on the network's timing, so its seed fixes the order
+//!   of ready tasks but not when replies arrive.
 //!
 //! # The helper pool
 //!
@@ -30,7 +32,7 @@
 //!
 //! # Servers
 //!
-//! `http.serve` and `net.listen` bind on the VM thread (capability check), then accept on a
+//! `http.listen` and `net.listen` bind on the VM thread (capability check); `serve` accepts on a
 //! helper thread that sends each request or connection to the VM as an `Event::Source`. The
 //! serving task runs every request in its own task ([`crate::servers`]).
 
@@ -119,6 +121,8 @@ pub(crate) struct Reactor {
     sources: FxHashMap<u64, SourceRec>,
     next_src: u64,
     caps: Option<Arc<Capabilities>>,
+    /// The `Server`s and `Listener`s this VM bound, while some copy of them lives (ADR-252).
+    listeners: Vec<Weak<crate::value::Handle>>,
 }
 
 impl Reactor {
@@ -130,7 +134,21 @@ impl Reactor {
             sources: FxHashMap::default(),
             next_src: 0,
             caps: None,
+            listeners: Vec::new(),
         }
+    }
+
+    /// `http.listen` or `net.listen` bound a socket.
+    pub(crate) fn note_listener(&mut self, h: &Rc<crate::value::Handle>) {
+        self.listeners.push(Rc::downgrade(h));
+    }
+
+    /// Whether a socket this VM bound is still open, so a task of a test may be its client.
+    pub(crate) fn has_listeners(&mut self) -> bool {
+        if !self.listeners.is_empty() {
+            self.listeners.retain(|l| l.strong_count() > 0);
+        }
+        !self.listeners.is_empty()
     }
 
     /// Forgets every source and pending event (a new top-level call). Helpers still
@@ -219,7 +237,9 @@ impl crate::vm::Vm {
     /// current task is blocked on the call and the caller must switch.
     pub(crate) fn blocking(&mut self, job: Job, dst: u32) -> Result<Option<Value>, Fault> {
         let alone = self.sched.live() == 1 && !self.io.has_sources();
-        if self.sched.deterministic() && self.atomic_depth == 0 {
+        // A test holding a bound socket may be its own server's client (ADR-252).
+        let inline = self.sched.deterministic() && (alone || !self.io.has_listeners());
+        if inline && self.atomic_depth == 0 {
             if let Some(deadline) = self.deadline {
                 // Still synchronous, so the interleaving stays a function of the seed, but on
                 // a helper thread so a call that never returns (a read whose peer is another
@@ -233,11 +253,11 @@ impl crate::vm::Vm {
                     Ok(finish) => finish().map(Some),
                     Err(_) => Err(self
                         .timeout_fault()
-                        .note("it was blocked in a network or process call; the tasks of a test share one thread, so they can't talk to each other over a socket")),
+                        .note("it was blocked in a network or process call; under `glass test` a task can reach another task over a socket only through a server bound with `http.listen` or `net.listen`")),
                 };
             }
         }
-        if self.sched.deterministic() || self.atomic_depth > 0 || alone {
+        if inline || self.atomic_depth > 0 || alone {
             return (job.run())().map(Some);
         }
         let op = self.sched.start_op(dst);

@@ -158,7 +158,7 @@ pub fn tbaa_val(ty: &str) -> &'static str {
 /// Whether `m` can start a task: a `scope` (every `spawn` is inside one), `par_map`, or a
 /// server (a task per request or connection).
 fn starts_tasks(m: &Module) -> bool {
-    let spawns = |r: &Rvalue| matches!(r, Rvalue::Intrinsic(Intrinsic::ListParMap | Intrinsic::HttpServe | Intrinsic::NetListen, _));
+    let spawns = |r: &Rvalue| matches!(r, Rvalue::Intrinsic(Intrinsic::ListParMap | Intrinsic::ServerServe | Intrinsic::ListenerServe, _));
     m.functions.iter().any(|f| {
         f.blocks.iter().any(|b| {
             b.insts.iter().any(|i| match &i.kind {

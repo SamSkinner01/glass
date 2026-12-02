@@ -218,7 +218,7 @@ fn redis_ping(host: String) -> Result[String, net.NetError] uses net {
 }
 ```
 
-Run it with `--allow net=HOST:6379`. `net.listen(port: p, handler: f)` accepts connections, each in its own task. Shared state between tasks uses `std.sync` ([Chapter 11](11-concurrency.md#shared-state-with-atom)).
+Run it with `--allow net=HOST:6379`. On the other side, `net.listen(port)` binds a `Listener` (on 127.0.0.1 unless you pass `host:`), and `listener.serve(f)` runs `f` for each connection in its own task. Shared state between tasks uses `std.sync` ([Chapter 11](11-concurrency.md#shared-state-with-atom)).
 
 ## Math
 

@@ -225,6 +225,8 @@ the comparison fair:
   - Glass can't stop `http.serve` or learn when it is listening. The Glass version polls a
     URL until the server answers, then leaves the `scope` with `return`, which cancels the
     server task.
+    (After 0.1.1, ADR-252 replaced `http.serve` with `http.listen` and `Server.serve`:
+    the program now binds 127.0.0.1 first and no longer polls; see NOTES.md.)
 
   Rust's std has no HTTP, so its version has a minimal HTTP/1.1 server (a thread per
   connection, as Glass's runtime uses, with keep-alive) and client over `std::net`, plus

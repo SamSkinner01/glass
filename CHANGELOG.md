@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Servers bind first, then serve (ADR-252)
+
+- **New API, replacing `http.serve(port, handler)` and `net.listen(port, handler)`.** This breaks programs that use the old calls:
+  - `http.listen(port, host = "127.0.0.1")` binds now and returns a `Server`;
+  - `server.port()` is the bound port, the OS's choice for port 0;
+  - `server.serve(handler)` answers requests, a task each, until its task is cancelled;
+  - `std.net` has the same shape with `net.listen` and `Listener`.
+- **Loopback by default.** A server is reachable from other machines only with `host: "0.0.0.0"`.
+- **Tests can be their own server's client.** Bind port 0, spawn `serve` in a `scope`, connect to `server.port()`, and leave the scope with `return`. There's no sleeping or polling. While a test holds a bound socket, `glass test` runs its blocking calls on helper threads, so the client and server run at once. Every other test is scheduled exactly as before. Guide chapter 11 has the example.
+- *http_json* now binds 127.0.0.1 before starting its clients, and no longer polls a health URL.
+
+### Fixes
+
+- **Native: a cancelled `serve` now cleans up.** Waiting requests get a 500, and handler connections close. Before, it only stopped accepting: waiting requests were never answered.
+- **Native: two coroutines could end up sharing one stack.** A scope that cancelled a waiting task and freed it at once raced the stack reaper. A later task could then lose its stack. This showed up as a segfault when a run started a second server.
+- **Native: the helper pool could strand a blocking call.** Two calls submitted together could share one waking thread, so a read could wait forever for a write queued behind it. The pool now starts a thread whenever queued calls outnumber idle threads, as the VM's does.
+
 ## 0.1.1
 
 This release closes the performance shortfalls 0.1.0 reported, and adds a harder AI-authoring task set. The language and its standard library are unchanged. Design decisions are ADR-253 to ADR-257 in [docs/DESIGN.md](docs/DESIGN.md).

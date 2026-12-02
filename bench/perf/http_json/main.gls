@@ -3,7 +3,6 @@
 // to it in total (a fresh connection per request, as std.http's client always uses).
 use std.http
 use std.json
-use std.time
 
 const PORT: Int = 18431
 const CLIENTS: Int = 8
@@ -90,22 +89,12 @@ fn client(worker: Int, n: Int) -> Result[(Int, Int), String] uses net {
     Ok((items, cents))
 }
 
-/// Waits until the server answers (it starts in another task).
-fn wait_for_server() -> Result[(), String] uses net, clock {
-    for _ in 0..5000 {
-        if http.get("http://127.0.0.1:${PORT}/health").is_ok() {
-            return Ok(())
-        }
-        time.sleep(1)
-    }
-    Err("the server didn't start")
-}
-
-fn main(args: List[String]) -> Result[(), String] uses net, clock, io {
+fn main(args: List[String]) -> Result[(), String] uses net, io {
     let n = args.first().map(fn(a) => a.parse_int().unwrap_or(50000)).unwrap_or(50000)
+    // Bound now, so the clients can connect as soon as they start.
+    let server = http.listen(PORT).map_err(fn(e) => "${e}")?
     scope {
-        let _ = spawn http.serve(port: PORT, handler: handle)
-        wait_for_server()?
+        let _ = spawn server.serve(handle)
         let results = (0..CLIENTS).to_list()
             .par_map(fn(w) => client(worker: w, n: n), max_tasks: CLIENTS)
         var items = 0

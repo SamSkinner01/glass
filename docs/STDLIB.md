@@ -327,14 +327,23 @@ enum HttpError {
 fn get(url: String, headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
 fn post(url: String, body: String, headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
 fn send(method: String, url: String, body: String = "", headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
-fn serve(port: Int, handler: fn(Request) -> Response) -> Result[(), HttpError] uses net
-    // HTTP/1.1; each request runs in its own task; runs until the process stops
+fn listen(port: Int, host: String = "127.0.0.1") -> Result[Server, HttpError] uses net
+    // binds now; port 0: the OS picks one; host "0.0.0.0": reachable from other machines
+impl Server {
+    fn port(self) -> Int
+    fn serve(self, handler: fn(Request) -> Response) -> Result[(), HttpError] uses net
+        // HTTP/1.1; a task per request; runs until its scope is cancelled
+}
 
-// std.net (TCP). A Conn is a handle: copies refer to the same socket, which closes when the
-// last copy is dropped or on close().
+// std.net (TCP). A Conn, Listener or http.Server is a handle: copies refer to the same socket, which
+// closes when the last copy is dropped (a Conn also on close()).
 enum NetError { Refused, Timeout, Closed, Dns(host: String), Io(detail: String) }
 fn connect(host: String, port: Int, timeout_ms: Int = 30000) -> Result[Conn, NetError] uses net
-fn listen(port: Int, handler: fn(Conn) -> ()) -> Result[(), NetError] uses net   // a task per connection
+fn listen(port: Int, host: String = "127.0.0.1") -> Result[Listener, NetError] uses net
+impl Listener {
+    fn port(self) -> Int
+    fn serve(self, handler: fn(Conn) -> ()) -> Result[(), NetError] uses net   // a task per connection
+}
 impl Conn {
     fn read(self, max: Int) -> Result[Bytes, NetError] uses net      // empty Bytes: the peer closed
     fn read_line(self) -> Result[Option[String], NetError] uses net

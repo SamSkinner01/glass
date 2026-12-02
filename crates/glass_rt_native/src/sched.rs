@@ -306,6 +306,9 @@ struct Helpers {
 
 static HELPERS: Helpers = Helpers { q: Mutex::new((VecDeque::new(), 0, 0)), cv: std::sync::Condvar::new() };
 const MAX_HELPERS: usize = 256;
+/// Under `glass test`, how long to wait for a call or server event before a due timer
+/// fires instead (the clock is virtual).
+const VIRTUAL_CALL_WAIT: Duration = Duration::from_millis(50);
 
 /// Called from any thread (no scheduler lock needed).
 fn send(e: Ev) {
@@ -316,8 +319,10 @@ fn send(e: Ev) {
 fn submit(job: Job) {
     let mut g = HELPERS.q.lock().unwrap_or_else(|e| e.into_inner());
     g.0.push_back(job);
-    // (queue, idle threads, threads)
-    if g.1 == 0 && g.2 < MAX_HELPERS {
+    // (queue, idle threads, threads). More queued jobs than idle threads to take them:
+    // start another, or a job could wait behind one that blocks until it runs (a read whose
+    // data the queued write sends), as the VM's pool does.
+    if g.0.len() > g.1 && g.2 < MAX_HELPERS {
         g.2 += 1;
         let spawned = std::thread::Builder::new().name("glass-io".into()).stack_size(1 << 20).spawn(helper_loop);
         if spawned.is_err() {
@@ -780,7 +785,13 @@ unsafe fn idle(i: usize) {
             }
         }
     } else {
-        let timeout = sc.timers.peek().map(|std::cmp::Reverse((at, _))| Duration::from_millis((*at - now_ms()).max(0) as u64));
+        // Under `glass test` the clock is virtual: wait a little for the call or event, then
+        // let the clock jump to the timer (below), as the VM does.
+        let test = g().test;
+        let timeout = sc.timers.peek().map(|std::cmp::Reverse((at, _))| {
+            let left = (*at - now_ms()).max(0) as u64;
+            if test && left > 0 { VIRTUAL_CALL_WAIT } else { Duration::from_millis(left) }
+        });
         if timeout != Some(Duration::ZERO) {
             let w = &g().workers[i];
             w.idle.store(true, Ordering::SeqCst);
@@ -793,6 +804,14 @@ unsafe fn idle(i: usize) {
             w.idle.store(false, Ordering::SeqCst);
         }
         poll_events();
+        if test && !has_work(i) {
+            if let Some(std::cmp::Reverse((at, _))) = s().timers.peek().copied() {
+                let now = now_ms();
+                if at > now {
+                    crate::state::state().clock.advance(at - now);
+                }
+            }
+        }
     }
     let sc = s();
     let now = now_ms();
@@ -1024,12 +1043,15 @@ fn child_failure(mut f: PanicRecord) -> PanicRecord {
 
 /// Lock held.
 unsafe fn free_scope(sc: *mut Scope) {
+    // A child the owner cancelled while it was blocked finished just now, so its stack may
+    // still be waiting in `dead`: free those stacks before the tasks (`reap` reads them).
+    reap();
     for c in std::mem::take(&mut (*sc).children) {
         if !(*c).finished() {
             // Still running somewhere (can't happen after waiting): leak it.
             continue;
         }
-        free_task(c);
+        drop_task(c);
     }
     drop(Box::from_raw(sc));
 }
@@ -1277,6 +1299,11 @@ impl<T> Source<T> {
         self.q.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect()
     }
 
+    /// The queue itself, for an `on_cancel` that empties it.
+    pub fn queue(&self) -> std::sync::Arc<Mutex<VecDeque<T>>> {
+        self.q.clone()
+    }
+
     /// Waits until the source has items or a task of a scope the current task owns ends.
     /// `on_cancel` runs if the waiting task is cancelled meanwhile.
     pub fn wait(&self, on_cancel: Box<dyn FnOnce()>) {
@@ -1373,8 +1400,17 @@ pub unsafe fn set_result(t: *mut Task) {
     (*t).result_set = true;
 }
 
-/// Frees an ended task (and its result). The scheduler no longer refers to it.
+/// Frees an ended task (from [`take_finished`]) and its result.
 pub unsafe fn free_task(t: *mut Task) {
+    // It may have finished on another worker a moment ago, its stack still in `dead`.
+    lock();
+    reap();
+    unlock();
+    drop_task(t);
+}
+
+/// Frees an ended task that is no longer in `dead`, and its result.
+unsafe fn drop_task(t: *mut Task) {
     if (*t).st == St::Done && (*t).result_set && !(*t).result_ti.is_null() {
         (*(*t).result_ti).drop_at((*t).result.as_mut_ptr().cast());
     }
@@ -1419,7 +1455,9 @@ pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
             return f();
         }
         lock();
-        if g().test || !others() {
+        // Under `glass test` a call runs inline, unless the test holds a socket it bound:
+        // then its tasks may be that server's clients (ADR-252).
+        if (g().test && glass_runtime::net::bound_sockets() == 0) || !others() {
             unlock();
             return f();
         }

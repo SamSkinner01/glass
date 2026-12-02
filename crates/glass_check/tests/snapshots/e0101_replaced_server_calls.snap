@@ -1,0 +1,145 @@
+--- source
+use std.http
+use std.net
+
+fn handle(req: http.Request) -> http.Response {
+    http.Response { status: 200, body: req.path }
+}
+
+fn main() -> Result[(), http.HttpError] uses net {
+    http.serve(port: 8080, handler: handle)
+}
+
+fn tcp() -> Result[(), net.NetError] uses net {
+    net.listen(7000, fn(c) => c.close())
+}
+
+fn bind_any() -> Result[net.Listener, net.NetError] uses net {
+    net.listen(7000, "0.0.0.0")
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "http.listen(8080).and_then(fn(server) => server.serve(handle))",
+            "span": {
+              "end": {
+                "col": 44,
+                "line": 9
+              },
+              "start": {
+                "col": 5,
+                "line": 9
+              }
+            }
+          }
+        ],
+        "title": "use `http.listen` and `serve`"
+      }
+    ],
+    "labels": [],
+    "message": "`http.serve(port, handler)` was replaced: `http.listen(port)` binds and returns a `Server`, and its `serve(handler)` serves",
+    "notes": [
+      "`listen` binds 127.0.0.1 unless given `host:`, and `.port()` is the bound port (the OS's choice for port 0)"
+    ],
+    "severity": "error",
+    "snippet": "    http.serve(port: 8080, handler: handle)",
+    "span": {
+      "end": {
+        "col": 44,
+        "line": 9
+      },
+      "start": {
+        "col": 5,
+        "line": 9
+      }
+    }
+  },
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "net.listen(7000).and_then(fn(listener) => listener.serve(fn(c) => c.close()))",
+            "span": {
+              "end": {
+                "col": 41,
+                "line": 13
+              },
+              "start": {
+                "col": 5,
+                "line": 13
+              }
+            }
+          }
+        ],
+        "title": "use `net.listen` and `serve`"
+      }
+    ],
+    "labels": [],
+    "message": "`net.listen(port, handler)` was replaced: `net.listen(port)` binds and returns a `Listener`, and its `serve(handler)` serves",
+    "notes": [
+      "`listen` binds 127.0.0.1 unless given `host:`, and `.port()` is the bound port (the OS's choice for port 0)"
+    ],
+    "severity": "error",
+    "snippet": "    net.listen(7000, fn(c) => c.close())",
+    "span": {
+      "end": {
+        "col": 41,
+        "line": 13
+      },
+      "start": {
+        "col": 5,
+        "line": 13
+      }
+    }
+  }
+]
+--- human
+error[E0101]: `http.serve(port, handler)` was replaced: `http.listen(port)` binds and returns a `Server`, and its `serve(handler)` serves
+ --> case.gls:9:5
+  |
+9 |     http.serve(port: 8080, handler: handle)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `listen` binds 127.0.0.1 unless given `host:`, and `.port()` is the bound port (the OS's choice for port 0)
+  = fix: use `http.listen` and `serve`: `http.listen(8080).and_then(fn(server) => server.serve(handle))`
+
+error[E0101]: `net.listen(port, handler)` was replaced: `net.listen(port)` binds and returns a `Listener`, and its `serve(handler)` serves
+  --> case.gls:13:5
+   |
+13 |     net.listen(7000, fn(c) => c.close())
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+  = note: `listen` binds 127.0.0.1 unless given `host:`, and `.port()` is the bound port (the OS's choice for port 0)
+  = fix: use `net.listen` and `serve`: `net.listen(7000).and_then(fn(listener) => listener.serve(fn(c) => c.close()))`
+--- after certain fixes
+use std.http
+use std.net
+
+fn handle(req: http.Request) -> http.Response {
+    http.Response { status: 200, body: req.path }
+}
+
+fn main() -> Result[(), http.HttpError] uses net {
+    http.listen(8080).and_then(fn(server) => server.serve(handle))
+}
+
+fn tcp() -> Result[(), net.NetError] uses net {
+    net.listen(7000).and_then(fn(listener) => listener.serve(fn(c) => c.close()))
+}
+
+fn bind_any() -> Result[net.Listener, net.NetError] uses net {
+    net.listen(7000, "0.0.0.0")
+}

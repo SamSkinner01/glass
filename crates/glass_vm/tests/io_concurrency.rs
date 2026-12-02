@@ -462,6 +462,19 @@ fn http_get(port: u16, path: &str) -> std::io::Result<(u16, String)> {
     Ok((status, body))
 }
 
+/// `listen(port, "127.0.0.1").expect("bound").serve(h)`, as `Server.serve` (`http`) or
+/// `Listener.serve`.
+fn listen_and_serve(b: &mut FnBuilder<'_>, http: bool, port: u16, h: Local) -> Local {
+    let (listen, serve) = if http {
+        (Intrinsic::HttpListen, Intrinsic::ServerServe)
+    } else {
+        (Intrinsic::NetListen, Intrinsic::ListenerServe)
+    };
+    let r = b.intrinsic(listen, vec![(port as i64).into(), Operand::str("127.0.0.1")]);
+    let bound = b.intrinsic(Intrinsic::ResultExpect, vec![r.into(), Operand::str("bound")]);
+    b.intrinsic(serve, vec![bound.into(), h.into()])
+}
+
 fn wait_for_port(port: u16) {
     for _ in 0..500 {
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
@@ -560,7 +573,7 @@ fn net_listen_runs_each_connection_in_its_own_task() {
         let mut b = m.build(main);
         let hits = b.intrinsic(Intrinsic::AtomNew, vec![0.into()]);
         let h = b.closure(handler, vec![hits.into()]);
-        let r = b.intrinsic(Intrinsic::NetListen, vec![(port as i64).into(), h.into()]);
+        let r = listen_and_serve(&mut b, false, port, h);
         b.ret(r);
         b.finish();
     }
@@ -634,7 +647,7 @@ fn http_server_module(port: u16) -> (Module, FuncId, FuncId) {
     {
         let mut b = m.build(main);
         let h = b.closure(handler, vec![]);
-        let r = b.intrinsic(Intrinsic::HttpServe, vec![(port as i64).into(), h.into()]);
+        let r = listen_and_serve(&mut b, true, port, h);
         b.ret(r);
         b.finish();
     }
@@ -702,7 +715,7 @@ fn http_serve_under_the_test_scheduler() {
 
 #[test]
 fn client_tasks_call_a_server_in_the_same_program() {
-    // scope { spawn http.serve(port, handler);
+    // scope { spawn http.listen(port).expect("bound").serve(handler);
     //         let ts = 20 × spawn http.get("/rI").expect("get").status
     //         print(sum of joins); http.get("/stop") }
     // The handler sleeps 200 ms: the 20 gets (on helper threads) overlap with each other and
@@ -720,7 +733,7 @@ fn client_tasks_call_a_server_in_the_same_program() {
     };
     let server = lambda_fn(&mut m, "server", vec![], vec![], serve_ret, |b| {
         let h = b.closure(handler, vec![]);
-        let r = b.intrinsic(Intrinsic::HttpServe, vec![(port as i64).into(), h.into()]);
+        let r = listen_and_serve(b, true, port, h);
         b.ret(r);
     });
     let get = lambda_fn(

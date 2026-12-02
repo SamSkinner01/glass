@@ -73,10 +73,9 @@ All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptanc
 - **Platforms.** Only Linux on x86-64 has been tested.
 - **AI evaluation.** Two Claude models stood in for a general model command. Glass is as learnable as Python for them, on programs of up to about 750 lines in 12 modules, but even the hard tasks don't show Glass beating Python: Sonnet solved every Python task at the first attempt. Showing an advantage needs a different model through `--model-cmd`, or harder tasks.
 - **Performance.** One stretch target is still missed: `fib` is 3.7× C, because Int overflow checks stay on in release builds, by design. Small programs use up to 0.4 MiB more memory than Go.
-- **Servers.** `http.serve` and `net.listen` bind every network interface. A loopback default is proposed in ADR-252.
+- **Servers.** `http.serve` and `net.listen` bind every network interface. Fixed since the release (see the changelog's Unreleased section): `http.listen` and `net.listen` bind 127.0.0.1 unless told otherwise, report the port they got, and let a test be its own server's client (ADR-252).
 
 **Next:**
-- decide ADR-252 (servers bind loopback unless told otherwise);
 - run the AI benchmark with a non-Claude model through `--model-cmd`;
 - test on macOS and on arm64.
 

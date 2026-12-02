@@ -69,8 +69,8 @@ impl Native {
             }
             Native::Invariants(_) => "<invariant check>",
             Native::DecodeChecks(_) => "<decode invariant check>",
-            Native::HttpServe(_) => "http.serve",
-            Native::NetListen(_) => "net.listen",
+            Native::HttpServe(_) => "Server.serve",
+            Native::NetListen(_) => "Listener.serve",
             Native::ParMap(_) | Native::ParWorker(_) => "List.par_map",
         }
     }

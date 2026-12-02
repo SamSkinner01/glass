@@ -146,7 +146,7 @@ const BUILTIN_ENUMS: [BuiltinEnum; 11] = [
     BuiltinEnum::ProcError,
     BuiltinEnum::RegexError,
 ];
-const HANDLES: [HandleKind; 3] = [HandleKind::Regex, HandleKind::Conn, HandleKind::Instant];
+const HANDLES: [HandleKind; 5] = [HandleKind::Regex, HandleKind::Conn, HandleKind::Instant, HandleKind::Server, HandleKind::Listener];
 
 /// Encodes the whole type table, the layouts of `layouts`' types, and `tests`.
 pub fn encode(types: &TypeTable, layouts: &[(TypeId, TyLayout)], tests: &[TestDef]) -> Vec<u8> {
@@ -384,7 +384,7 @@ pub fn decode(bytes: &[u8]) -> Decoded {
             }
             15 => Type::Task(TypeId(r.u32())),
             16 => Type::Atom(TypeId(r.u32())),
-            _ => Type::Handle(HANDLES[(r.u8() as usize).min(2)]),
+            _ => Type::Handle(HANDLES[(r.u8() as usize).min(HANDLES.len() - 1)]),
         };
         if i >= types.len() {
             let got = types.intern(ty);

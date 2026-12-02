@@ -18,6 +18,7 @@ use glass_runtime::{fs, http, net, regex, time, GlassBytes, RtResult};
 use glass_vm::host;
 use glass_vm::value::{Handle, Value};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Raises a runtime panic (a denied capability, an invalid argument) at `site`.
 fn rt<T>(r: RtResult<T>, site: *const Site) -> T {
@@ -226,6 +227,22 @@ fn eval(intr: Intrinsic, mut a: Vec<Value>, arg_tys: &[TypeId], ret: TypeId, sit
             conn(&a[0]).close();
             Value::Unit
         }
+        HttpListen => match rt(http::Server::bind(caps, i(&a[0]), a[1].as_str()), site) {
+            Ok(s) => Value::ok(Value::Handle(Rc::new(Handle::Server(Arc::new(s))))),
+            Err(e) => Value::err(host::http_err(e)),
+        },
+        ServerPort => match handle(&a[0]) {
+            Handle::Server(s) => Value::Int(s.port() as i64),
+            _ => glass_vm::value::type_confusion("Server", &a[0]),
+        },
+        NetListen => match rt(net::Listener::bind(caps, i(&a[0]), a[1].as_str()), site) {
+            Ok(l) => Value::ok(Value::Handle(Rc::new(Handle::Listener(Arc::new(l))))),
+            Err(e) => Value::err(host::net_err(e)),
+        },
+        ListenerPort => match handle(&a[0]) {
+            Handle::Listener(l) => Value::Int(l.port() as i64),
+            _ => glass_vm::value::type_confusion("Listener", &a[0]),
+        },
 
         // ---- time, random, regex ----
         TimeNow => Value::Handle(Rc::new(Handle::Instant(st.clock.now()))),

@@ -99,6 +99,10 @@ pub enum Handle {
     Regex(glass_runtime::regex::Regex),
     Conn(glass_runtime::net::Conn),
     Instant(glass_runtime::time::Instant),
+    /// `http.Server`: shared with the accept thread while it serves.
+    Server(std::sync::Arc<glass_runtime::http::Server>),
+    /// `net.Listener`: shared with the accept thread while it serves.
+    Listener(std::sync::Arc<glass_runtime::net::Listener>),
 }
 
 impl Value {

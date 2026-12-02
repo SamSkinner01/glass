@@ -947,6 +947,34 @@ fn e0101_sys_argv() {
     assert_eq!(codes(src), vec!["E0101"]);
 }
 
+/// ADR-252 replaced `http.serve(port, handler)` and `net.listen(port, handler)`: each is one
+/// error whose certain fix is the same call in the new API, with the same type. The new
+/// `net.listen(port, host)` isn't mistaken for the old one.
+#[test]
+fn e0101_replaced_server_calls() {
+    let src = r#"use std.http
+use std.net
+
+fn handle(req: http.Request) -> http.Response {
+    http.Response { status: 200, body: req.path }
+}
+
+fn main() -> Result[(), http.HttpError] uses net {
+    http.serve(port: 8080, handler: handle)
+}
+
+fn tcp() -> Result[(), net.NetError] uses net {
+    net.listen(7000, fn(c) => c.close())
+}
+
+fn bind_any() -> Result[net.Listener, net.NetError] uses net {
+    net.listen(7000, "0.0.0.0")
+}
+"#;
+    check("e0101_replaced_server_calls", "E0101", true, src);
+    assert_eq!(codes(src), vec!["E0101", "E0101"]);
+}
+
 /// A lambda with the wrong number of parameters is one error, not two.
 #[test]
 fn e0201_lambda_arity_no_cascade() {

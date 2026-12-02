@@ -299,6 +299,16 @@ impl Stopper {
     }
 }
 
+/// How many `Listener`s and `Server`s are open in this process.
+static BOUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many sockets `http.listen` and `net.listen` bound are still open in this process.
+/// A native test runs alone in its process, so this tells whether its tasks may be a
+/// server's clients (ADR-252).
+pub fn bound_sockets() -> usize {
+    BOUND.load(Ordering::SeqCst)
+}
+
 /// The serving state of a listening socket's handle: one `serve` at a time.
 #[derive(Debug)]
 pub struct Serving {
@@ -308,15 +318,22 @@ pub struct Serving {
 
 impl Serving {
     pub(crate) fn new(l: &TcpListener) -> Serving {
+        BOUND.fetch_add(1, Ordering::SeqCst);
         Serving { stopper: Stopper { stop: Arc::new(AtomicBool::new(false)), wake: wake_addr(l) }, busy: AtomicBool::new(false) }
     }
 
-    /// Starts a `serve`: panics (R0013) if one is already running on this socket.
+    /// Starts a `serve`: panics (R0013) if one is already running on this socket. A `serve`
+    /// whose scope just ended may still be winding down on its accept thread; that one is
+    /// waited for, briefly.
     pub fn begin(&self, what: &str) -> RtResult<()> {
-        if self.busy.swap(true, Ordering::SeqCst) {
-            return Err(Panic::invalid_arg(format!(
-                "this {what} is already serving: one `serve` at a time, and it runs until its scope is cancelled"
-            )));
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while self.busy.swap(true, Ordering::SeqCst) {
+            if !self.stopping() || std::time::Instant::now() >= deadline {
+                return Err(Panic::invalid_arg(format!(
+                    "this {what} is already serving: one `serve` at a time, and it runs until its scope is cancelled"
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(1));
         }
         self.stopper.stop.store(false, Ordering::SeqCst);
         Ok(())
@@ -337,6 +354,12 @@ impl Serving {
 
     pub fn stopper(&self) -> Stopper {
         self.stopper.clone()
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        BOUND.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

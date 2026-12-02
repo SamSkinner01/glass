@@ -565,5 +565,5 @@ A property test's `requires` rejected 1,000 generated inputs in a row. Bound the
 
 ### T0004: test timed out
 
-A test ran longer than its wall-clock limit (10 s by default; `glass test --timeout-ms N` changes it), so it was stopped. The usual cause is waiting for something that never finishes: a server started with `net.listen` or `http.serve` runs until the process stops, so test its handler function directly instead.
+A test ran longer than its wall-clock limit (10 s by default; `glass test --timeout-ms N` changes it), so it was stopped. The usual cause is waiting for something that never finishes, such as a scope whose task runs `serve`: a server serves until its scope is cancelled, so leave the scope with `return` once the client is done, or test the handler function directly.
 

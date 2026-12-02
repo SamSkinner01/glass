@@ -23,6 +23,7 @@ use glass_runtime::num::{float, int};
 use glass_runtime::{chars, fs, http, net, regex, time, GlassBytes, GlassStr, Panic};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 fn take(v: &mut Value) -> Value {
     std::mem::take(v)
@@ -203,6 +204,20 @@ fn conn(v: &Value) -> &net::Conn {
     match handle(v) {
         Handle::Conn(c) => c,
         _ => type_confusion("Conn", v),
+    }
+}
+
+fn server(v: &Value) -> &Arc<http::Server> {
+    match handle(v) {
+        Handle::Server(s) => s,
+        _ => type_confusion("Server", v),
+    }
+}
+
+fn listener(v: &Value) -> &Arc<net::Listener> {
+    match handle(v) {
+        Handle::Listener(l) => l,
+        _ => type_confusion("Listener", v),
     }
 }
 
@@ -858,28 +873,40 @@ impl Vm {
                 let op = http::send_op(shared, method, url, body, &map_pairs(headers), timeout)?;
                 return Ok(IOut::Block(Job::new(op, http_job_result)));
             }
-            HttpServe => match http::Server::bind(caps, i(&a[0]), "0.0.0.0")? {
+            HttpListen => match http::Server::bind(caps, i(&a[0]), a[1].as_str())? {
                 Err(e) => Value::err(http_err(e)),
                 Ok(server) => {
-                    let handler = take(&mut a[1]);
-                    return Ok(IOut::Native(crate::servers::HttpServe::start(
-                        self, server, handler,
-                    )));
+                    let h = Rc::new(Handle::Server(Arc::new(server)));
+                    self.io.note_listener(&h);
+                    Value::ok(Value::Handle(h))
                 }
             },
+            ServerPort => Value::Int(server(&a[0]).port() as i64),
+            ServerServe => {
+                let server = server(&a[0]).clone();
+                server.serving.begin("server")?;
+                let handler = take(&mut a[1]);
+                return Ok(IOut::Native(crate::servers::HttpServe::start(self, server, handler)));
+            }
             NetConnect => {
                 let op = net::connect_op(caps, a[0].as_str(), i(&a[1]), i(&a[2]))?;
                 return Ok(IOut::Block(Job::new(op, |r| Ok(net_result(r, conn_value)))));
             }
-            NetListen => match net::Listener::bind(caps, i(&a[0]), "0.0.0.0")? {
+            NetListen => match net::Listener::bind(caps, i(&a[0]), a[1].as_str())? {
                 Err(e) => Value::err(net_err(e)),
                 Ok(listener) => {
-                    let handler = take(&mut a[1]);
-                    return Ok(IOut::Native(crate::servers::NetListen::start(
-                        self, listener, handler,
-                    )));
+                    let h = Rc::new(Handle::Listener(Arc::new(listener)));
+                    self.io.note_listener(&h);
+                    Value::ok(Value::Handle(h))
                 }
             },
+            ListenerPort => Value::Int(listener(&a[0]).port() as i64),
+            ListenerServe => {
+                let listener = listener(&a[0]).clone();
+                listener.serving.begin("listener")?;
+                let handler = take(&mut a[1]);
+                return Ok(IOut::Native(crate::servers::NetListen::start(self, listener, handler)));
+            }
             ConnRead => {
                 let (c, max) = (conn(&a[0]).clone(), i(&a[1]));
                 return Ok(IOut::Block(Job::new(

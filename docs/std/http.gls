@@ -57,13 +57,35 @@ fn post(url: String, body: String, headers: Map[String, String] = [:], timeout_m
 /// print(resp.expect("reachable").status)
 /// ```
 fn send(method: String, url: String, body: String = "", headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
-/// Listens on `port` and answers every request with `handler`, each in its own task. HTTP/1.1; runs until the process stops. Needs `--allow net=listen:PORT`.
+/// Binds an HTTP server to `host` and `port` now, so a client can connect as soon as it returns; `serve` answers the requests. Port 0 lets the OS pick a free port (see `Server.port`). The default host, `127.0.0.1`, accepts connections from this machine only; `host: "0.0.0.0"` accepts them from other machines too. Needs `--allow net=listen:PORT`.
 ///
 /// ```no_run
-/// http.serve(port: 8080, handler: fn(req) => {
-///     http.Response { status: 200, body: "you asked for ${req.path}" }
-/// }).expect("port is free")
+/// let server = http.listen(8080).expect("port is free")
+/// server.serve(fn(req) => http.Response { status: 200, body: "you asked for ${req.path}" }).expect("serving")
 /// ```
-fn serve(port: Int, handler: fn(Request) -> Response) -> Result[(), HttpError] uses net
-    // HTTP/1.1; each request runs in its own task; runs until the process stops
+fn listen(port: Int, host: String = "127.0.0.1") -> Result[Server, HttpError] uses net
+    // binds now; port 0: the OS picks one; host "0.0.0.0": reachable from other machines
+impl Server {
+    /// The port the server is bound to: the OS's choice when `listen` was given port 0.
+    ///
+    /// ```no_run
+    /// let server = http.listen(0).expect("bound")
+    /// print("listening on http://127.0.0.1:${server.port()}")
+    /// ```
+    fn port(self) -> Int
+    /// Answers every request with `handler`, each in its own task, until the task running `serve` is cancelled: spawn it in a `scope` and leave the scope (with `return`, say) to stop the server. HTTP/1.1; one `serve` at a time per server.
+    ///
+    /// ```no_run
+    /// fn status_of_home() -> Result[Int, http.HttpError] uses net {
+    ///     let server = http.listen(0)?
+    ///     scope {
+    ///         let _ = spawn server.serve(fn(_) => http.Response { status: 200, body: "home" })
+    ///         let resp = http.get("http://127.0.0.1:${server.port()}/")?
+    ///         return Ok(resp.status)
+    ///     }
+    /// }
+    /// ```
+    fn serve(self, handler: fn(Request) -> Response) -> Result[(), HttpError] uses net
+        // HTTP/1.1; a task per request; runs until its scope is cancelled
+}
 

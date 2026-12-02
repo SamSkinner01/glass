@@ -470,7 +470,8 @@ use std.sync.{Atom}
 
 fn serve_counter(port: Int) -> Result[(), http.HttpError] uses net, state {
     let hits = Atom.new(0)
-    http.serve(port: port, handler: fn(_) => {
+    let server = http.listen(port)?    // on 127.0.0.1
+    server.serve(fn(_) => {
         let n = hits.update_and_get(fn(n) => n + 1)
         http.Response { status: 200, body: "request ${n}" }
     })

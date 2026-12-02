@@ -248,6 +248,12 @@ fn one<'a>(
             Handle::Instant(i) => {
                 let _ = write!(out, "Instant({}ns)", i.nanos);
             }
+            Handle::Server(s) => {
+                let _ = write!(out, "Server(port: {})", s.port());
+            }
+            Handle::Listener(l) => {
+                let _ = write!(out, "Listener(port: {})", l.port());
+            }
         },
     }
 }

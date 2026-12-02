@@ -50,6 +50,10 @@ pub enum HandleKind {
     Conn,
     /// `time.Instant`
     Instant,
+    /// `http.Server`: a bound socket (ADR-252)
+    Server,
+    /// `net.Listener`: a bound socket (ADR-252)
+    Listener,
 }
 
 impl HandleKind {
@@ -58,6 +62,8 @@ impl HandleKind {
             HandleKind::Regex => "Regex",
             HandleKind::Conn => "Conn",
             HandleKind::Instant => "Instant",
+            HandleKind::Server => "Server",
+            HandleKind::Listener => "Listener",
         }
     }
 }

@@ -1393,7 +1393,7 @@ impl Vm {
         let ms = self.opts.test_timeout.map(|d| d.as_millis()).unwrap_or(0);
         let mut f = Fault::new("T0004", format!("the test ran longer than {ms} ms"));
         if self.io.has_sources() {
-            f = f.note("a server (`net.listen`, `http.serve`) runs until the process stops: test its handler function directly");
+            f = f.note("`serve` runs until its scope is cancelled: leave the scope with `return` once the client is done, or test the handler function directly");
         }
         f.note("raise the limit with `glass test --timeout-ms N`")
     }

@@ -155,13 +155,13 @@ the comparison fair:
     the server to close first (ADR-254), so TIME_WAIT stays on the server's side.
   - The server and the clients share one process, so `run.py` times this program like the
     others.
-  - Glass's server binds 0.0.0.0, because `http.serve` takes only a port; the others bind
-    127.0.0.1. The port is fixed at 18431, and `run.py` builds the Glass version with
-    `--allow net=listen:18431 --allow net=127.0.0.1:18431`, so the grants are baked into
-    the binary (ADR-244).
-  - Glass can't stop `http.serve` or learn when it is listening. The Glass version polls a
-    URL until the server answers, then leaves the `scope` with `return`, which cancels the
-    server task.
+  - Every version binds 127.0.0.1. The port is fixed at 18431, and `run.py` builds the
+    Glass version with `--allow net=listen:18431 --allow net=127.0.0.1:18431`, so the
+    grants are baked into the binary (ADR-244).
+  - The Glass version binds with `http.listen` before it starts the clients, serves in a
+    task, and leaves the `scope` with `return` when the clients are done, which cancels
+    the server task (ADR-252). Up to 0.1.1, `http.serve` bound 0.0.0.0 inside the serving
+    task, so the program polled a health URL until the server answered.
 
   Rust's std has no HTTP, so its version has a minimal HTTP/1.1 server (a thread per
   connection, as Glass's runtime uses, with keep-alive) and client over `std::net`, plus

@@ -91,6 +91,8 @@ impl<'c> State<'c> {
                 "std.regex.Match" => m.types.std(StdType::RegexMatch),
                 "std.sync.Atom" => m.types.atom(targs[0]),
                 "std.net.Conn" => m.types.handle(HandleKind::Conn),
+                "std.net.Listener" => m.types.handle(HandleKind::Listener),
+                "std.http.Server" => m.types.handle(HandleKind::Server),
                 "std.time.Instant" => m.types.handle(HandleKind::Instant),
                 "std.regex.Regex" => m.types.handle(HandleKind::Regex),
                 other => {

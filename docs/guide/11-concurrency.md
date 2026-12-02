@@ -111,7 +111,7 @@ fn count_words(files: List[String]) -> Int uses fs, state {
 ## Determinism in tests
 
 - **Under `glass run`,** output from different tasks may interleave differently from run to run.
-- **Under `glass test`,** tasks are scheduled deterministically from the test's seed. If a test fails because of ordering, `--seed` reproduces it exactly. The tasks of one test share a thread, so they can't talk to each other over a socket: test a server's handler function directly. A test that waits forever fails with T0004 after 10 s (`--timeout-ms` changes the limit).
+- **Under `glass test`,** tasks are scheduled deterministically from the test's seed. If a test fails because of ordering, `--seed` reproduces it exactly. Network and file calls run one at a time on the test's thread, so they take part in that schedule. The exception is a test that binds a server with `http.listen` or `net.listen`: its tasks can be that server's clients ([below](#testing-against-a-running-server)), and the network's timing then decides when replies arrive. A test that waits forever fails with T0004 after 10 s (`--timeout-ms` changes the limit).
 
 ## A web server
 
@@ -136,8 +136,9 @@ fn handle(req: http.Request) -> http.Response {
 }
 
 fn main() -> Result[(), http.HttpError] uses net, io {
-    print("listening on http://localhost:8080")
-    http.serve(port: 8080, handler: handle)
+    let server = http.listen(8080)?
+    print("listening on http://localhost:${server.port()}")
+    server.serve(handle)
 }
 ```
 
@@ -146,7 +147,8 @@ glass run --allow net=listen:8080
 curl "localhost:8080/hello?name=Ada"     # {"message":"Hello, Ada!"}
 ```
 
-- **Every request runs in its own task.**
+- **`http.listen` binds the port, and `serve` answers requests.** Every request runs in its own task, and `serve` runs until its task is cancelled.
+- **Only this machine can connect by default:** `listen` binds 127.0.0.1. `http.listen(8080, host: "0.0.0.0")` accepts connections from other machines too.
 - **`req.path` doesn't include the query string.** `/hello?name=Ada` has the path `/hello`, and `name` is in `req.query`.
 - **Handlers share state through an `Atom`,** such as a request counter: create it in `main` and use it inside the handler lambda. Durable data belongs in files or a database service.
 - **`handle` is pure,** so you can test it without a network:
@@ -157,5 +159,27 @@ test "unknown paths are 404" {
     assert(handle(req).status == 404)
 }
 ```
+
+### Testing against a running server
+
+To test the server as a client sees it, bind port 0 so the OS picks a free port, and serve in a task. The socket is bound when `listen` returns, so the client can connect straight away, with no sleeping or retrying. Leaving the scope with `return` cancels `serve`:
+
+```glass
+test "the server answers /health" {
+    let server = http.listen(0).expect("bound")
+    scope {
+        let _ = spawn server.serve(handle)
+        let resp = http.get("http://127.0.0.1:${server.port()}/health").expect("reachable")
+        assert(resp.body == "ok")
+        return
+    }
+}
+```
+
+```sh
+glass test --allow net=listen:0 --allow net=127.0.0.1
+```
+
+Without the `return`, the scope would wait for `serve`, which never ends, and the test would fail with T0004. `std.net` works the same way: `net.listen(0)` returns a `Listener`, and `listener.serve(handler)` runs `handler` for each connection.
 
 Next, [tools and editor setup](12-tools-and-editors.md).

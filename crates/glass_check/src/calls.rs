@@ -720,6 +720,11 @@ impl<'p> BodyChecker<'p> {
             return Ty::Error;
         }
         if let Some(s) = self.static_path(receiver) {
+            if let Static::Module(md) = s {
+                if self.replaced_server_call(e, receiver, md, method, args) {
+                    return Ty::Error;
+                }
+            }
             return self.static_call(e, s, method, args, args_span, exp);
         }
         let rt = self.infer_expr(receiver);
@@ -863,6 +868,59 @@ impl<'p> BodyChecker<'p> {
     }
 
     /// `module.f(...)`, `Type.f(...)`, `Enum.Variant(...)`.
+    /// Whether `e` is plainly a function: a lambda, or the name of a function item.
+    fn is_fn_expr(&mut self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Lambda { .. } => true,
+            ExprKind::Name(n) => {
+                self.lookup_local(&n.name).is_none()
+                    && matches!(self.scope_lookup(&n.name), Some(ScopeEntry::Item(id)) if matches!(self.prog.item(id).kind, ItemKind::Fn(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// `http.serve(port, handler)` and `net.listen(port, handler)`, which ADR-252 replaced
+    /// with `listen` (bind) and `serve`: an error whose fix is the same call in the new API,
+    /// with the same type. Returns whether the call was one of them.
+    fn replaced_server_call(&mut self, e: &'p Expr, receiver: &Expr, md: ModId, method: &Ident, args: &'p [Arg]) -> bool {
+        let named = |a: &Arg, n: &str| a.name.as_ref().is_some_and(|x| x.name == n);
+        let (handle, kind) = match (self.prog.module(md).name.as_str(), method.name.as_str()) {
+            ("std.http", "serve") => ("server", "Server"),
+            ("std.net", "listen") if args.len() == 2 && args.iter().any(|a| named(a, "handler") || (a.name.is_none() && self.is_fn_expr(&a.value))) => {
+                ("listener", "Listener")
+            }
+            _ => return false,
+        };
+        let arg = |n: &str, pos: usize| args.iter().find(|a| named(a, n)).or_else(|| args.get(pos).filter(|a| a.name.is_none()));
+        let m = self.src(receiver.span).to_string();
+        let fix = match (arg("port", 0), arg("handler", 1), args.len()) {
+            (Some(p), Some(h), 2) => {
+                let (port, handler) = (self.src(p.value.span).to_string(), self.src(h.value.span).to_string());
+                // The lambda's parameter must not shadow a name the handler uses.
+                let mut name = handle.to_string();
+                while handler.contains(name.as_str()) {
+                    name.push('_');
+                }
+                Some(format!("{m}.listen({port}).and_then(fn({name}) => {name}.serve({handler}))"))
+            }
+            _ => None,
+        };
+        let mut d = self
+            .err(
+                "E0101",
+                e.span,
+                format!("`{m}.{}(port, handler)` was replaced: `{m}.listen(port)` binds and returns a `{kind}`, and its `serve(handler)` serves", method.name),
+            )
+            .note("`listen` binds 127.0.0.1 unless given `host:`, and `.port()` is the bound port (the OS's choice for port 0)");
+        if let Some(new) = fix {
+            d = d.fix(Fix::replace(format!("use `{m}.listen` and `serve`"), e.span, new));
+        }
+        self.report(d);
+        self.check_args_loose(args);
+        true
+    }
+
     fn static_call(&mut self, e: &'p Expr, s: Static, method: &Ident, args: &'p [Arg], args_span: Span, exp: &Exp) -> Ty {
         match s {
             Static::Module(md) => {

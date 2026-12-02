@@ -310,14 +310,20 @@ intrinsics! {
     HttpPost = "http.post", 4, N, Some(Net);
     /// `http.send(method, url, body, headers, timeout_ms)`
     HttpSend = "http.send", 5, N, Some(Net);
-    /// `http.serve(port, handler)`
-    HttpServe = "http.serve", 2, H, Some(Net);
+    /// `http.listen(port, host)`: binds, behind the `net=listen:PORT` check (ADR-252).
+    HttpListen = "http.listen", 2, N, Some(Net);
+    ServerPort = "Server.port", 1, N, None;
+    /// `server.serve(handler)`: a task per request until the serving task is cancelled.
+    ServerServe = "Server.serve", 2, H, Some(Net);
 
     // ---- std.net ----
     /// `net.connect(host, port, timeout_ms)`
     NetConnect = "net.connect", 3, N, Some(Net);
-    /// `net.listen(port, handler)`
-    NetListen = "net.listen", 2, H, Some(Net);
+    /// `net.listen(port, host)`: binds, behind the `net=listen:PORT` check (ADR-252).
+    NetListen = "net.listen", 2, N, Some(Net);
+    ListenerPort = "Listener.port", 1, N, None;
+    /// `listener.serve(handler)`: a task per connection until the serving task is cancelled.
+    ListenerServe = "Listener.serve", 2, H, Some(Net);
     ConnRead = "Conn.read", 2, N, Some(Net);
     ConnReadLine = "Conn.read_line", 1, N, Some(Net);
     ConnWrite = "Conn.write", 2, N, Some(Net);
@@ -905,8 +911,19 @@ impl Intrinsic {
                 let e = t.std(StdType::HttpError);
                 Some(t.result(r, e))
             }
-            HttpServe => {
+            HttpListen => {
                 sig.expect(0, i)?;
+                sig.expect(1, s)?;
+                let server = t.handle(HandleKind::Server);
+                let e = t.std(StdType::HttpError);
+                Some(t.result(server, e))
+            }
+            ServerPort => {
+                sig.handle(0, HandleKind::Server)?;
+                Some(i)
+            }
+            ServerServe => {
+                sig.handle(0, HandleKind::Server)?;
                 let req = t.std(StdType::HttpRequest);
                 let resp = t.std(StdType::HttpResponse);
                 let sig = Checker { t: &*t, args, name: self.name() };
@@ -924,6 +941,17 @@ impl Intrinsic {
             }
             NetListen => {
                 sig.expect(0, i)?;
+                sig.expect(1, s)?;
+                let listener = t.handle(HandleKind::Listener);
+                let e = t.std(StdType::NetError);
+                Some(t.result(listener, e))
+            }
+            ListenerPort => {
+                sig.handle(0, HandleKind::Listener)?;
+                Some(i)
+            }
+            ListenerServe => {
+                sig.handle(0, HandleKind::Listener)?;
                 let conn = t.handle(HandleKind::Conn);
                 let sig = Checker { t: &*t, args, name: self.name() };
                 sig.func_ret(1, &[conn], u)?;

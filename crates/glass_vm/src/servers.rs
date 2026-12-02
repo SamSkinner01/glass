@@ -24,11 +24,8 @@ use glass_runtime::{http, net, Panic};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::net::{SocketAddr, TcpStream};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
 
 /// Why a server is shutting down.
 enum Ending {
@@ -81,10 +78,12 @@ pub(crate) struct HttpServe {
 }
 
 impl HttpServe {
-    pub(crate) fn start(vm: &mut Vm, server: http::Server, handler: Value) -> Box<Native> {
+    /// Serves `server`, whose `serving.begin` succeeded; its accept thread ends the `serve`.
+    pub(crate) fn start(vm: &mut Vm, server: Arc<http::Server>, handler: Value) -> Box<Native> {
         let queue: SourceQueue = Rc::new(RefCell::new(VecDeque::new()));
         let src = vm.io.add_source(vm.sched.cur, &queue);
         let stop = server.serving.stopper();
+        let owner = server.clone();
         let tx = vm.io.sender();
         let spawned = std::thread::Builder::new()
             .name("glass-http".into())
@@ -104,6 +103,7 @@ impl HttpServe {
                     rrx.recv()
                         .unwrap_or_else(|_| Err(Panic::generic("the request handler panicked")))
                 });
+                server.serving.end();
                 let _ = tx.send(Event::Source {
                     src,
                     item: SourceItem::HttpStopped(r.err()),
@@ -111,9 +111,12 @@ impl HttpServe {
             });
         let ending = match spawned {
             Ok(_) => None,
-            Err(e) => Some(Ending::Fault(Fault::panic(format!(
-                "couldn't start the server thread: {e}"
-            )))),
+            Err(e) => {
+                owner.serving.end();
+                Some(Ending::Fault(Fault::panic(format!(
+                    "couldn't start the server thread: {e}"
+                ))))
+            }
         };
         Box::new(Native::HttpServe(Box::new(HttpServe {
             handler,
@@ -200,60 +203,45 @@ pub(crate) struct NetListen {
     scope: Option<u32>,
     /// The connection of each running handler task, to close on shutdown.
     conns: FxHashMap<u32, net::Conn>,
-    stop: Arc<AtomicBool>,
-    port: u16,
+    stop: net::Stopper,
     stopped: bool,
     ending: Option<Ending>,
 }
 
 impl NetListen {
-    pub(crate) fn start(vm: &mut Vm, listener: net::Listener, handler: Value) -> Box<Native> {
+    /// Serves `listener`, whose `serving.begin` succeeded; its accept thread ends the `serve`.
+    pub(crate) fn start(vm: &mut Vm, listener: Arc<net::Listener>, handler: Value) -> Box<Native> {
         let queue: SourceQueue = Rc::new(RefCell::new(VecDeque::new()));
         let src = vm.io.add_source(vm.sched.cur, &queue);
-        let stop = Arc::new(AtomicBool::new(false));
-        let port = listener.port();
+        let stop = listener.serving.stopper();
+        let owner = listener.clone();
         let tx = vm.io.sender();
-        let flag = stop.clone();
         let spawned = std::thread::Builder::new()
             .name("glass-listen".into())
-            .spawn(move || loop {
-                match listener.accept() {
-                    Ok(c) => {
-                        if flag.load(Ordering::SeqCst) {
-                            c.close();
-                            break;
-                        }
-                        if tx
-                            .send(Event::Source {
-                                src,
-                                item: SourceItem::Conn(c),
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    Err(net::NetError::Io { .. } | net::NetError::Closed) => {
-                        if flag.load(Ordering::SeqCst) {
-                            break;
-                        }
-                        // Out of file descriptors, or a connection reset before accept: retry.
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Event::Source {
-                            src,
-                            item: SourceItem::AcceptFailed(e),
-                        });
-                        break;
-                    }
+            .spawn(move || {
+                let failed = listener.accept_loop(|c| {
+                    tx.send(Event::Source {
+                        src,
+                        item: SourceItem::Conn(c),
+                    })
+                    .is_ok()
+                });
+                listener.serving.end();
+                if let Some(e) = failed {
+                    let _ = tx.send(Event::Source {
+                        src,
+                        item: SourceItem::AcceptFailed(e),
+                    });
                 }
             });
         let ending = match spawned {
             Ok(_) => None,
-            Err(e) => Some(Ending::Fault(Fault::panic(format!(
-                "couldn't start the accept thread: {e}"
-            )))),
+            Err(e) => {
+                owner.serving.end();
+                Some(Ending::Fault(Fault::panic(format!(
+                    "couldn't start the accept thread: {e}"
+                ))))
+            }
         };
         Box::new(Native::NetListen(Box::new(NetListen {
             handler,
@@ -261,7 +249,6 @@ impl NetListen {
             scope: None,
             conns: FxHashMap::default(),
             stop,
-            port,
             stopped: ending.is_some(),
             ending,
         })))
@@ -319,12 +306,7 @@ impl NetListen {
         }
         if !self.stopped {
             self.stopped = true;
-            self.stop.store(true, Ordering::SeqCst);
-            // Wake the accept loop.
-            let _ = TcpStream::connect_timeout(
-                &SocketAddr::from(([127, 0, 0, 1], self.port)),
-                Duration::from_secs(1),
-            );
+            self.stop.stop();
         }
     }
 }

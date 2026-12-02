@@ -2648,14 +2648,14 @@ The spike (`spike/REPORT.md`) tripped the Phase 0 gate: with the system allocato
 
 ## ADR-215: How the VM runs blocking effects and concurrent servers
 
-**Status:** accepted
+**Status:** accepted (amended by ADR-252 for tests that bind a server)
 
 **Context:** Phase 7 (VM side). ADR-211 keeps every task on one OS thread; blocking calls must not stop the other tasks, and servers must run one task per request (§4.12).
 
 **Decision:**
 - **Helper threads:** under `glass run`, blocking calls (`http`, `net` connect/read/write, `fs` reads and writes, `proc.run`) run on a helper pool that grows on demand up to 256 threads and drops threads idle for 10 s. Only thread-safe copies cross; the calling task is suspended. With no other task to run, the call runs inline. Capabilities are checked on the VM thread before dispatch, and HTTP redirects are re-checked hop by hop.
 - **Timers:** sleepers sit in a deadline heap; the virtual clock under `glass test` jumps straight to the next deadline.
-- **Test mode:** under `glass test`, blocking calls run inline on the VM thread and take no virtual time, so a seed replays exactly.
+- **Test mode:** under `glass test`, blocking calls run inline on the VM thread and take no virtual time, so a seed replays exactly. (ADR-252: not while the test holds a socket it bound with `listen`.)
 - **Cancellation** can't interrupt a call already running on a helper; the scope waits for it, so nothing outlives its scope.
 - **Servers:** `http.serve` and `net.listen` accept on a helper thread and run each request or connection as its own task.
 - **`par_map`** runs `min(max_tasks, len)` worker tasks; `max_tasks: 0` means 8 on the VM; a negative value panics (R0013). It waits like a scope and keeps input order.
@@ -3317,24 +3317,42 @@ A constant whose type comes from its context (an empty collection or `None`) is 
 
 ## ADR-252: Servers bind first, then serve, on loopback by default
 
-**Status:** proposed
+**Status:** accepted
 
-**Context:** `http.serve(port, handler)` and `net.listen(port, handler)` bind 0.0.0.0, so a development server is exposed on every interface. They also can't report the port chosen for port 0, and they bind inside the call, so a client in another task has to poll or sleep until the server is ready. The performance suite's `http_json` polls a health URL, and `crates/glass_cli/tests/test_timeout.rs` sleeps 50 ms.
+**Context:** `http.serve(port, handler)` and `net.listen(port, handler)` bound 0.0.0.0, so a development server was exposed on every interface. They also couldn't report the port chosen for port 0, and they bound inside the serving call, so a client in another task had to poll or sleep until the server was ready. The performance suite's `http_json` polled a health URL, and `crates/glass_cli/tests/test_timeout.rs` slept 50 ms. Even then, a test couldn't be its own server's client: under `glass test`, blocking calls run inline (ADR-215), so the client's first read blocked the only thread, and the test hung until T0004 (ADR-224).
 
-**Decision (proposed):**
-- `http.listen(port: Int, host: String = "127.0.0.1") -> Result[Server, HttpError] uses net` binds immediately.
-- `Server.port()` reports the bound port, and `Server.serve(handler)` runs until its scope is cancelled.
-- `std.net` gets the same shape with `Listener`.
-- Grants are unchanged (`net=listen:PORT`, checked at `listen`).
-- The idiomatic test is `let server = http.listen(0)?`, then `spawn server.serve(handler)` inside a `scope`, with the client using `server.port()`.
+**Decision:**
+- **Bind, then serve.** These replace `http.serve` and `net.listen(port, handler)`:
+  - `http.listen(port: Int, host: String = "127.0.0.1") -> Result[Server, HttpError] uses net` binds at once;
+  - `Server.port() -> Int` is the bound port, the OS's choice for port 0;
+  - `Server.serve(handler: fn(Request) -> Response) -> Result[(), HttpError] uses net` runs a task per request until the task running it is cancelled;
+  - `std.net` has the same shape: `net.listen(port, host = "127.0.0.1") -> Result[Listener, NetError]`, `Listener.port()` and `Listener.serve(handler: fn(Conn) -> ())`.
+- **Handles.** `Server` and `Listener` are handles, like `Conn`: copies share the socket, which closes when the last copy is dropped.
+  - One `serve` at a time per socket; a second one panics (R0013).
+  - A `serve` whose scope just ended may still be winding down on its accept thread. The next `serve` waits up to 2 s for it, rather than reporting it as a second `serve`.
+- **Grants are unchanged:** `net=listen:PORT`, checked at `listen`. `net=listen:0` allows port 0.
+- **The idiom.** A test binds port 0, spawns `serve` in a `scope`, talks to `server.port()`, and leaves the scope with `return`, which cancels `serve`. The T0004 note for a test that waits on a server now gives this advice.
+- **Test scheduler (amends ADR-215).** While a test holds a socket it bound, its blocking calls run on the helper pool, as under `glass run`, so its tasks can be that server's clients.
+  - The VM counts its live `Server`/`Listener` handles.
+  - A native test runs alone in its process, so the native runtime counts the process's bound sockets.
+  - Every other test still runs blocking calls inline.
+  - With calls in flight, a test's virtual clock waits up to 50 ms for a result before it jumps to the next timer. The native runtime now does this too, as the VM already did.
+- **Native fixes the new idiom exposed.** All three predate this ADR:
+  - **A cancelled `serve` only stopped accepting.** A task cancelled while it waits is never resumed, so the rest of `serve`'s cleanup never ran: requests still waiting were never answered, and handler connections stayed open. All of it now runs from the task's `on_cancel`: waiting requests get a 500, handler connections close, and the socket stops accepting.
+  - **Freeing a task raced with `reap`.** A scope freed a child it had just cancelled while the child's stack was still queued for `reap`. A later task allocated at the same address then lost its stack to the pool, and two coroutines shared one stack (a segfault on the second server of a run). Freeing a task now reaps first, under the lock.
+  - **The helper pool could strand a job.** It started a thread only when none was idle, so two jobs submitted together could share one waking thread. A read then blocked while the write it waited for sat in the queue. It now starts a thread whenever queued jobs outnumber idle threads, as the VM's pool does.
 
-The runtime groundwork exists: `glass_runtime` `net.rs`/`http.rs` take a bind host. What remains is the IR handle kinds and intrinsics, a two-line `glass_lower` change, the VM and native serve split, docs and tests. It was paused when the permission system denied the native agent's `glass_lower` edit. It's waiting for the user's go-ahead.
+**Why:**
+- O4 (safe defaults): a server is reachable only from this machine unless the program says otherwise.
+- O2: no sleep-and-retry in tests. A model can write a real client test on the first try, with no timing guesswork.
 
-**Why:** O4 (safe defaults), O2 (no sleep-and-retry in tests).
+**Trade-offs:**
+- The simplest server takes one more call: `http.listen(8080)?.serve(handle)`.
+- A test that runs a server isn't exactly replayable. The seed still orders the ready tasks, but the network decides when replies arrive. Tests that bind nothing are unchanged.
+- Natively, a cancelled `serve` leaves its handler scope, the tasks still in it and a few small buffers allocated, as any native task cancelled while it waits leaves what its frame owned. A server cancelled once per test or per run won't notice; one cancelled thousands of times in a loop would.
+- Renaming breaks programs that use `http.serve` or `net.listen(port, handler)`. There are no published users, so there is no deprecation path.
 
-**Trade-offs:** One more call for the simplest server.
-
-**Revisit if:** the user prefers keeping `serve(port, handler)` with a `host` parameter instead.
+**Revisit if:** a test that runs a server proves flaky under some seed, or programs need to serve TLS or Unix sockets.
 
 ## ADR-253: Short string slices and one-character `contains` run inline; `split(sep).len()` counts
 
