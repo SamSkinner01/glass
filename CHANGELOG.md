@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+Packaging and continuous integration. The language, the standard library and the compiler's output are unchanged. The design decision is ADR-258.
+
+- **Prebuilt Linux x86-64 builds.** Each release now has `glass-VERSION-x86_64-linux.tar.gz`, holding `bin/glass`, the native runtime in `lib/glass/`, the license, the README and this changelog, plus `SHA256SUMS`. LLVM is linked in, so the build needs only glibc 2.35 or newer and a C compiler for native executables. `tools/release.sh` builds the archive in an Ubuntu 22.04 container from the release tag, then checks it on Debian 12 without LLVM.
+- **`glass` finds its runtime in a release layout.** It looks in `../lib/glass/` from its own path before the copy recorded at build time.
+- **`GLASS_LLVM_STATIC=1`** links LLVM's IR reader, optimization passes and x86 backend statically, instead of `libLLVM-22.so`.
+- **Tests run on GitHub.** A new workflow builds and tests the workspace on every push to main and every pull request, on the free standard runner. It never runs if the repository is made private.
+
 ## 0.2.0
 
 This release changes the standard library's server API, so programs that call `http.serve` or `net.listen(port, handler)` need updating: `glass check --fix` rewrites them. The design decision is ADR-252 in [docs/DESIGN.md](docs/DESIGN.md).

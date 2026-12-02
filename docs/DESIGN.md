@@ -3532,3 +3532,34 @@ For comparison, peak memory is 2,096 KiB for C, 2,132 KiB for Go and 2,196 KiB f
 - The code added for the diff is linked into any ordinary executable that has an equality assert with two non-literal sides. A native diff written against the runtime's own value layout would be smaller, but it would be a second copy of the diff to keep identical.
 
 **Revisit if:** equality asserts become common in hot, size-sensitive executables, or the diff note grows beyond lists and structs.
+
+## ADR-258: Releases are Linux archives with LLVM linked in, built locally; CI runs the tests for free
+
+**Status:** accepted
+
+**Context:** Up to 0.2.0, Glass was built from source only, which needs Rust and LLVM 22, and nothing ran the tests on GitHub. The user wants downloadable builds and CI, without spending money on GitHub Actions. Two things stood in the way of a downloadable `glass`:
+- It linked `libLLVM-22.so`. A copy of that library would bring along dependencies whose version numbers differ between distributions (`libffi`, `libxml2`, `libedit`).
+- With LLVM enabled, it found the native runtime only at the path baked in at build time, which doesn't exist on another machine. It skipped a copy next to the executable on purpose, so a stale runtime in `target/release` is never used.
+
+**Decision:**
+- **Static LLVM on request.** `GLASS_LLVM_STATIC=1` makes `glass_codegen`'s build script link LLVM's IR reader, passes and x86 target statically (`llvm-config --link-static --libs irreader passes x86`). The other system libraries stay shared, and the linker drops the unused ones. The binary is about 64 MB and needs only `libc`, `libm`, `libstdc++`, `libgcc_s`, `libz` and `libzstd`.
+- **Release layout.** The archive holds `bin/glass` and `lib/glass/libglass_rt_native.a`. `runtime_library()` looks in `../lib/glass/` from the executable first, after `$GLASS_RT_NATIVE`. Cargo never writes that layout, so the stale-copy rule still holds.
+- **Built locally, in a container.** `tools/release.sh REF` builds the tagged source (`git archive`) in Ubuntu 22.04, with LLVM 22 from apt.llvm.org. It then runs `new`, `run`, `test` and a native `build` in Debian 12 with only `gcc` installed, and writes the archive and `SHA256SUMS` to `dist/`. Building releases outside Actions costs no minutes, so the release is uploaded with `gh release create`.
+- **CI is free.** `.github/workflows/test.yml` runs `cargo test --workspace` on pushes to main and on pull requests:
+  - it uses the standard `ubuntu-24.04` runner, which is free for public repositories (larger runners are billed even then);
+  - it is skipped if the repository is private;
+  - a newer push cancels an older run, and a run stops after 45 minutes.
+
+  The full suite peaks at 1.3 GB while running and 4.3 GB while compiling, so it fits a standard runner. (The OOM that once crashed a full run here was a 30M-frame stack trace, fixed earlier.)
+
+**Why:**
+- O6 (learnability): trying Glass shouldn't need a Rust and LLVM toolchain.
+- An unchecked push to main shouldn't be how a regression is found.
+
+**Trade-offs:**
+- Only Linux x86-64 is built.
+- glibc 2.35 excludes older long-term distributions such as Ubuntu 20.04 and RHEL 9.
+- The archive is about 25 MB compressed.
+- A release needs Podman or Docker on the maintainer's machine.
+
+**Revisit if:** Glass runs on macOS or arm64 (add those archives), or the repository goes private (CI would then need a budget, or a self-hosted runner).

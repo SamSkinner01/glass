@@ -45,11 +45,11 @@ test "most-starred first" for a: Int in 0..1000, b: Int in 0..1000 {
 | edits by search and replace | has one formatting, one way to write each thing, and syntax that survives textual edits |
 | writes code nobody has reviewed yet | denies effects by default: a function declares what it `uses` (`net`, `fs`, `io`, ...), and a program can only do what the runner grants (`--allow net=api.example.com`), enforced by an OS sandbox |
 
-The design ranks its goals, in this order: first-attempt correctness, actionable feedback, local reasoning, safe execution, runtime performance, learnability, human reviewability, and token efficiency. Verbosity is cheap for a machine author, and ambiguity is expensive. The full reasoning is in [`PROMPT.md`](PROMPT.md), and the [design decisions](docs/DESIGN.md) are recorded as 209 short ADRs.
+The design ranks its goals, in this order: first-attempt correctness, actionable feedback, local reasoning, safe execution, runtime performance, learnability, human reviewability, and token efficiency. Verbosity is cheap for a machine author, and ambiguity is expensive. The full reasoning is in [`PROMPT.md`](PROMPT.md), and the [design decisions](docs/DESIGN.md) are recorded as 210 short ADRs.
 
 ## How far along it is
 
-**Version 0.2.0: the whole v1 plan is built, and every program in the performance suite is within 3× of Rust. Servers now bind to this machine only unless told otherwise, and a test can be its own server's client. It isn't packaged for release yet, so you build it from source.** What changed is in the [changelog](CHANGELOG.md).
+**Version 0.2.1: the whole v1 plan is built, and every program in the performance suite is within 3× of Rust. Linux x86-64 builds are on the [releases page](https://github.com/samskinner01/glass/releases/latest), and every push is tested on GitHub.** What changed is in the [changelog](CHANGELOG.md).
 
 All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptance-criteria-dont-start-a-phase-until-the-previous-one-passes) are built and met their acceptance criteria:
 - the parser, formatter and type checker, with effects, contracts, property tests and typed holes;
@@ -69,7 +69,7 @@ All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptanc
 | Language server on 10,000 lines | completion 0.85 ms, hover 0.03 ms (95th percentile) |
 | Compiler test suite | 632 tests passing |
 
-**Limits of v0.2.0:**
+**Limits of v0.2.1:**
 - **Platforms.** Only Linux on x86-64 has been tested.
 - **AI evaluation.** Two Claude models stood in for a general model command. Glass is as learnable as Python for them, on programs of up to about 750 lines in 12 modules, but even the hard tasks don't show Glass beating Python: Sonnet solved every Python task at the first attempt. Showing an advantage needs a different model through `--model-cmd`, or harder tasks.
 - **Performance.** One stretch target is still missed: `fib` is 3.7× C, because Int overflow checks stay on in release builds, by design. Small programs use up to 0.4 MiB more memory than Go.
@@ -80,10 +80,23 @@ All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptanc
 
 ## Getting started
 
-You need Rust (developed with 1.97), LLVM 22 with `llvm-config` on your `PATH` (or `LLVM_CONFIG` set), and a C compiler (`cc`) for linking native executables.
+**Download (Linux x86-64).** The [latest release](https://github.com/samskinner01/glass/releases/latest) has an archive with `glass` and its native runtime, with LLVM built in. It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later), and a C compiler (`cc`) to link native executables.
+
+```sh
+curl -LO https://github.com/samskinner01/glass/releases/download/v0.2.1/glass-0.2.1-x86_64-linux.tar.gz
+tar -xzf glass-0.2.1-x86_64-linux.tar.gz
+export PATH="$PWD/glass-0.2.1-x86_64-linux/bin:$PATH"
+```
+
+**From source.** You need Rust (developed with 1.97), LLVM 22 with `llvm-config` on your `PATH` (or `LLVM_CONFIG` set), and `cc`:
 
 ```sh
 cargo install --path crates/glass_cli
+```
+
+**Then:**
+
+```sh
 glass new hello && cd hello
 glass run src/main.gls      # runs on the VM, starts instantly
 glass test                  # unit and property tests

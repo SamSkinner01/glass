@@ -137,8 +137,9 @@ impl std::fmt::Display for BuildError {
     }
 }
 
-/// Where `libglass_rt_native.a` is: `$GLASS_RT_NATIVE`, next to the running executable,
-/// or the copy built with this crate.
+/// Where `libglass_rt_native.a` is: `$GLASS_RT_NATIVE`; `../lib/glass/` from the running
+/// executable, as in a release archive (`bin/glass`, `lib/glass/libglass_rt_native.a`);
+/// next to the executable; or the copy built with this crate.
 pub fn runtime_library() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("GLASS_RT_NATIVE") {
         let p = PathBuf::from(p);
@@ -146,6 +147,11 @@ pub fn runtime_library() -> Result<PathBuf, String> {
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
+            // Cargo never writes this layout, so it can't be a stale build's copy.
+            let packaged = dir.join("../lib/glass/libglass_rt_native.a");
+            if packaged.is_file() {
+                return Ok(packaged);
+            }
             for cand in [dir.join("libglass_rt_native.a"), dir.join("../libglass_rt_native.a")] {
                 if cand.is_file() && option_env!("GLASS_RT_NATIVE_LIB").is_none() {
                     return Ok(cand);

@@ -6,3 +6,5 @@
 node_modules
 *.vsix
 !/editors/vscode/glass-0.1.0.vsix
+# Release archives (tools/release.sh)
+/dist

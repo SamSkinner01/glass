@@ -3,12 +3,17 @@
 //! optimized static library in a private target directory, recording its path in
 //! `GLASS_RT_NATIVE_LIB`. (The runtime defines its own global allocator, so it can't be a
 //! normal dependency of the compiler.)
+//!
+//! LLVM is linked as `libLLVM-22.so` unless `GLASS_LLVM_STATIC=1`, which links the parts the
+//! backend uses (the IR reader, the optimization passes and the x86 target) statically, so a
+//! release binary runs where LLVM isn't installed (`tools/release.sh`, ADR-258).
 
 use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LLVM_CONFIG");
+    println!("cargo:rerun-if-env-changed=GLASS_LLVM_STATIC");
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var_os("CARGO_FEATURE_LLVM").is_none() {
         return;
@@ -29,7 +34,23 @@ fn main() {
     }
     let libdir = run(&["--libdir"]);
     println!("cargo:rustc-link-search=native={libdir}");
-    println!("cargo:rustc-link-lib=dylib=LLVM-22");
+    if std::env::var("GLASS_LLVM_STATIC").is_ok_and(|v| v == "1") {
+        // llvm-config lists the archives in link order, each after the ones that use it.
+        for lib in run(&["--link-static", "--libs", "irreader", "passes", "x86"]).split_whitespace() {
+            if let Some(name) = lib.strip_prefix("-l") {
+                println!("cargo:rustc-link-lib=static={name}");
+            }
+        }
+        // zlib, zstd and friends stay shared; the linker drops the ones nothing uses.
+        for lib in run(&["--link-static", "--system-libs"]).split_whitespace() {
+            if let Some(name) = lib.strip_prefix("-l") {
+                println!("cargo:rustc-link-lib=dylib={name}");
+            }
+        }
+        println!("cargo:rustc-link-lib=dylib=stdc++");
+    } else {
+        println!("cargo:rustc-link-lib=dylib=LLVM-22");
+    }
     println!("cargo:rustc-env=GLASS_LLVM_VERSION={version}");
     build_runtime();
 }

@@ -1,0 +1,65 @@
+# Builds Glass and runs the whole test suite on pushes to main and on pull requests.
+#
+# Cost: none. This repository is public, and standard GitHub-hosted runners are free for
+# public repositories. The job uses only the standard `ubuntu-24.04` runner (larger runners
+# are billed even for public repositories), and it is skipped entirely if the repository
+# is ever made private, where minutes are billed. A newer push to the same branch cancels a
+# run in progress, and a run stops after 45 minutes.
+#
+# Release archives are built locally with tools/release.sh, not here.
+name: Tests
+
+# No path filters: docs/STDLIB.md, docs/LANGUAGE.md and docs/std/ are compiled into the
+# checker and tested, so almost every change can break a test.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Never on a private repository, where Actions minutes cost money.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      LLVM_CONFIG: /usr/lib/llvm-22/bin/llvm-config
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LLVM 22
+        run: |
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | sudo tee /etc/apt/sources.list.d/llvm-22.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends llvm-22-dev
+          "$LLVM_CONFIG" --version
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The native runtime is built by glass_codegen's build script with `--offline`, so every
+      # dependency must be downloaded first.
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+
+      - name: Build
+        run: cargo build --workspace --locked --tests
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
