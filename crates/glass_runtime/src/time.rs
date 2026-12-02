@@ -87,7 +87,7 @@ impl Clock {
     /// Moves a virtual clock forward by `ms` (no effect on a real clock).
     pub fn advance(&self, ms: i64) {
         if let Mode::Virtual { now_ms } = &self.mode {
-            let _ = now_ms.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |t| Some(t.saturating_add(ms.max(0))));
+            let _ = now_ms.try_update(Ordering::SeqCst, Ordering::SeqCst, |t| Some(t.saturating_add(ms.max(0))));
         }
     }
 }
