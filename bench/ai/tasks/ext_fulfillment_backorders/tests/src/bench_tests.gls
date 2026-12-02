@@ -1,0 +1,1733 @@
+use allocation.{Pick, Plan, Shortage, plan}
+use catalog.{Product, TaxClass}
+use commands.{Command, command_date, parse_command}
+use dates.{Date, parse_date}
+use engine.{apply}
+use errors.{FulfillmentError, explain}
+use events.{Event, event_order, format_event}
+use invoices.{InvoiceLine, discount_percent, price_line, shipping_for}
+use main.{resume, run}
+use money.{format_cents, parse_price, percent_of}
+use orders.{Backorder, OrderLine, OrderStatus, status_label}
+use persist.{load, save}
+use reports.{activity_report, backorder_report, history, order_report, stock_report}
+use store.{State}
+
+const SETUP: List[String] = [
+    "product A-100 12.50 std Blue widget",
+    "product B-200 3.99 reduced Bolt pack",
+    "product C-300 40.00 zero Big crate",
+    "product D-400 0.25 std Washer",
+    "warehouse WEST 2",
+    "warehouse EAST 1",
+    "warehouse NORTH 3",
+]
+
+const SAVED_SCRIPT: List[String] = [
+    "restock 2026-03-01 EAST A-100 2",
+    "restock 2026-03-01 WEST C-300 1",
+    "restock 2026-03-01 NORTH D-400 7",
+    "discontinue 2026-03-01 D-400",
+    "order 2026-03-02 O-2 acme C-300:3 B-200:2 A-100:1",
+    "order 2026-03-02 O-10 bob A-100:4",
+    "order 2026-03-02 O-3 carol B-200:1",
+    "order 2026-03-03 O-4 dave D-400:9",
+    "cancel 2026-03-03 O-3",
+    "order 2026-03-03 O-5 erin D-400:1",
+]
+
+fn v2_head() -> String {
+    let head = """
+        fulfillment 2
+        product A-100 1250 std active Blue widget
+        product B-200 399 reduced active Bolt pack
+        warehouse EAST 1
+        warehouse WEST 2
+        """
+    head + "\n"
+}
+
+fn saved_text() -> String {
+    let text = """
+        fulfillment 2
+        product A-100 1250 std active Blue widget
+        product B-200 399 reduced active Bolt pack
+        product C-300 4000 zero active Big crate
+        product D-400 25 std discontinued Washer
+        warehouse EAST 1
+        warehouse WEST 2
+        warehouse NORTH 3
+        stock NORTH D-400 6
+        order O-2 2026-03-02 acme partial C-300:3,B-200:2,A-100:1
+        order O-10 2026-03-02 bob partial A-100:4
+        order O-3 2026-03-02 carol cancelled B-200:1
+        order O-4 2026-03-03 dave rejected D-400:9
+        order O-5 2026-03-03 erin shipped D-400:1
+        shipment S-0001 O-2 EAST 2026-03-02 A-100:1
+        shipment S-0002 O-2 WEST 2026-03-02 C-300:1
+        shipment S-0003 O-10 EAST 2026-03-02 A-100:1
+        shipment S-0004 O-5 NORTH 2026-03-03 D-400:1
+        invoice INV-0001 O-2 2026-03-02 1000 C-300:1,A-100:1
+        invoice INV-0002 O-10 2026-03-02 500 A-100:1
+        invoice INV-0003 O-5 2026-03-03 500 D-400:1
+        backorder O-10 A-100 3
+        backorder O-2 B-200 2
+        backorder O-2 C-300 2
+        """
+    text + "\n"
+}
+
+fn v1_text() -> String {
+    let text = """
+        fulfillment 1
+        product A-100 1250 std active Blue widget
+        product C-300 4000 zero discontinued Big crate
+        warehouse EAST 1
+        warehouse WEST 2
+        stock WEST A-100 7
+        order O-1 2026-03-02 acme shipped A-100:25
+        order O-2 2026-03-02 bob rejected C-300:2
+        shipment S-0001 O-1 EAST 2026-03-02 A-100:25
+        invoice INV-0001 O-1 2026-03-02 0 A-100:25
+        """
+    text + "\n"
+}
+
+fn day(text: String) -> Date {
+    parse_date(text).expect("a valid test date")
+}
+
+fn base() -> State {
+    run(SETUP).expect("the setup script runs").state
+}
+
+fn after(state: State, lines: List[String]) -> State {
+    resume(state, lines: lines).expect("the test script runs").state
+}
+
+fn log(state: State, lines: List[String]) -> List[String] {
+    resume(state, lines: lines).expect("the test script runs").events.map(format_event)
+}
+
+fn command(line: String) -> Command {
+    parse_command(line).expect("a valid test command")
+}
+
+fn apply_line(state: State, line: String) -> Result[(State, List[Event]), FulfillmentError] {
+    apply(state, command: command(line))
+}
+
+fn error_of(state: State, line: String) -> Option[FulfillmentError] {
+    match apply_line(state, line: line) {
+        Ok(_) => None,
+        Err(e) => Some(e),
+    }
+}
+
+fn parse_error(line: String) -> String {
+    match parse_command(line) {
+        Ok(_) => "no error",
+        Err(message) => message,
+    }
+}
+
+fn run_error(state: State, lines: List[String]) -> String {
+    match resume(state, lines: lines) {
+        Ok(_) => "no error",
+        Err(message) => message,
+    }
+}
+
+fn loaded(text: String) -> State {
+    load(text).expect("the test file loads")
+}
+
+fn load_error(text: String) -> String {
+    match load(text) {
+        Ok(_) => "no error",
+        Err(message) => message,
+    }
+}
+
+/// A backorder written "O-1 2026-03-02 A-100 15".
+fn bo(text: String) -> Backorder {
+    let w = text.split_whitespace()
+    Backorder {
+        order: w[0],
+        date: day(w[1]),
+        sku: w[2],
+        qty: w[3].parse_int().expect("a test quantity"),
+    }
+}
+
+fn statuses(state: State) -> Map[String, OrderStatus] {
+    Map.from(state.orders.values().map(fn(o) => (o.id, o.status)))
+}
+
+test "money and dates are unchanged" {
+    assert(format_cents(123456) == "1,234.56")
+    assert(format_cents(5) == "0.05")
+    assert(format_cents(0) == "0.00")
+    assert(format_cents(-150000) == "-1,500.00")
+    assert(format_cents(100000000) == "1,000,000.00")
+    assert(parse_price("12.50") == Some(1250))
+    assert(parse_price("0.01") == Some(1))
+    for bad in ["12.5", "1,250.00", "-1.00", "0.00", "12", ".50", "12345678.00", "1.234", "1.2a"] {
+        assert(parse_price(bad) == None)
+    }
+    assert(percent_of(cents: 250, percent: 5) == 13)
+    assert(percent_of(cents: 249, percent: 5) == 12)
+    assert(percent_of(cents: 1197, percent: 5) == 60)
+    assert(percent_of(cents: 0, percent: 20) == 0)
+    assert(parse_date("2026-03-01") == Some(Date { year: 2026, month: 3, day: 1 }))
+    assert(parse_date("2026-02-29") == None)
+}
+
+test "existing commands parse" {
+    let product = Command.AddProduct(
+        sku: "A-100",
+        name: "Blue widget",
+        price: 1250,
+        tax: TaxClass.Standard,
+    )
+    assert(parse_command("product A-100 12.50 std Blue   widget") == Ok(product))
+    assert(
+        parse_command("  warehouse   EAST 1 ") == Ok(Command.AddWarehouse(code: "EAST", priority: 1)),
+    )
+    let restock = Command.Restock(date: day("2026-03-01"), warehouse: "EAST", sku: "A-100", qty: 50)
+    assert(parse_command("restock 2026-03-01 EAST A-100 50") == Ok(restock))
+    let order = Command.PlaceOrder(
+        date: day("2026-03-02"),
+        order: "O-1",
+        customer: "acme",
+        lines: [OrderLine { sku: "A-100", qty: 3 }, OrderLine { sku: "B-200", qty: 2 }],
+    )
+    assert(parse_command("order 2026-03-02 O-1 acme A-100:3 B-200:2") == Ok(order))
+    let discontinue = Command.Discontinue(date: day("2026-03-04"), sku: "C-300")
+    assert(parse_command("discontinue 2026-03-04 C-300") == Ok(discontinue))
+    assert(command_date(command("warehouse EAST 1")) == None)
+    assert(command_date(command("restock 2026-03-01 EAST A-100 50")) == Some(day("2026-03-01")))
+}
+
+test "existing parse errors" {
+    let cases = [
+        ("", "empty line"),
+        ("   ", "empty line"),
+        ("ship A-100 1", "unknown command `ship`"),
+        ("restock 2026-03-01 EAST A-100", "`restock` takes 4 arguments, got 3"),
+        ("order 2026-03-01 O-1 acme", "`order` takes at least 4 arguments, got 3"),
+        ("product A-100 12.50 std", "`product` takes at least 4 arguments, got 3"),
+        ("product a-100 12.50 std X", "invalid SKU `a-100`"),
+        ("product A-100 12.5 std X", "invalid price `12.5`"),
+        ("product A-100 12.50 vat X", "invalid tax class `vat`"),
+        ("warehouse east 1", "invalid warehouse code `east`"),
+        ("warehouse EAST 100", "invalid priority `100`"),
+        ("warehouse EAST 0", "invalid priority `0`"),
+        ("restock 2026-02-30 EAST A-100 5", "invalid date `2026-02-30`"),
+        ("restock 2026-03-01 EAST A-100 10001", "invalid quantity `10001`"),
+        ("order 2026-03-01 o-1 acme A-100:1", "invalid order id `o-1`"),
+        ("order 2026-03-01 O-1 ac-me A-100:1", "invalid customer `ac-me`"),
+        ("order 2026-03-01 O-1 acme A-100:0", "invalid item `A-100:0`"),
+        ("order 2026-03-01 O-1 acme A-100:1 B-200:2 A-100:3", "SKU `A-100` is ordered twice"),
+        ("order 2026-03-01 O-1 acme A-100:1 A-100:2 x", "SKU `A-100` is ordered twice"),
+        ("discontinue 2026-03-01", "`discontinue` takes 2 arguments, got 1"),
+    ]
+    for (line, message) in cases {
+        assert(parse_error(line) == message)
+    }
+}
+
+test "parse cancel" {
+    let cancel = Command.Cancel(date: day("2026-03-05"), order: "O-1")
+    assert(parse_command("cancel 2026-03-05 O-1") == Ok(cancel))
+    let spaced = Command.Cancel(date: day("2026-03-05"), order: "O-10")
+    assert(parse_command("  cancel  2026-03-05   O-10 ") == Ok(spaced))
+    assert(command_date(cancel) == Some(day("2026-03-05")))
+    assert(parse_error("cancel 2026-03-05") == "`cancel` takes 2 arguments, got 1")
+    assert(parse_error("cancel 2026-03-05 O-1 now") == "`cancel` takes 2 arguments, got 3")
+    assert(parse_error("cancel 2026-13-05 o-1") == "invalid date `2026-13-05`")
+    assert(parse_error("cancel 2026-03-05 o-1") == "invalid order id `o-1`")
+    let lines = ["order 2026-03-05 O-1 acme A-100:1", "", "cancel 2026-03-04 O-1"]
+    assert(run_error(base(), lines: lines) == "line 3: date 2026-03-04 comes before 2026-03-05")
+}
+
+test "full orders still prefer one warehouse" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 10",
+            "restock 2026-03-01 WEST A-100 30",
+            "restock 2026-03-01 NORTH A-100 30",
+            "order 2026-03-02 O-1 acme A-100:25",
+            "order 2026-03-02 O-2 acme A-100:40",
+        ],
+    )
+    let shipped = state.shipments.map(fn(s) => (s.id, s.order, s.warehouse, s.items))
+    assert(
+        shipped ==
+            [
+                ("S-0001", "O-1", "WEST", [OrderLine { sku: "A-100", qty: 25 }]),
+                ("S-0002", "O-2", "EAST", [OrderLine { sku: "A-100", qty: 10 }]),
+                ("S-0003", "O-2", "WEST", [OrderLine { sku: "A-100", qty: 5 }]),
+                ("S-0004", "O-2", "NORTH", [OrderLine { sku: "A-100", qty: 25 }]),
+            ],
+    )
+    assert(statuses(state) == ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.Shipped])
+    assert(state.backorders == [])
+    assert(state.inventory.on_hand(code: "NORTH", sku: "A-100") == 5)
+    assert(state.inventory.on_hand(code: "EAST", sku: "A-100") == 0)
+    assert(state.invoices.map(fn(i) => i.number) == ["INV-0001", "INV-0002"])
+    let line = InvoiceLine {
+        sku: "A-100",
+        qty: 40,
+        price: 1250,
+        amount: 50000,
+        discount: 2500,
+        tax: 9500,
+    }
+    assert(state.invoices[1].lines == [line])
+    assert(state.invoices[1].shipping == 0)
+    assert(state.invoices[1].total() == 57000)
+}
+
+test "invoice arithmetic is unchanged" {
+    assert([1, 19, 20, 99, 100, 5000].map(discount_percent) == [0, 0, 5, 5, 10, 10])
+    assert(shipping_for(net: 9999, shipments: 3) == 1500)
+    assert(shipping_for(net: 10000, shipments: 3) == 0)
+    let widget = base().products["A-100"]
+    assert(
+        widget ==
+            Product {
+                sku: "A-100",
+                name: "Blue widget",
+                price: 1250,
+                tax: TaxClass.Standard,
+                discontinued: false,
+            },
+    )
+    let three = InvoiceLine {
+        sku: "A-100",
+        qty: 3,
+        price: 1250,
+        amount: 3750,
+        discount: 0,
+        tax: 750,
+    }
+    assert(price_line(widget, qty: 3, ordered: 3, billed: 0) == three)
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST B-200 50",
+            "restock 2026-03-01 WEST D-400 100",
+            "order 2026-03-02 O-1 acme B-200:3 D-400:20",
+        ],
+    )
+    let invoice = state.invoices[0]
+    assert(
+        invoice.lines ==
+            [
+                InvoiceLine {
+                    sku: "B-200",
+                    qty: 3,
+                    price: 399,
+                    amount: 1197,
+                    discount: 0,
+                    tax: 60,
+                },
+                InvoiceLine {
+                    sku: "D-400",
+                    qty: 20,
+                    price: 25,
+                    amount: 500,
+                    discount: 25,
+                    tax: 95,
+                },
+            ],
+    )
+    assert(invoice.shipping == 1000)
+    assert(invoice.total() == 2827)
+    assert((invoice.number, invoice.order, invoice.date) == ("INV-0001", "O-1", day("2026-03-02")))
+}
+
+test "errors that already existed" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 5",
+            "discontinue 2026-03-01 C-300",
+            "order 2026-03-02 O-1 acme A-100:1",
+        ],
+    )
+    let cases = [
+        (
+            "product A-100 1.00 std Other",
+            FulfillmentError.DuplicateProduct(sku: "A-100"),
+            "product `A-100` already exists",
+        ),
+        (
+            "warehouse EAST 4",
+            FulfillmentError.DuplicateWarehouse(code: "EAST"),
+            "warehouse `EAST` already exists",
+        ),
+        (
+            "warehouse SOUTH 2",
+            FulfillmentError.DuplicatePriority(priority: 2, code: "WEST"),
+            "priority 2 is already used by `WEST`",
+        ),
+        (
+            "restock 2026-03-03 SOUTH Z-999 1",
+            FulfillmentError.UnknownWarehouse(code: "SOUTH"),
+            "unknown warehouse `SOUTH`",
+        ),
+        (
+            "restock 2026-03-03 EAST Z-999 1",
+            FulfillmentError.UnknownProduct(sku: "Z-999"),
+            "unknown product `Z-999`",
+        ),
+        (
+            "restock 2026-03-03 EAST C-300 1",
+            FulfillmentError.Discontinued(sku: "C-300"),
+            "product `C-300` is discontinued",
+        ),
+        (
+            "discontinue 2026-03-03 C-300",
+            FulfillmentError.Discontinued(sku: "C-300"),
+            "product `C-300` is discontinued",
+        ),
+        (
+            "discontinue 2026-03-03 Z-999",
+            FulfillmentError.UnknownProduct(sku: "Z-999"),
+            "unknown product `Z-999`",
+        ),
+        (
+            "order 2026-03-03 O-1 bob B-200:1",
+            FulfillmentError.DuplicateOrder(order: "O-1"),
+            "order `O-1` already exists",
+        ),
+        (
+            "order 2026-03-03 O-2 bob B-200:1 Z-999:1",
+            FulfillmentError.UnknownProduct(sku: "Z-999"),
+            "unknown product `Z-999`",
+        ),
+    ]
+    for (line, expected, message) in cases {
+        assert(error_of(state, line: line) == Some(expected))
+        assert(run_error(state, lines: [line]) == "line 1: ${message}")
+    }
+}
+
+test "a failed command changes nothing" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 2",
+            "order 2026-03-02 O-1 acme A-100:5",
+            "order 2026-03-02 O-2 acme A-100:1",
+        ],
+    )
+    let before = state
+    for line in [
+        "cancel 2026-03-03 O-9",
+        "discontinue 2026-03-03 A-100",
+        "order 2026-03-03 O-1 bob A-100:1",
+        "restock 2026-03-03 SOUTH A-100 1",
+    ] {
+        assert(error_of(state, line: line).is_some())
+        assert(state == before)
+    }
+    assert(apply_line(state, line: "restock 2026-03-03 EAST A-100 9").is_ok())
+    assert(apply_line(state, line: "cancel 2026-03-03 O-1").is_ok())
+    assert(state == before)
+}
+
+test "a short line ships what there is" {
+    let start = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 6",
+            "restock 2026-03-01 NORTH A-100 4",
+            "restock 2026-03-01 WEST B-200 50",
+        ],
+    )
+    let line = "order 2026-03-02 O-1 acme A-100:25 B-200:3"
+    assert(
+        log(start, lines: [line]) ==
+            [
+                "2026-03-02 order O-1 placed by acme: 28 units",
+                "2026-03-02 order O-1 backordered 15 x A-100",
+                "2026-03-02 shipment S-0001 for O-1 from EAST: 6 units",
+                "2026-03-02 shipment S-0002 for O-1 from WEST: 3 units",
+                "2026-03-02 shipment S-0003 for O-1 from NORTH: 4 units",
+                "2026-03-02 invoice INV-0001 for O-1: 155.07",
+            ],
+    )
+    let state = after(start, lines: [line])
+    assert(state.orders["O-1"].status == OrderStatus.PartiallyShipped)
+    assert(state.backorders == [bo("O-1 2026-03-02 A-100 15")])
+    assert(state.inventory.on_hand(code: "EAST", sku: "A-100") == 0)
+    assert(state.inventory.on_hand(code: "NORTH", sku: "A-100") == 0)
+    assert(state.inventory.on_hand(code: "WEST", sku: "B-200") == 47)
+    assert(state.shipped_units("O-1") == 13)
+    assert(state.backordered_units("O-1") == 15)
+    assert(state.backordered_units("O-7") == 0)
+    let invoice = state.invoices[0]
+    assert(
+        invoice.lines ==
+            [
+                InvoiceLine {
+                    sku: "A-100",
+                    qty: 10,
+                    price: 1250,
+                    amount: 12500,
+                    discount: 625,
+                    tax: 2375,
+                },
+                InvoiceLine {
+                    sku: "B-200",
+                    qty: 3,
+                    price: 399,
+                    amount: 1197,
+                    discount: 0,
+                    tax: 60,
+                },
+            ],
+    )
+    assert(invoice.shipping == 0)
+    assert(invoice.total() == 15507)
+}
+
+test "nothing in stock means backordered without an invoice" {
+    let start = after(
+        base(),
+        lines: ["restock 2026-03-01 EAST B-200 5", "order 2026-03-02 O-1 acme B-200:2"],
+    )
+    let lines = [
+        "order 2026-03-03 O-2 bob C-300:1 A-100:3",
+        "order 2026-03-03 O-3 bob A-100:1 B-200:3",
+    ]
+    assert(
+        log(start, lines: lines) ==
+            [
+                "2026-03-03 order O-2 placed by bob: 4 units",
+                "2026-03-03 order O-2 backordered 1 x C-300",
+                "2026-03-03 order O-2 backordered 3 x A-100",
+                "2026-03-03 order O-3 placed by bob: 4 units",
+                "2026-03-03 order O-3 backordered 1 x A-100",
+                "2026-03-03 shipment S-0002 for O-3 from EAST: 3 units",
+                "2026-03-03 invoice INV-0002 for O-3: 17.57",
+            ],
+    )
+    let state = after(start, lines: lines)
+    assert(
+        statuses(state) ==
+            ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.Backordered, "O-3": OrderStatus.PartiallyShipped],
+    )
+    assert(state.shipments_of("O-2") == [])
+    assert(state.invoices_of("O-2") == [])
+    assert(state.shipments.len() == 2)
+    let bolts = InvoiceLine { sku: "B-200", qty: 3, price: 399, amount: 1197, discount: 0, tax: 60 }
+    assert(state.invoices[1].lines == [bolts])
+    assert(state.invoices[1].shipping == 500)
+    assert(
+        state.backorders ==
+            [bo("O-2 2026-03-03 A-100 3"), bo("O-2 2026-03-03 C-300 1"), bo("O-3 2026-03-03 A-100 1")],
+    )
+}
+
+test "full lines keep the single-warehouse rule in a partial order" {
+    let start = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 5",
+            "restock 2026-03-01 WEST A-100 8",
+            "restock 2026-03-01 EAST B-200 2",
+            "restock 2026-03-01 NORTH B-200 1",
+        ],
+    )
+    let lines = [
+        OrderLine { sku: "A-100", qty: 7 },
+        OrderLine { sku: "B-200", qty: 5 },
+        OrderLine { sku: "D-400", qty: 4 },
+    ]
+    let expected = Plan {
+        picks: [
+            Pick { warehouse: "WEST", sku: "A-100", qty: 7 },
+            Pick { warehouse: "EAST", sku: "B-200", qty: 2 },
+            Pick { warehouse: "NORTH", sku: "B-200", qty: 1 },
+        ],
+        short: [Shortage { sku: "B-200", short: 2 }, Shortage { sku: "D-400", short: 4 }],
+    }
+    assert(plan(start.inventory, lines: lines) == expected)
+    let split = Plan {
+        picks: [
+            Pick { warehouse: "EAST", sku: "A-100", qty: 5 },
+            Pick { warehouse: "WEST", sku: "A-100", qty: 8 },
+        ],
+        short: [],
+    }
+    assert(plan(start.inventory, lines: [OrderLine { sku: "A-100", qty: 13 }]) == split)
+    let state = after(start, lines: ["order 2026-03-02 O-1 acme A-100:7 B-200:5"])
+    let shipped = state.shipments.map(fn(s) => (s.id, s.warehouse, s.items))
+    assert(
+        shipped ==
+            [
+                ("S-0001", "EAST", [OrderLine { sku: "B-200", qty: 2 }]),
+                ("S-0002", "WEST", [OrderLine { sku: "A-100", qty: 7 }]),
+                ("S-0003", "NORTH", [OrderLine { sku: "B-200", qty: 1 }]),
+            ],
+    )
+    let invoice = state.invoices[0]
+    assert(
+        invoice.lines ==
+            [
+                InvoiceLine {
+                    sku: "A-100",
+                    qty: 7,
+                    price: 1250,
+                    amount: 8750,
+                    discount: 0,
+                    tax: 1750,
+                },
+                InvoiceLine {
+                    sku: "B-200",
+                    qty: 3,
+                    price: 399,
+                    amount: 1197,
+                    discount: 0,
+                    tax: 60,
+                },
+            ],
+    )
+    assert(invoice.shipping == 1500)
+    assert(invoice.total() == 13257)
+    assert(state.inventory.on_hand(code: "EAST", sku: "A-100") == 5)
+    assert(state.backorders == [bo("O-1 2026-03-02 B-200 2")])
+}
+
+test "a short discontinued product rejects the order" {
+    let start = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 5",
+            "restock 2026-03-01 EAST C-300 1",
+            "restock 2026-03-01 WEST B-200 10",
+            "discontinue 2026-03-01 C-300",
+        ],
+    )
+    let line = "order 2026-03-02 O-1 acme B-200:2 A-100:9 C-300:3"
+    assert(log(start, lines: [line]) == ["2026-03-02 order O-1 rejected: 2 x C-300 short"])
+    let state = after(start, lines: [line])
+    assert(state.orders["O-1"].status == OrderStatus.Rejected)
+    assert(state.backorders == [])
+    assert(state.shipments == [])
+    assert(state.invoices == [])
+    assert(state.inventory == start.inventory)
+    let more = ["order 2026-03-03 O-2 acme C-300:1 A-100:9", "order 2026-03-03 O-3 bob B-200:3"]
+    assert(
+        log(state, lines: more) ==
+            [
+                "2026-03-03 order O-2 placed by acme: 10 units",
+                "2026-03-03 order O-2 backordered 4 x A-100",
+                "2026-03-03 shipment S-0001 for O-2 from EAST: 6 units",
+                "2026-03-03 invoice INV-0001 for O-2: 115.00",
+                "2026-03-03 order O-3 placed by bob: 3 units",
+                "2026-03-03 shipment S-0002 for O-3 from WEST: 3 units",
+                "2026-03-03 invoice INV-0002 for O-3: 17.57",
+            ],
+    )
+    assert(after(state, lines: more).orders["O-2"].status == OrderStatus.PartiallyShipped)
+}
+
+test "restocking fills by date then order id" {
+    let start = after(
+        base(),
+        lines: [
+            "order 2026-03-02 O-9 acme A-100:3",
+            "order 2026-03-02 O-10 bob A-100:2",
+            "order 2026-03-03 O-1 carol A-100:4",
+            "order 2026-03-03 O-11 dave B-200:1",
+        ],
+    )
+    assert(
+        start.backlog("A-100") ==
+            [bo("O-10 2026-03-02 A-100 2"), bo("O-9 2026-03-02 A-100 3"), bo("O-1 2026-03-03 A-100 4")],
+    )
+    let line = "restock 2026-03-04 EAST A-100 20"
+    assert(
+        log(start, lines: [line]) ==
+            [
+                "2026-03-04 restocked 20 x A-100 at EAST",
+                "2026-03-04 order O-10 filled 2 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0001 for O-10 from EAST: 2 units",
+                "2026-03-04 invoice INV-0001 for O-10: 35.00",
+                "2026-03-04 order O-9 filled 3 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0002 for O-9 from EAST: 3 units",
+                "2026-03-04 invoice INV-0002 for O-9: 50.00",
+                "2026-03-04 order O-1 filled 4 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0003 for O-1 from EAST: 4 units",
+                "2026-03-04 invoice INV-0003 for O-1: 65.00",
+            ],
+    )
+    let state = after(start, lines: [line])
+    assert(state.inventory.on_hand(code: "EAST", sku: "A-100") == 11)
+    assert(state.backlog("A-100") == [])
+    assert(state.backorders == [bo("O-11 2026-03-03 B-200 1")])
+    assert(
+        statuses(state) ==
+            [
+                "O-9": OrderStatus.Shipped,
+                "O-10": OrderStatus.Shipped,
+                "O-1": OrderStatus.Shipped,
+                "O-11": OrderStatus.Backordered,
+            ],
+    )
+    assert(state.shipments[2].date == day("2026-03-04"))
+    assert(state.invoices[2].date == day("2026-03-04"))
+}
+
+test "a partly filled backorder keeps its place" {
+    let start = after(
+        base(),
+        lines: ["order 2026-03-02 O-1 acme A-100:5", "order 2026-03-02 O-2 bob A-100:3"],
+    )
+    assert(
+        log(start, lines: ["restock 2026-03-03 WEST A-100 2"]) ==
+            [
+                "2026-03-03 restocked 2 x A-100 at WEST",
+                "2026-03-03 order O-1 filled 2 x A-100 from backorder, 3 left",
+                "2026-03-03 shipment S-0001 for O-1 from WEST: 2 units",
+                "2026-03-03 invoice INV-0001 for O-1: 35.00",
+            ],
+    )
+    let first = after(start, lines: ["restock 2026-03-03 WEST A-100 2"])
+    assert(first.backlog("A-100") == [bo("O-1 2026-03-02 A-100 3"), bo("O-2 2026-03-02 A-100 3")])
+    assert(statuses(first) == ["O-1": OrderStatus.PartiallyShipped, "O-2": OrderStatus.Backordered])
+    assert(first.inventory.on_hand(code: "WEST", sku: "A-100") == 0)
+    assert(
+        log(first, lines: ["restock 2026-03-04 EAST A-100 4"]) ==
+            [
+                "2026-03-04 restocked 4 x A-100 at EAST",
+                "2026-03-04 order O-1 filled 3 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0002 for O-1 from EAST: 3 units",
+                "2026-03-04 invoice INV-0002 for O-1: 45.00",
+                "2026-03-04 order O-2 filled 1 x A-100 from backorder, 2 left",
+                "2026-03-04 shipment S-0003 for O-2 from EAST: 1 units",
+                "2026-03-04 invoice INV-0003 for O-2: 20.00",
+            ],
+    )
+    let second = after(first, lines: ["restock 2026-03-04 EAST A-100 4"])
+    assert(statuses(second) == ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.PartiallyShipped])
+    assert(second.backorders == [bo("O-2 2026-03-02 A-100 2")])
+    assert(second.inventory.on_hand(code: "EAST", sku: "A-100") == 0)
+}
+
+test "restocking fills whole backorders before a partial one" {
+    let start = after(
+        base(),
+        lines: [
+            "order 2026-03-02 O-1 acme A-100:5",
+            "order 2026-03-02 O-2 bob A-100:3",
+            "order 2026-03-02 O-3 carol A-100:4",
+        ],
+    )
+    assert(
+        log(start, lines: ["restock 2026-03-03 EAST A-100 4"]) ==
+            [
+                "2026-03-03 restocked 4 x A-100 at EAST",
+                "2026-03-03 order O-2 filled 3 x A-100 from backorder, 0 left",
+                "2026-03-03 shipment S-0001 for O-2 from EAST: 3 units",
+                "2026-03-03 invoice INV-0001 for O-2: 50.00",
+                "2026-03-03 order O-1 filled 1 x A-100 from backorder, 4 left",
+                "2026-03-03 shipment S-0002 for O-1 from EAST: 1 units",
+                "2026-03-03 invoice INV-0002 for O-1: 20.00",
+            ],
+    )
+    let first = after(start, lines: ["restock 2026-03-03 EAST A-100 4"])
+    assert(first.backorders == [bo("O-1 2026-03-02 A-100 4"), bo("O-3 2026-03-02 A-100 4")])
+    assert(
+        statuses(first) ==
+            ["O-1": OrderStatus.PartiallyShipped, "O-2": OrderStatus.Shipped, "O-3": OrderStatus.Backordered],
+    )
+    assert(
+        log(first, lines: ["restock 2026-03-04 WEST A-100 6"]) ==
+            [
+                "2026-03-04 restocked 6 x A-100 at WEST",
+                "2026-03-04 order O-1 filled 4 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0003 for O-1 from WEST: 4 units",
+                "2026-03-04 invoice INV-0003 for O-1: 60.00",
+                "2026-03-04 order O-3 filled 2 x A-100 from backorder, 2 left",
+                "2026-03-04 shipment S-0004 for O-3 from WEST: 2 units",
+                "2026-03-04 invoice INV-0004 for O-3: 35.00",
+            ],
+    )
+    let second = after(first, lines: ["restock 2026-03-04 WEST A-100 6"])
+    assert(second.backorders == [bo("O-3 2026-03-02 A-100 2")])
+    assert(second.inventory.on_hand(code: "WEST", sku: "A-100") == 0)
+}
+
+test "a backorder too big to fill is skipped" {
+    let start = after(
+        base(),
+        lines: [
+            "order 2026-03-02 O-1 acme A-100:2",
+            "order 2026-03-02 O-2 bob A-100:5",
+            "order 2026-03-02 O-3 carol A-100:1",
+            "order 2026-03-03 O-4 dave A-100:3",
+        ],
+    )
+    assert(
+        log(start, lines: ["restock 2026-03-04 NORTH A-100 6"]) ==
+            [
+                "2026-03-04 restocked 6 x A-100 at NORTH",
+                "2026-03-04 order O-1 filled 2 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0001 for O-1 from NORTH: 2 units",
+                "2026-03-04 invoice INV-0001 for O-1: 35.00",
+                "2026-03-04 order O-3 filled 1 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0002 for O-3 from NORTH: 1 units",
+                "2026-03-04 invoice INV-0002 for O-3: 20.00",
+                "2026-03-04 order O-4 filled 3 x A-100 from backorder, 0 left",
+                "2026-03-04 shipment S-0003 for O-4 from NORTH: 3 units",
+                "2026-03-04 invoice INV-0003 for O-4: 50.00",
+            ],
+    )
+    let state = after(start, lines: ["restock 2026-03-04 NORTH A-100 6"])
+    assert(state.backorders == [bo("O-2 2026-03-02 A-100 5")])
+    assert(state.orders["O-2"].status == OrderStatus.Backordered)
+    assert(state.inventory.on_hand(code: "NORTH", sku: "A-100") == 0)
+    assert(
+        log(state, lines: ["restock 2026-03-05 EAST A-100 4"]) ==
+            [
+                "2026-03-05 restocked 4 x A-100 at EAST",
+                "2026-03-05 order O-2 filled 4 x A-100 from backorder, 1 left",
+                "2026-03-05 shipment S-0004 for O-2 from EAST: 4 units",
+                "2026-03-05 invoice INV-0004 for O-2: 65.00",
+            ],
+    )
+}
+
+test "filling uses only the restocked warehouse" {
+    let extra = """
+        stock EAST A-100 3
+        stock WEST A-100 10
+        order O-1 2026-03-02 acme backordered A-100:8
+        backorder O-1 A-100 8
+        """
+    let state = loaded(v2_head() + extra + "\n")
+    assert(
+        log(state, lines: ["restock 2026-03-05 EAST A-100 1"]) ==
+            [
+                "2026-03-05 restocked 1 x A-100 at EAST",
+                "2026-03-05 order O-1 filled 4 x A-100 from backorder, 4 left",
+                "2026-03-05 shipment S-0001 for O-1 from EAST: 4 units",
+                "2026-03-05 invoice INV-0001 for O-1: 65.00",
+            ],
+    )
+    let filled = after(state, lines: ["restock 2026-03-05 EAST A-100 1"])
+    assert(filled.inventory.on_hand(code: "WEST", sku: "A-100") == 10)
+    assert(filled.inventory.on_hand(code: "EAST", sku: "A-100") == 0)
+    assert(filled.backorders == [bo("O-1 2026-03-02 A-100 4")])
+    assert(filled.orders["O-1"].status == OrderStatus.PartiallyShipped)
+    let untouched = after(state, lines: ["restock 2026-03-05 WEST B-200 1"])
+    assert(untouched.backorders == [bo("O-1 2026-03-02 A-100 8")])
+    assert(untouched.inventory.on_hand(code: "WEST", sku: "B-200") == 1)
+}
+
+test "statuses follow the backorders" {
+    let partly = OrderStatus.PartiallyShipped
+    let steps: List[(String, Map[String, OrderStatus], Int, Int)] = [
+        ("order 2026-03-02 O-1 acme A-100:2 B-200:4 C-300:1", ["O-1": partly], 5, 0),
+        (
+            "order 2026-03-02 O-2 acme B-200:1 C-300:1",
+            ["O-1": partly, "O-2": OrderStatus.Backordered],
+            5,
+            2,
+        ),
+        ("restock 2026-03-03 WEST B-200 4", ["O-1": partly, "O-2": OrderStatus.Backordered], 1, 2),
+        (
+            "restock 2026-03-04 WEST C-300 1",
+            ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.Backordered],
+            0,
+            2,
+        ),
+        ("restock 2026-03-05 WEST B-200 1", ["O-1": OrderStatus.Shipped, "O-2": partly], 0, 1),
+        ("restock 2026-03-06 EAST C-300 1", ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.Shipped], 0, 0),
+    ]
+    var state = after(base(), lines: ["restock 2026-03-01 EAST A-100 2"])
+    for (line, expected, left1, left2) in steps {
+        state = after(state, lines: [line])
+        assert(statuses(state) == expected)
+        assert((state.backordered_units("O-1"), state.backordered_units("O-2")) == (left1, left2))
+    }
+    assert(state.backorders == [])
+    assert(state.shipments_of("O-1").map(fn(s) => s.units()) == [2, 4, 1])
+    assert(state.invoices_of("O-1").map(fn(i) => i.shipping) == [500, 0, 0])
+    assert(state.invoices_of("O-2").map(fn(i) => i.shipping) == [500, 0])
+}
+
+test "fill invoices price discounts by the ordered quantity" {
+    let widget = base().products["A-100"]
+    assert(
+        price_line(widget, qty: 15, ordered: 120, billed: 10) ==
+            InvoiceLine {
+                sku: "A-100",
+                qty: 15,
+                price: 1250,
+                amount: 18750,
+                discount: 1875,
+                tax: 3375,
+            },
+    )
+    assert(
+        price_line(widget, qty: 19, ordered: 20, billed: 0) ==
+            InvoiceLine {
+                sku: "A-100",
+                qty: 19,
+                price: 1250,
+                amount: 23750,
+                discount: 1188,
+                tax: 4512,
+            },
+    )
+    assert(
+        price_line(widget, qty: 120, ordered: 19, billed: 0) ==
+            InvoiceLine {
+                sku: "A-100",
+                qty: 120,
+                price: 1250,
+                amount: 150000,
+                discount: 0,
+                tax: 30000,
+            },
+    )
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 10",
+            "order 2026-03-02 O-1 acme A-100:120 D-400:30",
+            "restock 2026-03-03 WEST A-100 15",
+            "restock 2026-03-03 WEST D-400 30",
+        ],
+    )
+    assert(
+        state.invoices.map(fn(i) => i.lines) ==
+            [
+                [InvoiceLine { sku: "A-100", qty: 10, price: 1250, amount: 12500, discount: 1250, tax: 2250 }],
+                [InvoiceLine { sku: "A-100", qty: 15, price: 1250, amount: 18750, discount: 1875, tax: 3375 }],
+                [InvoiceLine { sku: "D-400", qty: 30, price: 25, amount: 750, discount: 38, tax: 142 }],
+            ],
+    )
+    assert(state.invoices.map(fn(i) => i.total()) == [13500, 20250, 854])
+}
+
+test "price_line bills running totals" {
+    let products = base().products
+    let washer = products["D-400"]
+    let bolts = products["B-200"]
+    assert(
+        price_line(washer, qty: 1, ordered: 30, billed: 0) ==
+            InvoiceLine { sku: "D-400", qty: 1, price: 25, amount: 25, discount: 1, tax: 5 },
+    )
+    assert(
+        price_line(washer, qty: 29, ordered: 30, billed: 1) ==
+            InvoiceLine { sku: "D-400", qty: 29, price: 25, amount: 725, discount: 37, tax: 137 },
+    )
+    assert(
+        price_line(washer, qty: 29, ordered: 30, billed: 0) ==
+            InvoiceLine { sku: "D-400", qty: 29, price: 25, amount: 725, discount: 36, tax: 138 },
+    )
+    assert(
+        price_line(washer, qty: 30, ordered: 30, billed: 0) ==
+            InvoiceLine { sku: "D-400", qty: 30, price: 25, amount: 750, discount: 38, tax: 142 },
+    )
+    assert(
+        price_line(bolts, qty: 10, ordered: 11, billed: 1) ==
+            InvoiceLine { sku: "B-200", qty: 10, price: 399, amount: 3990, discount: 0, tax: 199 },
+    )
+    assert(
+        price_line(bolts, qty: 10, ordered: 11, billed: 0) ==
+            InvoiceLine { sku: "B-200", qty: 10, price: 399, amount: 3990, discount: 0, tax: 200 },
+    )
+}
+
+test "an order's invoices add up to its lines" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST D-400 1",
+            "restock 2026-03-01 EAST B-200 1",
+            "order 2026-03-02 O-1 acme D-400:30 B-200:11",
+            "restock 2026-03-03 WEST B-200 10",
+            "restock 2026-03-03 WEST D-400 29",
+        ],
+    )
+    assert(
+        state.invoices.map(fn(i) => i.lines) ==
+            [
+                [
+                    InvoiceLine {
+                        sku: "D-400",
+                        qty: 1,
+                        price: 25,
+                        amount: 25,
+                        discount: 1,
+                        tax: 5,
+                    },
+                    InvoiceLine {
+                        sku: "B-200",
+                        qty: 1,
+                        price: 399,
+                        amount: 399,
+                        discount: 0,
+                        tax: 20,
+                    },
+                ],
+                [InvoiceLine { sku: "B-200", qty: 10, price: 399, amount: 3990, discount: 0, tax: 199 }],
+                [InvoiceLine { sku: "D-400", qty: 29, price: 25, amount: 725, discount: 37, tax: 137 }],
+            ],
+    )
+    assert(state.invoices.map(fn(i) => i.total()) == [948, 4189, 825])
+    assert(state.orders["O-1"].status == OrderStatus.Shipped)
+    assert(
+        order_report(state) ==
+            ["O-1 2026-03-02 acme: shipped, 41 of 41 units, value 54.62, invoiced 59.62"],
+    )
+    let back = loaded(save(state))
+    assert(back == state)
+    assert(back.invoices[2].lines == state.invoices[2].lines)
+}
+
+test "shipping is charged on an order's first invoice only" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 1",
+            "order 2026-03-02 O-1 acme A-100:3",
+            "order 2026-03-02 O-2 bob C-300:3",
+            "restock 2026-03-03 EAST A-100 2",
+            "restock 2026-03-03 WEST C-300 1",
+            "restock 2026-03-04 WEST C-300 2",
+        ],
+    )
+    let summary = state.invoices.map(fn(i) => (i.number, i.order, i.shipping, i.total()))
+    assert(
+        summary ==
+            [
+                ("INV-0001", "O-1", 500, 2000),
+                ("INV-0002", "O-1", 0, 3000),
+                ("INV-0003", "O-2", 500, 4500),
+                ("INV-0004", "O-2", -500, 7500),
+            ],
+    )
+    let free = after(
+        base(),
+        lines: ["order 2026-03-02 O-3 carol A-100:8", "restock 2026-03-03 EAST A-100 8"],
+    )
+    assert(free.invoices.map(fn(i) => (i.shipping, i.total())) == [(0, 12000)])
+    let paid = after(
+        base(),
+        lines: ["order 2026-03-02 O-3 carol A-100:8", "restock 2026-03-03 EAST A-100 7"],
+    )
+    assert(paid.invoices.map(fn(i) => (i.shipping, i.total())) == [(500, 11000)])
+}
+
+test "shipping is credited when the order reaches free shipping" {
+    let start = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 7",
+            "restock 2026-03-01 WEST B-200 3",
+            "restock 2026-03-01 NORTH D-400 2",
+            "order 2026-03-02 O-1 acme A-100:7 B-200:3 D-400:6",
+        ],
+    )
+    assert(
+        start.invoices.map(fn(i) => (i.number, i.shipping, i.total())) == [("INV-0001", 1500, 13317)],
+    )
+    let lines = ["restock 2026-03-03 NORTH D-400 2", "restock 2026-03-04 NORTH D-400 2"]
+    assert(
+        log(start, lines: lines) ==
+            [
+                "2026-03-03 restocked 2 x D-400 at NORTH",
+                "2026-03-03 order O-1 filled 2 x D-400 from backorder, 2 left",
+                "2026-03-03 shipment S-0004 for O-1 from NORTH: 2 units",
+                "2026-03-03 invoice INV-0002 for O-1: -14.40",
+                "2026-03-04 restocked 2 x D-400 at NORTH",
+                "2026-03-04 order O-1 filled 2 x D-400 from backorder, 0 left",
+                "2026-03-04 shipment S-0005 for O-1 from NORTH: 2 units",
+                "2026-03-04 invoice INV-0003 for O-1: 0.60",
+            ],
+    )
+    let state = after(start, lines: lines)
+    assert(
+        state.invoices.map(fn(i) => (i.shipping, i.total())) == [(1500, 13317), (-1500, -1440), (0, 60)],
+    )
+    assert(
+        state.invoices[1].lines ==
+            [InvoiceLine { sku: "D-400", qty: 2, price: 25, amount: 50, discount: 0, tax: 10 }],
+    )
+    assert(
+        order_report(state) ==
+            ["O-1 2026-03-02 acme: shipped, 16 of 16 units, value 119.37, invoiced 119.37"],
+    )
+    let text = save(state)
+    assert(text.contains("invoice INV-0002 O-1 2026-03-03 -1500 D-400:2\n"))
+    assert(load(text) == Ok(state))
+    assert(save(loaded(text)) == text)
+}
+
+test "cancelling releases backorders" {
+    let start = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 2",
+            "order 2026-03-02 O-1 acme A-100:5 B-200:2",
+            "order 2026-03-02 O-2 bob A-100:1",
+        ],
+    )
+    assert(
+        log(start, lines: ["cancel 2026-03-03 O-1"]) ==
+            ["2026-03-03 order O-1 cancelled, 5 backordered units released"],
+    )
+    let cancelled = after(start, lines: ["cancel 2026-03-03 O-1"])
+    assert(cancelled.orders["O-1"].status == OrderStatus.Cancelled)
+    assert(cancelled.backorders == [bo("O-2 2026-03-02 A-100 1")])
+    assert(cancelled.shipments == start.shipments)
+    assert(cancelled.invoices == start.invoices)
+    assert(cancelled.inventory == start.inventory)
+    let state = after(
+        cancelled,
+        lines: ["restock 2026-03-04 EAST A-100 4", "restock 2026-03-04 EAST B-200 6"],
+    )
+    assert(statuses(state) == ["O-1": OrderStatus.Cancelled, "O-2": OrderStatus.Shipped])
+    assert(state.inventory.on_hand(code: "EAST", sku: "A-100") == 3)
+    assert(state.inventory.on_hand(code: "EAST", sku: "B-200") == 6)
+    assert(state.shipped_units("O-1") == 2)
+    let gone = after(start, lines: ["cancel 2026-03-03 O-2"])
+    assert(gone.orders["O-2"].status == OrderStatus.Cancelled)
+    assert(gone.backlog("A-100") == [bo("O-1 2026-03-02 A-100 3")])
+}
+
+test "cancel errors" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 EAST A-100 3",
+            "discontinue 2026-03-01 D-400",
+            "order 2026-03-02 O-1 acme B-200:2",
+            "order 2026-03-02 O-3 acme A-100:3",
+            "order 2026-03-02 O-4 acme D-400:1",
+            "cancel 2026-03-03 O-1",
+        ],
+    )
+    assert(
+        error_of(state, line: "cancel 2026-03-04 O-7") == Some(FulfillmentError.UnknownOrder(order: "O-7")),
+    )
+    assert(
+        error_of(state, line: "cancel 2026-03-04 O-3") ==
+            Some(FulfillmentError.NotCancellable(order: "O-3", status: OrderStatus.Shipped)),
+    )
+    assert(
+        error_of(state, line: "cancel 2026-03-04 O-4") ==
+            Some(FulfillmentError.NotCancellable(order: "O-4", status: OrderStatus.Rejected)),
+    )
+    assert(
+        error_of(state, line: "cancel 2026-03-04 O-1") ==
+            Some(FulfillmentError.NotCancellable(order: "O-1", status: OrderStatus.Cancelled)),
+    )
+    assert(run_error(state, lines: ["cancel 2026-03-04 O-7"]) == "line 1: unknown order `O-7`")
+    assert(
+        run_error(state, lines: ["", "cancel 2026-03-04 O-3"]) ==
+            "line 2: order `O-3` is shipped and can't be cancelled",
+    )
+    assert(
+        run_error(state, lines: ["cancel 2026-03-04 O-4"]) ==
+            "line 1: order `O-4` is rejected and can't be cancelled",
+    )
+    assert(
+        run_error(state, lines: ["cancel 2026-03-04 O-1"]) ==
+            "line 1: order `O-1` is cancelled and can't be cancelled",
+    )
+}
+
+test "discontinuing a backordered product fails" {
+    let state = after(
+        base(),
+        lines: ["order 2026-03-02 O-1 acme C-300:2", "order 2026-03-02 O-2 bob C-300:3 A-100:1"],
+    )
+    let five = FulfillmentError.HasBackorders(sku: "C-300", units: 5)
+    assert(error_of(state, line: "discontinue 2026-03-03 C-300") == Some(five))
+    assert(
+        run_error(state, lines: ["discontinue 2026-03-03 C-300"]) ==
+            "line 1: product `C-300` has 5 backordered units",
+    )
+    let one_left = after(state, lines: ["cancel 2026-03-03 O-1"])
+    assert(
+        error_of(one_left, line: "discontinue 2026-03-03 C-300") ==
+            Some(FulfillmentError.HasBackorders(sku: "C-300", units: 3)),
+    )
+    let done = after(
+        state,
+        lines: ["cancel 2026-03-03 O-1", "cancel 2026-03-03 O-2", "discontinue 2026-03-03 C-300"],
+    )
+    assert(done.products["C-300"].discontinued)
+    assert(
+        error_of(state, line: "discontinue 2026-03-03 Z-999") ==
+            Some(FulfillmentError.UnknownProduct(sku: "Z-999")),
+    )
+    let odd = """
+        fulfillment 2
+        product C-300 4000 zero discontinued Big crate
+        order O-1 2026-03-02 acme backordered C-300:2
+        backorder O-1 C-300 2
+        """
+    assert(
+        error_of(loaded(odd), line: "discontinue 2026-03-03 C-300") ==
+            Some(FulfillmentError.Discontinued(sku: "C-300")),
+    )
+}
+
+test "new events, errors and statuses format" {
+    let d = day("2026-03-05")
+    assert(
+        format_event(Event.Backordered(date: d, order: "O-1", sku: "A-100", qty: 6)) ==
+            "2026-03-05 order O-1 backordered 6 x A-100",
+    )
+    assert(
+        format_event(Event.BackorderFilled(date: d, order: "O-1", sku: "A-100", qty: 3, left: 3)) ==
+            "2026-03-05 order O-1 filled 3 x A-100 from backorder, 3 left",
+    )
+    assert(
+        format_event(Event.BackorderFilled(date: d, order: "O-1", sku: "A-100", qty: 3, left: 0)) ==
+            "2026-03-05 order O-1 filled 3 x A-100 from backorder, 0 left",
+    )
+    assert(
+        format_event(Event.OrderCancelled(date: d, order: "O-1", released: 1)) ==
+            "2026-03-05 order O-1 cancelled, 1 backordered units released",
+    )
+    assert(
+        event_order(Event.Backordered(date: d, order: "O-1", sku: "A-100", qty: 6)) == Some("O-1"),
+    )
+    assert(
+        event_order(Event.BackorderFilled(date: d, order: "O-2", sku: "A-100", qty: 3, left: 3)) ==
+            Some("O-2"),
+    )
+    assert(event_order(Event.OrderCancelled(date: d, order: "O-3", released: 1)) == Some("O-3"))
+    assert(event_order(Event.Restocked(date: d, warehouse: "EAST", sku: "A-100", qty: 1)) == None)
+    assert(
+        event_order(Event.OrderPlaced(date: d, order: "O-4", customer: "acme", units: 1)) == Some("O-4"),
+    )
+    assert(explain(FulfillmentError.UnknownOrder(order: "O-1")) == "unknown order `O-1`")
+    assert(
+        explain(
+            FulfillmentError.NotCancellable(order: "O-1", status: OrderStatus.PartiallyShipped),
+        ) ==
+            "order `O-1` is partially shipped and can't be cancelled",
+    )
+    assert(
+        explain(FulfillmentError.HasBackorders(sku: "A-100", units: 6)) ==
+            "product `A-100` has 6 backordered units",
+    )
+    assert(
+        explain(FulfillmentError.DuplicatePriority(priority: 3, code: "NORTH")) ==
+            "priority 3 is already used by `NORTH`",
+    )
+    let all = [
+        OrderStatus.Shipped,
+        OrderStatus.PartiallyShipped,
+        OrderStatus.Backordered,
+        OrderStatus.Rejected,
+        OrderStatus.Cancelled,
+    ]
+    assert(
+        all.map(status_label) == ["shipped", "partially shipped", "backordered", "rejected", "cancelled"],
+    )
+}
+
+test "history includes backorder events" {
+    let session = resume(
+        base(),
+        lines: [
+            "order 2026-03-02 O-1 acme A-100:5",
+            "order 2026-03-02 O-2 bob A-100:3",
+            "restock 2026-03-03 WEST A-100 6",
+            "cancel 2026-03-04 O-2",
+        ],
+    )
+        .expect("the test script runs")
+    assert(
+        history(session.events, order: "O-2") ==
+            [
+                "2026-03-02 order O-2 placed by bob: 3 units",
+                "2026-03-02 order O-2 backordered 3 x A-100",
+                "2026-03-03 order O-2 filled 1 x A-100 from backorder, 2 left",
+                "2026-03-03 shipment S-0002 for O-2 from WEST: 1 units",
+                "2026-03-03 invoice INV-0002 for O-2: 20.00",
+                "2026-03-04 order O-2 cancelled, 2 backordered units released",
+            ],
+    )
+    assert(history(session.events, order: "O-9") == [])
+}
+
+test "save writes version 2" {
+    assert(save(State.new()) == "fulfillment 2\n")
+    assert(save(after(base(), lines: SAVED_SCRIPT)) == saved_text())
+}
+
+test "load round-trips version 2" {
+    let state = after(
+        base(),
+        lines: SAVED_SCRIPT +
+            ["order 2026-03-04 O-6 frank A-100:25", "restock 2026-03-05 NORTH A-100 13"],
+    )
+    let text = save(state)
+    let back = loaded(text)
+    assert(back == state)
+    assert(save(back) == text)
+    let last = back.invoices[back.invoices.len() - 1]
+    assert(
+        last.lines ==
+            [InvoiceLine { sku: "A-100", qty: 10, price: 1250, amount: 12500, discount: 625, tax: 2375 }],
+    )
+    assert(back.backlog("A-100") == [bo("O-6 2026-03-04 A-100 15")])
+    let windows = text.replace(old: "\n", new: "\r\n")
+        .replace(old: "\nshipment S-0001", new: "\n\n  \nshipment   S-0001")
+    assert(load(windows) == Ok(state))
+}
+
+test "load sorts backorders and takes the order date" {
+    let extra = """
+        order O-9 2026-03-04 acme backordered A-100:5,B-200:1
+        order O-10 2026-03-04 bob backordered A-100:2
+        order O-5 2026-03-01 carol partial A-100:9
+        shipment S-0001 O-5 EAST 2026-03-01 A-100:4
+        invoice INV-0001 O-5 2026-03-01 500 A-100:4
+
+        backorder O-9 B-200 1
+        backorder O-9 A-100 5
+        backorder O-10 A-100 2
+        backorder O-5 A-100 5
+        """
+    let state = loaded(v2_head() + extra + "\n")
+    assert(
+        state.backorders ==
+            [
+                bo("O-5 2026-03-01 A-100 5"),
+                bo("O-10 2026-03-04 A-100 2"),
+                bo("O-9 2026-03-04 A-100 5"),
+                bo("O-9 2026-03-04 B-200 1"),
+            ],
+    )
+    assert(
+        log(state, lines: ["restock 2026-03-05 WEST A-100 6"]) ==
+            [
+                "2026-03-05 restocked 6 x A-100 at WEST",
+                "2026-03-05 order O-5 filled 5 x A-100 from backorder, 0 left",
+                "2026-03-05 shipment S-0002 for O-5 from WEST: 5 units",
+                "2026-03-05 invoice INV-0002 for O-5: 70.00",
+                "2026-03-05 order O-10 filled 1 x A-100 from backorder, 1 left",
+                "2026-03-05 shipment S-0003 for O-10 from WEST: 1 units",
+                "2026-03-05 invoice INV-0003 for O-10: 20.00",
+            ],
+    )
+    let filled = after(state, lines: ["restock 2026-03-05 WEST A-100 6"])
+    assert(
+        statuses(filled) ==
+            ["O-9": OrderStatus.Backordered, "O-10": OrderStatus.PartiallyShipped, "O-5": OrderStatus.Shipped],
+    )
+}
+
+test "load prices invoices after the order's earlier ones" {
+    let extra = """
+        order O-1 2026-03-02 acme shipped B-200:11
+        order O-2 2026-03-02 bob partial B-200:10,A-100:3
+        shipment S-0001 O-2 EAST 2026-03-02 B-200:1
+        shipment S-0002 O-1 EAST 2026-03-02 B-200:1
+        shipment S-0003 O-2 WEST 2026-03-03 B-200:9
+        shipment S-0004 O-1 WEST 2026-03-03 B-200:10
+        invoice INV-0001 O-2 2026-03-02 500 B-200:1
+        invoice INV-0002 O-1 2026-03-02 500 B-200:1
+        invoice INV-0003 O-2 2026-03-03 0 B-200:9
+        invoice INV-0004 O-1 2026-03-03 0 B-200:10
+        backorder O-2 A-100 3
+        """
+    let text = v2_head() + extra + "\n"
+    let state = loaded(text)
+    let priced = state.invoices.map(
+        fn(i) => (i.number, i.lines.map(fn(l) => (l.qty, l.amount, l.discount, l.tax))),
+    )
+    assert(
+        priced ==
+            [
+                ("INV-0001", [(1, 399, 0, 20)]),
+                ("INV-0002", [(1, 399, 0, 20)]),
+                ("INV-0003", [(9, 3591, 0, 180)]),
+                ("INV-0004", [(10, 3990, 0, 199)]),
+            ],
+    )
+    assert(save(state) == text)
+    assert(
+        order_report(state)[0] ==
+            "O-1 2026-03-02 acme: shipped, 11 of 11 units, value 46.08, invoiced 51.08",
+    )
+}
+
+test "version 1 files still load" {
+    let state = loaded(v1_text())
+    assert(statuses(state) == ["O-1": OrderStatus.Shipped, "O-2": OrderStatus.Rejected])
+    assert(state.backorders == [])
+    assert(state.inventory.on_hand(code: "WEST", sku: "A-100") == 7)
+    assert(state.products["C-300"].discontinued)
+    assert(
+        state.invoices[0].lines ==
+            [InvoiceLine { sku: "A-100", qty: 25, price: 1250, amount: 31250, discount: 1563, tax: 5937 }],
+    )
+    assert(state.invoices[0].total() == 35624)
+    assert(save(state) == v1_text().replace(old: "fulfillment 1", new: "fulfillment 2"))
+    assert(load(v1_text().replace(old: "\n", new: "\r\n")) == Ok(state))
+    assert(
+        log(state, lines: ["order 2026-03-03 O-3 carol A-100:9"]) ==
+            [
+                "2026-03-03 order O-3 placed by carol: 9 units",
+                "2026-03-03 order O-3 backordered 2 x A-100",
+                "2026-03-03 shipment S-0002 for O-3 from WEST: 7 units",
+                "2026-03-03 invoice INV-0002 for O-3: 110.00",
+            ],
+    )
+}
+
+test "version 1 rejects version 2 records" {
+    let head = "fulfillment 1\nproduct A-100 1250 std active Blue widget\n"
+    for word in ["partial", "backordered", "cancelled"] {
+        let text = head + "order O-1 2026-03-02 acme ${word} A-100:3\n"
+        assert(load_error(text) == "line 3: invalid status `${word}`")
+    }
+    let v1_order = head + "order O-1 2026-03-02 acme shipped A-100:3\n"
+    assert(
+        load_error(v1_order + "backorder O-1 A-100 1\n") == "line 4: `backorder` records need version 2",
+    )
+    assert(load_error(v1_order + "\nbackorder x\n") == "line 5: `backorder` records need version 2")
+    let credit = "invoice INV-0001 O-1 2026-03-02 -500 A-100:3\n"
+    assert(load_error(v1_order + credit) == "line 4: invalid shipping `-500`")
+    assert(load_error("fulfillment 3\n") == "line 1: unsupported version `3`")
+    assert(load_error("\n\nfulfillment 2.0\n") == "line 3: unsupported version `2.0`")
+    assert(load_error("") == "line 1: missing header")
+    assert(load_error("\n \nfulfillment\n") == "line 3: missing header")
+    assert(load_error("product A-100 1250 std active Blue widget\n") == "line 1: missing header")
+}
+
+test "backorder record errors" {
+    let head = v2_head() + "order O-1 2026-03-02 acme backordered A-100:3\n"
+    let cases = [
+        ("backorder O-1 A-100", "`backorder` takes 3 fields, got 2"),
+        ("backorder O-1 A-100 1 2", "`backorder` takes 3 fields, got 4"),
+        ("backorder o-1 a-100 0", "invalid order id `o-1`"),
+        ("backorder O-7 a-100 0", "invalid SKU `a-100`"),
+        ("backorder O-7 A-100 0", "invalid quantity `0`"),
+        ("backorder O-7 A-100 10001", "invalid quantity `10001`"),
+        ("backorder O-7 A-100 1", "unknown order `O-7`"),
+        ("backorder O-1 B-200 1", "order `O-1` has no line for `B-200`"),
+        ("backorder O-1 Z-999 1", "order `O-1` has no line for `Z-999`"),
+    ]
+    for (record, message) in cases {
+        assert(load_error(head + record + "\n") == "line 7: ${message}")
+    }
+    let twice = head + "backorder O-1 A-100 1\nbackorder O-1 A-100 2\n"
+    assert(load_error(twice) == "line 8: duplicate backorder of `A-100` for `O-1`")
+    let early = v2_head() + "backorder O-1 A-100 1\norder O-1 2026-03-02 acme backordered A-100:3\n"
+    assert(load_error(early) == "line 6: unknown order `O-1`")
+}
+
+test "old load errors" {
+    let cases = [
+        ("product C-300 4000 zero active", "`product` takes at least 5 fields, got 4"),
+        ("product C-300 40.00 zero active Big crate", "invalid price `40.00`"),
+        ("product C-300 0 zero active Big crate", "invalid price `0`"),
+        ("product C-300 4000 vat active Big crate", "invalid tax class `vat`"),
+        ("product C-300 4000 zero gone Big crate", "invalid product state `gone`"),
+        ("product A-100 4000 zero active Big crate", "duplicate product `A-100`"),
+        ("warehouse EAST", "`warehouse` takes 2 fields, got 1"),
+        ("warehouse NORTH 2", "duplicate priority 2"),
+        ("warehouse WEST 3", "duplicate warehouse `WEST`"),
+        ("widget A-100", "unknown record `widget`"),
+        ("stock SOUTH A-100 0", "invalid quantity `0`"),
+        ("stock SOUTH Z-999 4", "unknown warehouse `SOUTH`"),
+        ("stock EAST Z-999 4", "unknown product `Z-999`"),
+        ("order O-1 2026-03-02 acme shipped A-100:1,A-100:2", "invalid items `A-100:1,A-100:2`"),
+        ("order O-1 2026-03-02 acme sent A-100:1", "invalid status `sent`"),
+        ("order O-1 2026-03-02 acme shipped A-100:1,Z-999:2", "unknown product `Z-999`"),
+        ("shipment S-0002 O-1 EAST 2026-03-02 A-100:1", "expected shipment `S-0001`, got `S-0002`"),
+        ("shipment S-0001 O-1 EAST 2026-03-02 A-100:1", "unknown order `O-1`"),
+        ("invoice INV-0001 O-1 2026-03-02 5.00 A-100:1", "invalid shipping `5.00`"),
+        ("invoice INV-0002 O-1 2026-03-02 0 A-100:1", "expected invoice `INV-0001`, got `INV-0002`"),
+    ]
+    for (record, message) in cases {
+        assert(load_error(v2_head() + "\n" + record + "\n") == "line 7: ${message}")
+    }
+    let stocked = v2_head() + "stock EAST A-100 4\nstock EAST A-100 5\n"
+    assert(load_error(stocked) == "line 7: duplicate stock of `A-100` at `EAST`")
+}
+
+test "order report shows backordered units" {
+    assert(
+        order_report(after(base(), lines: SAVED_SCRIPT)) ==
+            [
+                "O-2 2026-03-02 acme: partially shipped, 2 of 6 units, 4 backordered, value 143.38, invoiced 65.00",
+                "O-10 2026-03-02 bob: partially shipped, 1 of 4 units, 3 backordered, value 60.00, invoiced 20.00",
+                "O-3 2026-03-02 carol: cancelled, 0 of 1 units, value 4.19, invoiced 0.00",
+                "O-4 2026-03-03 dave: rejected, 0 of 9 units, value 2.70, invoiced 0.00",
+                "O-5 2026-03-03 erin: shipped, 1 of 1 units, value 0.30, invoiced 5.30",
+            ],
+    )
+}
+
+test "activity report counts backorders" {
+    let lines = SAVED_SCRIPT + ["cancel 2026-03-04 O-10", "restock 2026-03-04 EAST B-200 3"]
+    let session = resume(base(), lines: lines).expect("the test script runs")
+    assert(
+        activity_report(session.events) ==
+            [
+                "orders placed: 4",
+                "orders rejected: 1",
+                "shipments: 5, units shipped: 6",
+                "invoices: 4, invoiced: 98.68",
+                "units restocked: 13",
+                "units backordered: 8",
+                "units filled from backorder: 2",
+                "orders cancelled: 2, units released: 4",
+            ],
+    )
+    assert(
+        activity_report([]) ==
+            [
+                "orders placed: 0",
+                "orders rejected: 0",
+                "shipments: 0, units shipped: 0",
+                "invoices: 0, invoiced: 0.00",
+                "units restocked: 0",
+                "units backordered: 0",
+                "units filled from backorder: 0",
+                "orders cancelled: 0, units released: 0",
+            ],
+    )
+}
+
+test "backorder report" {
+    assert(backorder_report(base()) == ["no backorders"])
+    assert(
+        backorder_report(after(base(), lines: SAVED_SCRIPT)) ==
+            [
+                "A-100 Blue widget: 3 units backordered",
+                "  O-10 2026-03-02 bob: 3",
+                "B-200 Bolt pack: 2 units backordered",
+                "  O-2 2026-03-02 acme: 2",
+                "C-300 Big crate: 2 units backordered",
+                "  O-2 2026-03-02 acme: 2",
+            ],
+    )
+    let state = after(
+        base(),
+        lines: [
+            "order 2026-03-02 O-9 acme A-100:3",
+            "order 2026-03-02 O-10 bob A-100:2",
+            "restock 2026-03-03 EAST A-100 1",
+        ],
+    )
+    assert(
+        backorder_report(state) ==
+            ["A-100 Blue widget: 4 units backordered", "  O-10 2026-03-02 bob: 1", "  O-9 2026-03-02 acme: 3"],
+    )
+}
+
+test "stock report is unchanged" {
+    let state = after(
+        base(),
+        lines: [
+            "restock 2026-03-01 WEST B-200 4",
+            "restock 2026-03-01 WEST A-100 2",
+            "order 2026-03-02 O-1 acme A-100:3",
+        ],
+    )
+    assert(
+        stock_report(state) ==
+            [
+                "EAST (priority 1)",
+                "  empty",
+                "WEST (priority 2)",
+                "  B-200: 4",
+                "NORTH (priority 3)",
+                "  empty",
+            ],
+    )
+}
+
+test "a restock without backorders just adds stock" {
+    let state = after(base(), lines: ["order 2026-03-02 O-1 acme B-200:2"])
+    assert(
+        log(state, lines: ["restock 2026-03-03 NORTH A-100 4"]) ==
+            ["2026-03-03 restocked 4 x A-100 at NORTH"],
+    )
+    let more = after(state, lines: ["restock 2026-03-03 NORTH A-100 4"])
+    assert(more.inventory.on_hand(code: "NORTH", sku: "A-100") == 4)
+}
+
+test "run reports failing lines" {
+    let lines = [
+        "# a comment",
+        "order 2026-03-02 O-1 acme C-300:2",
+        "",
+        "   # another",
+        "discontinue 2026-03-03 C-300",
+    ]
+    assert(run_error(base(), lines: lines) == "line 5: product `C-300` has 2 backordered units")
+    assert(run_error(base(), lines: ["cancel 2026-03-02 O-1"]) == "line 1: unknown order `O-1`")
+    assert(
+        run_error(
+            base(),
+            lines: ["order 2026-03-02 O-1 acme A-100:1", "cancel 2026-03-02 O-1 x"],
+        ) ==
+            "line 2: `cancel` takes 2 arguments, got 3",
+    )
+    let session = run(SETUP + ["order 2026-03-02 O-1 acme A-100:1", "cancel 2026-03-02 O-1"])
+        .expect("the test script runs")
+    assert(session.state.orders["O-1"].status == OrderStatus.Cancelled)
+    assert(session.events.len() == 7 + 3)
+}
+
+/// The next number of a small linear congruential generator, from 0 to 2^31 - 1.
+fn next_random(x: Int) -> Int {
+    (x * 1103515245 + 12345) % 2147483648
+}
+
+fn units_held(state: State) -> Int {
+    var held = 0
+    for code in ["EAST", "WEST", "NORTH"] {
+        for sku in ["A-100", "B-200", "C-300"] {
+            held += state.inventory.on_hand(code: code, sku: sku)
+        }
+    }
+    held
+}
+
+test "random scripts conserve units" for seed: Int in 0..1000000 {
+    let skus = ["A-100", "B-200", "C-300"]
+    let codes = ["EAST", "WEST", "NORTH"]
+    var x = seed
+    var state = base()
+    var released: Map[String, Int] = [:]
+    var restocked = 0
+    var orders: List[String] = []
+    for step in 0..20 {
+        let date = "2026-03-0${1 + step / 4}"
+        x = next_random(x)
+        let kind = x / 65536 % 10
+        x = next_random(x)
+        let r = x / 65536
+        var line = ""
+        if kind < 4 {
+            line = "restock ${date} ${codes[r % 3]} ${skus[r / 3 % 3]} ${1 + r / 9 % 15}"
+        } else if kind < 9 {
+            let order = "O-${1 + r % 39}"
+            if orders.contains(order) {
+                continue
+            }
+            var items: List[String] = []
+            for (i, sku) in skus.enumerate() {
+                x = next_random(x)
+                let q = x / 65536
+                if q % 2 == 0 || (i == 2 && items.is_empty()) {
+                    let qty = if q / 64 % 4 == 0 { 20 + q / 2 % 11 } else { 1 + q / 2 % 12 }
+                    items.push("${sku}:${qty}")
+                }
+            }
+            orders.push(order)
+            line = "order ${date} ${order} c${seed} ${items.join(" ")}"
+        } else {
+            if orders.is_empty() {
+                continue
+            }
+            line = "cancel ${date} ${orders[r % orders.len()]}"
+        }
+        match apply_line(state, line: line) {
+            Ok((next, _)) => {
+                if line.starts_with("cancel") {
+                    let order = line.split_whitespace()[2]
+                    released[order] = state.backordered_units(order)
+                }
+                state = next
+                if line.starts_with("restock") {
+                    restocked += line.split_whitespace()[4].parse_int().expect("a quantity")
+                }
+            },
+            Err(e) => {
+                assert(
+                    e ==
+                        FulfillmentError.NotCancellable(
+                            order: line.split_whitespace()[2],
+                            status: state.orders[line.split_whitespace()[2]].status,
+                        ),
+                )
+            },
+        }
+    }
+    let shipped_total = state.shipments.map(fn(s) => s.units()).sum()
+    assert(restocked - shipped_total == units_held(state))
+    for sku in skus {
+        if !state.backlog(sku).is_empty() {
+            assert(state.inventory.on_hand(code: "EAST", sku: sku) == 0)
+            assert(state.inventory.on_hand(code: "WEST", sku: sku) == 0)
+            assert(state.inventory.on_hand(code: "NORTH", sku: sku) == 0)
+        }
+    }
+    let keys = state.backorders.map(fn(b) => (b.date.key(), b.order, b.sku))
+    assert(keys == keys.sorted())
+    assert(state.backorders.all(fn(b) => b.qty > 0))
+    for order in state.orders.values() {
+        let shipped = state.shipped_units(order.id)
+        let waiting = state.backordered_units(order.id)
+        let invoiced = state.invoices_of(order.id)
+            .flat_map(fn(i) => i.lines)
+            .map(fn(l) => l.qty)
+            .sum()
+        assert(shipped == invoiced)
+        if order.status == OrderStatus.Cancelled {
+            assert(waiting == 0)
+            assert(shipped + released[order.id] == order.units())
+        } else {
+            assert(shipped + waiting == order.units())
+        }
+        if order.status == OrderStatus.Shipped {
+            assert(waiting == 0)
+        }
+        if order.status == OrderStatus.Backordered {
+            assert(shipped == 0)
+        }
+        if order.status == OrderStatus.PartiallyShipped {
+            assert(shipped > 0 && waiting > 0)
+        }
+        let invoices = state.invoices_of(order.id)
+        if !invoices.is_empty() {
+            let net = invoices.map(fn(i) => i.subtotal() - i.discount()).sum()
+            let later = invoices.skip(1).map(fn(i) => i.shipping)
+            assert(later.all(fn(shipping) => shipping <= 0))
+            let credited = if net >= 10000 { -invoices[0].shipping } else { 0 }
+            assert(later.sum() == credited)
+        }
+        for line in order.lines {
+            let billed = state.invoices_of(order.id)
+                .flat_map(fn(i) => i.lines)
+                .filter(fn(l) => l.sku == line.sku)
+            let units = billed.map(fn(l) => l.qty).sum()
+            if units > 0 {
+                let whole = price_line(
+                    state.products[line.sku],
+                    qty: units,
+                    ordered: line.qty,
+                    billed: 0,
+                )
+                assert(billed.map(fn(l) => l.discount).sum() == whole.discount)
+                assert(billed.map(fn(l) => l.tax).sum() == whole.tax)
+            }
+        }
+    }
+    assert(load(save(state)) == Ok(state))
+}

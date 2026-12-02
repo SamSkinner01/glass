@@ -1,0 +1,76 @@
+use syntax.{Param, Stmt}
+use tokens.{quote}
+
+/// A value a program computes with.
+pub enum Value {
+    Int(value: Int),
+    Bool(value: Bool),
+    Str(value: String),
+    Nil,
+    List(items: List[Value]),
+    /// A function written in the program. `name` is "" for a function literal; `env` is the frame
+    /// it was created in, and `id` tells apart the functions created by different evaluations.
+    Closure(id: Int, name: String, params: List[Param], body: List[Stmt], env: Int),
+    /// A builtin function.
+    Builtin(name: String),
+}
+
+/// The name of a value's type in error messages.
+pub fn type_name(v: Value) -> String {
+    match v {
+        Value.Int(..) => "int",
+        Value.Bool(..) => "bool",
+        Value.Str(..) => "string",
+        Value.Nil => "nil",
+        Value.List(..) => "list",
+        Value.Closure(..) | Value.Builtin(..) => "function",
+    }
+}
+
+/// How `print` and `str` show a value. A string shows as itself, except inside a list, where it is
+/// quoted.
+pub fn display(v: Value) -> String {
+    match v {
+        Value.Int(value) => "${value}",
+        Value.Bool(value) => if value { "true" } else { "false" },
+        Value.Str(value) => value,
+        Value.Nil => "nil",
+        Value.List(items) => "[" + items.map(item_text).join(", ") + "]",
+        Value.Closure(id: _, name, ..) => if name.is_empty() { "<fn>" } else { "<fn ${name}>" },
+        Value.Builtin(name) => "<builtin ${name}>",
+    }
+}
+
+fn item_text(v: Value) -> String {
+    match v {
+        Value.Str(value) => quote(value),
+        Value.Int(..) | Value.Bool(..) | Value.Nil | Value.List(..) | Value.Closure(..) | Value.Builtin(..) => {
+            display(v)
+        },
+    }
+}
+
+/// `==` on values: the same type and the same value, item by item for lists. A function equals
+/// only itself, and a builtin equals the builtin of the same name.
+pub fn equal(a: Value, b: Value) -> Bool {
+    match (a, b) {
+        (Value.Int(value: x), Value.Int(value: y)) => x == y,
+        (Value.Bool(value: x), Value.Bool(value: y)) => x == y,
+        (Value.Str(value: x), Value.Str(value: y)) => x == y,
+        (Value.Nil, Value.Nil) => true,
+        (Value.List(items: xs), Value.List(items: ys)) => {
+            if xs.len() != ys.len() {
+                return false
+            }
+            for (x, y) in xs.zip(ys) {
+                if !equal(a: x, b: y) {
+                    return false
+                }
+            }
+            true
+        },
+        (Value.Closure(id: x, ..), Value.Closure(id: y, ..)) => x == y,
+        (Value.Builtin(name: x), Value.Builtin(name: y)) => x == y,
+        _ => false,
+    }
+}

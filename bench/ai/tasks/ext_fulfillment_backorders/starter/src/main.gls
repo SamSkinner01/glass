@@ -1,0 +1,81 @@
+use std.io
+use commands.{command_date, parse_command}
+use dates.{Date}
+use engine.{apply}
+use errors.{explain}
+use events.{Event, format_event}
+use persist.{save}
+use reports.{activity_report, order_report, stock_report}
+use store.{State}
+
+/// The state after running a script, and the events it caused, in order.
+pub struct Session {
+    state: State,
+    events: List[Event],
+}
+
+/// Runs script lines in order, starting from `state`. Blank lines and lines whose first
+/// non-blank character is `#` are skipped. The first line that fails gives "line N: message",
+/// where N counts every line from 1 and message is the `parse_command` error, "date D comes
+/// before D0" when the line's date D is earlier than the date of the last dated command D0,
+/// or `explain` of the command's error.
+pub fn resume(state: State, lines: List[String]) -> Result[Session, String] {
+    var current = state
+    var events: List[Event] = []
+    var last: Option[Date] = None
+    for (i, text) in lines.enumerate() {
+        let trimmed = text.trim()
+        if trimmed.is_empty() || trimmed.starts_with("#") {
+            continue
+        }
+        let at = "line ${i + 1}"
+        let command = parse_command(text).map_err(fn(e) => "${at}: ${e}")?
+        match command_date(command) {
+            Some(date) => {
+                match last {
+                    Some(previous) if date.is_before(previous) => {
+                        return Err("${at}: date ${date.iso()} comes before ${previous.iso()}")
+                    },
+                    _ => {},
+                }
+                last = Some(date)
+            },
+            None => {},
+        }
+        let (next, caused) = apply(current, command: command)
+            .map_err(fn(e) => "${at}: ${explain(e)}")?
+        current = next
+        events = events + caused
+    }
+    Ok(Session { state: current, events })
+}
+
+/// Runs script lines starting from an empty state.
+pub fn run(lines: List[String]) -> Result[Session, String] {
+    resume(State.new(), lines: lines)
+}
+
+/// Reads a script from standard input, runs it, and prints the event log, the stock report,
+/// the order report, the activity report and the saved state, each under a heading.
+fn main() -> Result[(), String] uses io {
+    let session = run(io.read_all().lines())?
+    print("# events")
+    for event in session.events {
+        print(format_event(event))
+    }
+    print("# stock")
+    for line in stock_report(session.state) {
+        print(line)
+    }
+    print("# orders")
+    for line in order_report(session.state) {
+        print(line)
+    }
+    print("# activity")
+    for line in activity_report(session.events) {
+        print(line)
+    }
+    print("# saved")
+    print(save(session.state).trim_end())
+    Ok(())
+}

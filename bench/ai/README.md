@@ -224,11 +224,14 @@ Python module names must not shadow an installed package: under `python3 -I`, a 
 
 ## Tasks
 
-41 tasks in 9 categories: 9 easy, 20 medium, 12 hard. The eight hard multi-file tasks added in 0.1.1 (`ext_job_retries`, `ext_ledger_currency`, `ext_router_params`, `ext_stock_lots`, `fix_dep_resolver`, `fix_rate_limiter`, `fix_report_pipeline`, `fix_template_engine`) have starters of 453 to 744 lines over 8 to 12 modules. Each bug-fix task has one bug its report doesn't mention, which only the stated intended behavior reveals.
+47 tasks in 9 categories: 9 easy, 20 medium, 18 hard. The eight hard multi-file tasks added in 0.1.1 (`ext_job_retries`, `ext_ledger_currency`, `ext_router_params`, `ext_stock_lots`, `fix_dep_resolver`, `fix_rate_limiter`, `fix_report_pipeline`, `fix_template_engine`) have starters of 453 to 744 lines over 8 to 12 modules. Each bug-fix task has one bug its report doesn't mention, which only the stated intended behavior reveals.
+
+The six added after 0.2.1 are harder still, because Claude Sonnet solved every earlier hard task in Python at the first attempt. Four are spec-heavy single-package tasks with 44 to 50 hidden tests each: `alg_recurrence`, `alg_spreadsheet`, `alg_unified_diff` and `dt_expense_split`. The other two are large multi-file tasks: `ext_fulfillment_backorders` (a 1,492-line starter in 16 modules) and `fix_mini_interpreter` (1,635 lines in 15 modules, five bugs, two of them unreported). Their authors tuned them against blind Python attempts by Claude Sonnet (see [REPORT.md](REPORT.md)).
 
 | Task | Category | Difficulty | Grants | What it tests |
 |---|---|---|---|---|
 | `dt_dedupe_contacts` | data_transformation | medium | - | Merge contacts by normalized email: first non-empty name, tag union in order, invalid emails set aside. |
+| `dt_expense_split` | data_transformation | hard | - | Split a group's multi-currency expenses from a text ledger: strict amounts, half-even conversion per expense, largest-remainder shares, greedy settlement, exact errors and a fixed-width report. |
 | `dt_inverted_index` | data_transformation | medium | - | Build a word -> document-ids index with ASCII tokenizing and first-seen key order; AND search. |
 | `dt_pivot_table` | data_transformation | medium | - | Pivot (date, category, cents) rows into per-date columns with an other column, totals and CSV output. |
 | `dt_sales_by_region` | data_transformation | easy | - | Group sales by region into totals and counts, sorted by total then name; refunds included. |
@@ -246,8 +249,11 @@ Python module names must not shadow an installed package: under `python3 -I`, a 
 | `fp_merge_logs` | file_processing | medium | - | Validate and merge several timestamped log files into one sorted output file (stable on ties). |
 | `alg_lru_cache` | algorithms | medium | - | An LRU cache as a struct with var self methods, checked against a model in property tests. |
 | `alg_merge_intervals` | algorithms | easy | - | Merge overlapping or adjacent integer intervals (a struct with an invariant) into a minimal sorted list. |
+| `alg_recurrence` | algorithms | hard | - | Expand RRULE-style date recurrences: per-period BY-part filters, ISO/WKST week numbers, BYSETPOS, ordinal weekdays, RDATE/EXDATE, exactly ordered parse errors and end rules. |
 | `alg_shortest_path` | algorithms | hard | - | Dijkstra over named nodes returning the cheapest route; property-tested against a Bellman-Ford oracle. |
+| `alg_spreadsheet` | algorithms | hard | - | Evaluate a spreadsheet: Excel precedence with postfix %, fixed-point decimals rounded half away from zero, exact numeric-text conversion, lazy IF, aggregates, COUNTIF/SUMIF criteria with wildcards and resized sum areas, error propagation order and static cycle detection. |
 | `alg_topo_sort` | algorithms | medium | - | Build order for steps with dependencies (alphabetical tie-break), reporting unknown dependencies and cycles. |
+| `alg_unified_diff` | algorithms | hard | - | Line diff (most keeps, then fewest changes, then kind order), unified output that also minimizes hunks for its context, with headings and no-newline markers, a strict multi-file patch applier with numbered errors, and a scaled diffstat; round-trip properties. |
 | `cli_grep` | cli_tools | medium | - | A grep-like tool over stdin: regex pattern, --ignore-case/--invert-match/--count/--line-number. |
 | `cli_todo` | cli_tools | hard | - | A to-do CLI with subcommands over a JSON database file: exact messages, ids never reused, no writes on failure. |
 | `cli_wc` | cli_tools | easy | - | A wc-like tool: --lines/--words/--chars flags, counts in a fixed order, a main that reads stdin. |
@@ -257,11 +263,13 @@ Python module names must not shadow an installed package: under `python3 -I`, a 
 | `fix_bank_ledger` | bug_fix | medium | - | Bug report against a three-module ledger: swapped transfer legs, truncated interest, a summary that skips a line. |
 | `fix_compile_errors` | bug_fix | easy | - | Make an inventory module written with other languages' habits type-check (mutability, Option, named args, exhaustive match, Int/Float, capabilities) and fix one logic bug. |
 | `fix_dep_resolver` | bug_fix | hard | - | Bug report against an eight-module dependency resolver: versions compared as text, a wrong tilde bound, dependency edges lost so cycles go unseen, and an install order that ignores the name tie-break. |
+| `fix_mini_interpreter` | bug_fix | hard | - | Symptom-only bug report against a fifteen-module interpreter and formatter for a small language: positions after a multi-line string, closures sharing a for-loop variable, and dropped parentheses, plus unreported floor-division and `not`-precedence bugs. |
 | `fix_moving_average` | bug_fix | easy | - | Fix the logic bugs in a small statistics module (window off-by-one, integer division, unsorted median). |
 | `fix_rate_limiter` | bug_fix | hard | - | Symptom-only bug report against a nine-module token-bucket rate limiter: lost fractional refill, unnormalized configured routes, off-by-one retry-after, plus an unreported missing burst cap. |
 | `fix_report_pipeline` | bug_fix | hard | - | Bug report against an eight-module CSV-to-report pipeline: an inch mark opens a quote, an extra empty page, truncated averages, and an unreported region-key mismatch in the filter. |
 | `fix_template_engine` | bug_fix | hard | - | Symptom-only bug report against a nine-module template engine: literal-brace escape, nested-section lookup order, double escaping, and an unreported column bug after multi-line comments. |
 | `fix_tokenizer` | bug_fix | medium | - | Bug report against an expression tokenizer: lost final token, split `<=`, escaped quote ends a string. |
+| `ext_fulfillment_backorders` | extension | hard | - | Add backorders and partial shipments to a sixteen-module order-fulfillment system: two-pass restock fills (whole backorders first, then one partial fill), new order statuses, per-shipment invoices that bill discount and tax as running totals of the order line and credit shipping once the order reaches free shipping, cancelling, a version 2 save format that still reads version 1, and backorder reports. |
 | `ext_inventory_rename` | extension | medium | - | Add a Rename command to a five-module inventory tool: enum variant, parser, store error, messages. |
 | `ext_job_retries` | extension | hard | - | Add retries with exponential backoff to a ten-module job-runner simulation: config keys and a new error, a Retrying state and Retry event handled at every match site, log, metrics and summary lines. |
 | `ext_ledger_currency` | extension | hard | - | Add currencies to an eleven-module double-entry ledger: a Money type through postings, balancing, balances and reports, a currency directive, two new errors. |

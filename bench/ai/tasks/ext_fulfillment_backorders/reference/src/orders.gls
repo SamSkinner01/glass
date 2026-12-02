@@ -1,0 +1,101 @@
+use dates.{Date}
+use validate.{parse_quantity, valid_sku}
+
+/// One line of an order, or one item of a shipment: a SKU and a quantity.
+pub struct OrderLine {
+    sku: String,
+    qty: Int,
+}
+
+/// Where an order stands. Shipped: every unit has shipped. PartiallyShipped: some units have
+/// shipped and some are backordered. Backordered: nothing has shipped and every unit is
+/// backordered. Rejected: refused when it was placed, because a discontinued product was short;
+/// nothing of it ships. Cancelled: cancelled while units were backordered.
+pub enum OrderStatus {
+    Shipped,
+    PartiallyShipped,
+    Backordered,
+    Rejected,
+    Cancelled,
+}
+
+/// The status as reports write it: "shipped", "partially shipped", "backordered", "rejected"
+/// or "cancelled".
+pub fn status_label(status: OrderStatus) -> String {
+    match status {
+        OrderStatus.Shipped => "shipped",
+        OrderStatus.PartiallyShipped => "partially shipped",
+        OrderStatus.Backordered => "backordered",
+        OrderStatus.Rejected => "rejected",
+        OrderStatus.Cancelled => "cancelled",
+    }
+}
+
+/// A customer order. No two lines name the same SKU.
+pub struct Order {
+    id: String,
+    date: Date,
+    customer: String,
+    lines: List[OrderLine],
+    status: OrderStatus,
+}
+
+impl Order {
+    /// The units ordered, over every line.
+    pub fn units(self) -> Int {
+        self.lines.map(fn(l) => l.qty).sum()
+    }
+
+    /// The quantity ordered of `sku`; 0 when no line names it.
+    pub fn ordered(self, sku: String) -> Int {
+        match self.lines.find(fn(l) => l.sku == sku) {
+            Some(line) => line.qty,
+            None => 0,
+        }
+    }
+}
+
+/// Units of one order line still waiting for stock. `date` is the order's date.
+pub struct Backorder {
+    order: String,
+    date: Date,
+    sku: String,
+    qty: Int,
+}
+
+/// Goods that left one warehouse for one order on one day. `items` are in the order's line
+/// order.
+pub struct Shipment {
+    id: String,
+    order: String,
+    warehouse: String,
+    date: Date,
+    items: List[OrderLine],
+}
+
+impl Shipment {
+    /// The units in the shipment.
+    pub fn units(self) -> Int {
+        self.items.map(fn(l) => l.qty).sum()
+    }
+}
+
+/// The id of the `n`th shipment: "S-0001" for 1, "S-0042" for 42, "S-12345" for 12345.
+pub fn shipment_id(n: Int) -> String {
+    "S-" + "${n}".pad_left(4, fill: '0')
+}
+
+/// Parses an item written "SKU:QTY", such as "A-100:3": a valid SKU, one `:` and a quantity.
+pub fn parse_item(text: String) -> Option[OrderLine] {
+    let parts = text.split(":")
+    if parts.len() != 2 || !valid_sku(parts[0]) {
+        return None
+    }
+    let qty = parse_quantity(parts[1])?
+    Some(OrderLine { sku: parts[0], qty })
+}
+
+/// Writes items as saved files do: "A-100:3,B-200:2".
+pub fn format_items(items: List[OrderLine]) -> String {
+    items.map(fn(l) => "${l.sku}:${l.qty}").join(",")
+}

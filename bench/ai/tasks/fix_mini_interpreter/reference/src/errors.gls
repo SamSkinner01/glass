@@ -1,0 +1,17 @@
+use position.{Pos}
+
+/// A problem found in a program, and where it is.
+pub struct Diagnostic {
+    pos: Pos,
+    message: String,
+}
+
+/// A failed result with a diagnostic at `pos`.
+pub fn fail[T](pos: Pos, message: String) -> Result[T, Diagnostic] {
+    Err(Diagnostic { pos: pos, message: message })
+}
+
+/// The diagnostic as people read it: "LINE:COLUMN: message".
+pub fn describe(d: Diagnostic) -> String {
+    "${d.pos.line}:${d.pos.column}: ${d.message}"
+}

@@ -1,0 +1,43 @@
+use catalog.{Product}
+use invoices.{Invoice}
+use inventory.{Inventory}
+use orders.{Order, Shipment}
+
+/// Everything the business knows: the catalog by SKU (in the order products were added), the
+/// warehouses and their stock, the orders by id (in the order they were placed), and every
+/// shipment and invoice in the order they were made.
+pub struct State {
+    products: Map[String, Product],
+    inventory: Inventory,
+    orders: Map[String, Order],
+    shipments: List[Shipment],
+    invoices: List[Invoice],
+}
+
+impl State {
+    /// No products, warehouses, stock, orders, shipments or invoices.
+    pub fn new() -> Self {
+        State {
+            products: [:],
+            inventory: Inventory.empty(),
+            orders: [:],
+            shipments: [],
+            invoices: [],
+        }
+    }
+
+    /// The shipments made for `order`, oldest first.
+    pub fn shipments_of(self, order: String) -> List[Shipment] {
+        self.shipments.filter(fn(s) => s.order == order)
+    }
+
+    /// The invoices made for `order`, oldest first.
+    pub fn invoices_of(self, order: String) -> List[Invoice] {
+        self.invoices.filter(fn(i) => i.order == order)
+    }
+
+    /// The units shipped for `order` so far.
+    pub fn shipped_units(self, order: String) -> Int {
+        self.shipments_of(order).map(fn(s) => s.units()).sum()
+    }
+}

@@ -104,3 +104,77 @@ Every first-attempt miss, in either language:
 - **E0207.** `more_specific` compares two route shapes asymmetrically, so a swap is a real bug. `same_shape` is symmetric, so naming its arguments adds nothing. Across both evaluations, 1 of 6 E0207 firings had no swap risk. That's above ADR-041's 10% revisit line, but six firings aren't evidence yet. Watch it in the next run rather than changing the rule now.
 - **Tokens.** Glass's output tokens are 10 to 12% above Python's. Its input tokens are 2.4 to 3 times Python's, because every request carries `glass spec`, which matters less beside these larger prompts than it did in Phase 9 (14 times).
 
+
+## After 0.2.1: six tasks built to break the Python ceiling
+
+**Why:** on every earlier task, Sonnet solved Python at the first attempt, so the benchmark couldn't separate the languages. These six tasks were written to be hard enough that a strong model misses something at its first attempt, in either language. The difficulty comes from rules, not vagueness: every rule a test checks is stated in the spec.
+**Tasks:**
+- four spec-heavy single-package tasks:
+  - `alg_recurrence`: RRULE-style date recurrences, with week numbering and ordered parse errors;
+  - `alg_spreadsheet`: a formula evaluator, with Excel precedence, fixed-point rounding, criteria functions and static cycle detection;
+  - `alg_unified_diff`: a line diff with exact tie-breaks, unified output, a strict multi-file patch applier and a diffstat;
+  - `dt_expense_split`: a multi-currency expense split, with half-even conversion, largest-remainder shares and greedy settlement.
+- two large multi-file tasks:
+  - `ext_fulfillment_backorders`: a 1,492-line starter in 16 modules, where the change touches 10;
+  - `fix_mini_interpreter`: 1,635 lines in 15 modules, with five bugs, two of them unreported.
+
+They have 43 to 50 hidden tests each, 283 in all.
+**Raw data:** `bench/ai/results/hard2-haiku/` and `bench/ai/results/hard2-sonnet/`, laid out like the earlier runs.
+
+**Protocol:** as before. Claude Haiku and Claude Sonnet subagents stood in for the model command, with separate stand-ins per model and language, each handling three tasks. A stand-in read only its system prompt (`glass spec` for Glass, nothing for Python) and the harness's messages, written by `bench/ai/tools/standin_prompts.py`. It ran nothing. Every round was scored with a `glass` frozen before the first reply was read. That build was commit 9467968 plus the `Some(..)`/`Ok(..)`/`Err(..)` fix below, which was made while the tasks were being written, before any stand-in started.
+
+**How the tasks were tuned, which biases the comparison:**
+- Each task's author tested it against blind, one-shot Sonnet attempts in Python, and added rules until such attempts failed tests.
+- No Glass attempt was used for tuning.
+- So any difference below is tilted against Python.
+- Even so, careful Sonnet attempts kept passing the final Python specs of `alg_recurrence`, `alg_unified_diff` and `dt_expense_split` during authoring.
+
+| Metric | Sonnet Glass | Sonnet Python | Haiku Glass | Haiku Python |
+|---|---|---|---|---|
+| First-attempt parse rate | 100% | 100% | 100% | 100% |
+| First-attempt type-check rate | 83% (5/6) | 100% | 67% (4/6) | 100% |
+| First-attempt test pass rate | 83% (5/6) | **100% (6/6)** | 67% (4/6) | 83% (5/6) |
+| First attempt with `glass check --fix` applied | **100%** | n/a | **100%** | n/a |
+| Pass rate within 5 iterations | 100% | 100% | 100% | 100% |
+| Mean iterations to green | 1.17 | 1.00 | 1.33 | 1.17 |
+| Lines written at the first attempt | 5,727 | 4,019 | 5,575 | 4,224 |
+| Output tokens, all rounds (estimated, characters ÷ 4) | 56k | 35k | 58k | 42k |
+| Input tokens, all rounds (estimated) | 153k | 54k | 198k | 63k |
+
+Every first-attempt miss, in either language:
+
+| Model | Language | Task | First-attempt failure | Class | Outcome |
+|---|---|---|---|---|---|
+| Sonnet | Glass | `alg_spreadsheet` | E0405 ×11: payload bound by position, as in `Val.N(x)` and `Tok.Word(w)`, on variants with **one** field each | rule as designed (payload fields are matched by name) | round 2. `glass check --fix` alone makes it pass 44/44 |
+| Haiku | Glass | `alg_spreadsheet` | E0404: `Some(..)`, by analogy with `Type.Variant(..)` | rule as designed. The certain fix (`Some(_)`) is new; see below | round 2. `--fix` alone: 44/44 |
+| Haiku | Glass | `ext_fulfillment_backorders` | E0009 ×2: a continued expression with `-` at the start of the next line | rule as designed | round 2. `--fix` alone: 43/43 |
+| Haiku | Python | `alg_unified_diff` | 49/50: a second `\ No newline` line after a complete hunk was taken as part of the body instead of being an error | logic | round 2 |
+
+**What it shows:**
+- **The ceiling holds.** Both models solved all six tasks in both languages within two rounds. Sonnet's Python passed every task at the first attempt again, and so did Haiku's on five of six. At least for Claude models, more precise rules don't make a fully specified task hard. Careful models implement what is written, even non-local rules such as the diff's fewest-hunks requirement and the restock's two-pass fill.
+- **Glass's logic was right every time.** Every Glass first attempt that type-checked passed every hidden test. The three that didn't type-check each failed on one mechanical rule, and applying the checker's certain fixes alone made each pass all its tests. That is 12 of 12 type-checked Glass attempts here, and 94 of 94 across all three AI evaluations.
+- **Python's one miss was logic; Glass's were all syntax-level.**
+  - Haiku's Python diff ran and failed a test, and needed a second model round.
+  - Every Glass miss was caught before anything ran, with a certain fix. With `glass check --fix` counted as tooling, both models' Glass first attempts reach 100%, while Haiku's Python stays at 83%.
+  - One run of six tasks is too small to call that a difference.
+- **Glass costs more tokens.**
+  - Glass needed 32% (Haiku) to 42% (Sonnet) more lines than Python, and 39% (Haiku) to 62% (Sonnet) more output tokens.
+  - That's a larger gap than on the earlier hard tasks (10 to 12%). These tasks lean on things Python's standard library gives for free: `datetime` for the calendar, and `decimal`.
+  - Input tokens are 2.8 to 3.2 times Python's, because of `glass spec`.
+
+**Changes made from this run** (they don't change the scores above):
+- **E0404 `Some(..)`, `Ok(..)`, `Err(..)`.** These used to fail with "takes exactly one pattern", which has no fix. They now say "`Some` holds one value, not fields: write `Some(_)`", with a certain fix. A task author hit `Err(..)`; Haiku later hit `Some(..)`. The fix was in the frozen build.
+- **E0013 named-argument shorthand.** `f(width:)` used to say "expected an expression". It now says "`width:` needs a value: arguments have no shorthand", with the certain fix `width: width`. A task author hit it. This came after the frozen build, but no stand-in wrote it.
+- **The benchmark's own linter (`tools/glass_lint.py`)** had three false positives, which the task authors found. It flagged E0009 on a `-` line that starts a block, `..name` as a field access, and a type argument in a lambda parameter as a parameter name. All three are fixed.
+
+**Open question for the language: E0405 on single-field variants.**
+- Twice now, E0405 alone stood between Sonnet and a first-attempt pass: `Segment.Static(other)` in 0.1.1, and eleven bindings here.
+- Every one was a variant with a single field, where a positional binding can't be ambiguous. Neither can it be for `Some(x)`, which Glass already allows.
+- Allowing `Variant(x)` when the variant has exactly one field would have made Sonnet's Glass first attempts 6 of 6 here.
+- That changes ADR-049 (patterns match payload fields by name), so it is left for a decision rather than made here.
+
+**Protocol notes:**
+- Two stand-ins briefly broke the no-commands rule, and neither affects the scores:
+  - One Haiku stand-in read its own assigned prompt files with `cat` instead of the Read tool.
+  - One Sonnet stand-in tried to write its round-2 reply with a script; the permission check denied it, and it wrote the file by hand.
+- Token counts are estimates, because stand-ins don't report usage.

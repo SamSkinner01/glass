@@ -1,0 +1,28 @@
+use errors.{describe}
+use evaluator.{Machine}
+use lexer.{tokenize}
+use parsing.{parse_program}
+use pretty.{format_program}
+use resolver.{resolve}
+
+/// Runs a program and returns what it printed. If the source has a lexical, syntax or name error,
+/// nothing runs and the error is "LINE:COLUMN: message". If the program fails while it runs, the
+/// error is the output printed before the failure, then "LINE:COLUMN: message".
+pub fn run(source: String) -> Result[String, String] {
+    let tokens = tokenize(source).map_err(describe)?
+    let program = parse_program(tokens).map_err(describe)?
+    let depths = resolve(program).map_err(describe)?
+    var machine = Machine.new(depths)
+    match machine.run(program) {
+        Ok(()) => Ok(machine.out),
+        Err(d) => Err(machine.out + describe(d)),
+    }
+}
+
+/// Parses a program and writes it in the canonical layout; a lexical or syntax error is
+/// "LINE:COLUMN: message". Names aren't checked.
+pub fn format_source(source: String) -> Result[String, String] {
+    let tokens = tokenize(source).map_err(describe)?
+    let program = parse_program(tokens).map_err(describe)?
+    Ok(format_program(program))
+}

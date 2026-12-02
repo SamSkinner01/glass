@@ -1,0 +1,139 @@
+use prec.{LEVEL_NEG, LEVEL_NOT, LEVEL_POSTFIX, level, symbol}
+use syntax.{Expr, Param, Stmt, UnOp}
+use tokens.{quote}
+
+/// Writes a program in the canonical layout: one statement per line, four spaces of indentation
+/// per block, single spaces around binary operators and after commas, and only the parentheses the
+/// tree needs. Every line ends with a newline.
+pub fn format_program(program: List[Stmt]) -> String {
+    var out = ""
+    for s in program {
+        out = out + statement(s, depth: 0)
+    }
+    out
+}
+
+fn indent(depth: Int) -> String {
+    "    ".repeat(depth)
+}
+
+/// A statement at `depth` levels of indentation, with its newline.
+fn statement(s: Stmt, depth: Int) -> String {
+    let pad = indent(depth)
+    let text = match s {
+        Stmt.Let(name, value, pos: _) => "let ${name} = ${expr(value, depth: depth)};",
+        Stmt.Assign(name, value, pos: _) => "${name} = ${expr(value, depth: depth)};",
+        Stmt.FnDecl(name, params, body, pos: _) => {
+            "fn ${name}(${param_list(params)}) ${block(body, depth: depth)}"
+        },
+        Stmt.If(cond, then_body, else_body, pos: _) => {
+            if_chain(cond, then_body: then_body, else_body: else_body, depth: depth)
+        },
+        Stmt.While(cond, body, pos: _) => "while ${expr(cond, depth: depth)} ${block(body, depth: depth)}",
+        Stmt.For(name, items, body, pos: _) => {
+            "for ${name} in ${expr(items, depth: depth)} ${block(body, depth: depth)}"
+        },
+        Stmt.Return(value, pos: _) => {
+            match value {
+                Some(e) => "return ${expr(e, depth: depth)};",
+                None => "return;",
+            }
+        },
+        Stmt.Block(body) => block(body, depth: depth),
+        Stmt.Eval(expr: e) => "${expr(e, depth: depth)};",
+    }
+    "${pad}${text}\n"
+}
+
+/// `if ... { ... }`, then ` else if ...` for an else body that is just one `if`, or
+/// ` else { ... }`.
+fn if_chain(
+    cond: Expr,
+    then_body: List[Stmt],
+    else_body: Option[List[Stmt]],
+    depth: Int,
+) -> String {
+    let head = "if ${expr(cond, depth: depth)} ${block(then_body, depth: depth)}"
+    match else_body {
+        None => head,
+        Some(body) => {
+            if body.len() == 1 {
+                match body[0] {
+                    Stmt.If(cond: c, then_body: t, else_body: e, pos: _) => {
+                        return "${head} else ${if_chain(c, then_body: t, else_body: e, depth: depth)}"
+                    },
+                    Stmt.Let(..) | Stmt.Assign(..) | Stmt.FnDecl(..) | Stmt.While(..) | Stmt.For(..) | Stmt.Return(..) | Stmt.Block(..) | Stmt.Eval(..) => {},
+                }
+            }
+            "${head} else ${block(body, depth: depth)}"
+        },
+    }
+}
+
+/// `{`, the statements one level deeper, then `}` at `depth` (with no newline after it).
+fn block(body: List[Stmt], depth: Int) -> String {
+    var out = "{\n"
+    for s in body {
+        out = out + statement(s, depth: depth + 1)
+    }
+    out + indent(depth) + "}"
+}
+
+fn param_list(params: List[Param]) -> String {
+    params.map(fn(p) => p.name).join(", ")
+}
+
+/// How tightly an expression binds, on the levels of `prec`.
+fn expr_level(e: Expr) -> Int {
+    match e {
+        Expr.Binary(op, ..) => level(op),
+        Expr.Unary(op, ..) => {
+            match op {
+                UnOp.Neg => LEVEL_NEG,
+                UnOp.Not => LEVEL_NOT,
+            }
+        },
+        Expr.Int(..) | Expr.Str(..) | Expr.Bool(..) | Expr.Nil(..) | Expr.Name(..) | Expr.ListLit(..) | Expr.Func(..) | Expr.Call(..) | Expr.Index(..) => {
+            LEVEL_POSTFIX
+        },
+    }
+}
+
+/// An expression in a statement at `depth`; the body of a function literal goes one level deeper.
+fn expr(e: Expr, depth: Int) -> String {
+    match e {
+        Expr.Int(value, pos: _) => "${value}",
+        Expr.Str(value, pos: _) => quote(value),
+        Expr.Bool(value, pos: _) => if value { "true" } else { "false" },
+        Expr.Nil(..) => "nil",
+        Expr.Name(name, pos: _) => name,
+        Expr.ListLit(items, pos: _) => "[${items.map(fn(i) => expr(i, depth: depth)).join(", ")}]",
+        Expr.Func(params, body, pos: _) => "fn(${param_list(params)}) ${block(body, depth: depth)}",
+        Expr.Unary(op, operand, pos: _) => {
+            match op {
+                UnOp.Neg => "-${operand_text(operand, min: LEVEL_NEG, depth: depth)}",
+                UnOp.Not => "not ${operand_text(operand, min: LEVEL_NOT, depth: depth)}",
+            }
+        },
+        Expr.Binary(op, left, right, pos: _) => {
+            // An operand that binds less tightly than the operator needs parentheses.
+            let p = level(op)
+            let a = operand_text(left, min: p, depth: depth)
+            let b = operand_text(right, min: p, depth: depth)
+            "${a} ${symbol(op)} ${b}"
+        },
+        Expr.Call(callee, args, pos: _) => {
+            let f = operand_text(callee, min: LEVEL_POSTFIX, depth: depth)
+            "${f}(${args.map(fn(a) => expr(a, depth: depth)).join(", ")})"
+        },
+        Expr.Index(target, index, pos: _) => {
+            "${operand_text(target, min: LEVEL_POSTFIX, depth: depth)}[${expr(index, depth: depth)}]"
+        },
+    }
+}
+
+/// An operand written in parentheses when it binds less tightly than `min`.
+fn operand_text(e: Expr, min: Int, depth: Int) -> String {
+    let text = expr(e, depth: depth)
+    if expr_level(e) < min { "(${text})" } else { text }
+}

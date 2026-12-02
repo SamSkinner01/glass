@@ -1,0 +1,72 @@
+use position.{Pos}
+
+/// A binary operator.
+pub enum BinOp {
+    Or,
+    And,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Pow,
+}
+
+/// A prefix operator: `-` or `not`.
+pub enum UnOp {
+    Neg,
+    Not,
+}
+
+/// A parameter of a function, and where its name is.
+pub struct Param {
+    name: String,
+    pos: Pos,
+}
+
+/// An expression. `pos` is where its main token is: the operator of a unary or binary
+/// expression, the `(` of a call, the `[` of an indexing or a list, the `fn` of a function, and
+/// the token itself for a literal or a name.
+pub enum Expr {
+    Int(value: Int, pos: Pos),
+    Str(value: String, pos: Pos),
+    Bool(value: Bool, pos: Pos),
+    Nil(pos: Pos),
+    Name(name: String, pos: Pos),
+    ListLit(items: List[Expr], pos: Pos),
+    /// A function literal: `fn(a, b) { ... }`.
+    Func(params: List[Param], body: List[Stmt], pos: Pos),
+    Unary(op: UnOp, operand: Expr, pos: Pos),
+    Binary(op: BinOp, left: Expr, right: Expr, pos: Pos),
+    Call(callee: Expr, args: List[Expr], pos: Pos),
+    Index(target: Expr, index: Expr, pos: Pos),
+}
+
+/// A statement.
+pub enum Stmt {
+    /// `let name = value;`, with `pos` at the name.
+    Let(name: String, value: Expr, pos: Pos),
+    /// `name = value;`, with `pos` at the name.
+    Assign(name: String, value: Expr, pos: Pos),
+    /// `fn name(params) { body }`, with `pos` at the name.
+    FnDecl(name: String, params: List[Param], body: List[Stmt], pos: Pos),
+    /// `if cond { ... } else { ... }`, with `pos` at the `if`. An `else if` is an else body
+    /// holding just the inner `if`.
+    If(cond: Expr, then_body: List[Stmt], else_body: Option[List[Stmt]], pos: Pos),
+    /// `while cond { ... }`, with `pos` at the `while`.
+    While(cond: Expr, body: List[Stmt], pos: Pos),
+    /// `for name in items { ... }`, with `pos` at the `for`.
+    For(name: String, items: Expr, body: List[Stmt], pos: Pos),
+    /// `return;` or `return value;`, with `pos` at the `return`.
+    Return(value: Option[Expr], pos: Pos),
+    /// `{ ... }`.
+    Block(body: List[Stmt]),
+    /// An expression followed by `;`.
+    Eval(expr: Expr),
+}

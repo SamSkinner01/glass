@@ -1,0 +1,140 @@
+use catalog.{Product, tax_percent}
+use dates.{Date}
+use money.{percent_of}
+use orders.{Order, OrderLine}
+
+/// The shipping charge per shipment an invoice covers, in cents.
+pub const SHIPPING_FEE: Int = 500
+
+/// Shipping is free on an invoice whose goods come to at least this much, in cents.
+pub const FREE_SHIPPING_FROM: Int = 10000
+
+/// One billed line: `qty` units at `price` cents each. `amount` is qty × price; `discount`
+/// and `tax` are in cents.
+pub struct InvoiceLine {
+    sku: String,
+    qty: Int,
+    price: Int,
+    amount: Int,
+    discount: Int,
+    tax: Int,
+}
+
+/// A bill for goods shipped to one order. `lines` are in the order's line order.
+pub struct Invoice {
+    number: String,
+    order: String,
+    date: Date,
+    lines: List[InvoiceLine],
+    shipping: Int,
+}
+
+impl Invoice {
+    /// The sum of the lines' amounts.
+    pub fn subtotal(self) -> Int {
+        self.lines.map(fn(l) => l.amount).sum()
+    }
+
+    /// The sum of the lines' discounts.
+    pub fn discount(self) -> Int {
+        self.lines.map(fn(l) => l.discount).sum()
+    }
+
+    /// The sum of the lines' taxes.
+    pub fn tax(self) -> Int {
+        self.lines.map(fn(l) => l.tax).sum()
+    }
+
+    /// What the customer pays: subtotal - discount + tax + shipping.
+    pub fn total(self) -> Int {
+        self.subtotal() - self.discount() + self.tax() + self.shipping
+    }
+}
+
+/// The volume discount for a line of `qty` units, in percent: 10 from 100 units, 5 from 20
+/// units, otherwise 0.
+pub fn discount_percent(qty: Int) -> Int {
+    if qty >= 100 { 10 } else if qty >= 20 { 5 } else { 0 }
+}
+
+/// Prices `qty` units of `product` from an order line of `ordered` units of which `billed`
+/// were billed on earlier invoices. With D(n) = discount_percent(ordered) percent of n × price
+/// and T(n) = the product's tax percent of (n × price - D(n)), both rounded with `percent_of`:
+/// amount = qty × price, discount = D(billed + qty) - D(billed), tax = T(billed + qty) -
+/// T(billed). So the invoices of a line add up to the whole line priced at once.
+pub fn price_line(product: Product, qty: Int, ordered: Int, billed: Int) -> InvoiceLine {
+    let percent = discount_percent(ordered)
+    let total = billed + qty
+    InvoiceLine {
+        sku: product.sku,
+        qty,
+        price: product.price,
+        amount: qty * product.price,
+        discount: running_discount(product, units: total, percent: percent) -
+            running_discount(product, units: billed, percent: percent),
+        tax: running_tax(product, units: total, percent: percent) -
+            running_tax(product, units: billed, percent: percent),
+    }
+}
+
+/// D(n): the discount on `units` units at `percent` percent.
+fn running_discount(product: Product, units: Int, percent: Int) -> Int {
+    percent_of(cents: units * product.price, percent: percent)
+}
+
+/// T(n): the tax on `units` units after a discount of `percent` percent.
+fn running_tax(product: Product, units: Int, percent: Int) -> Int {
+    let net = units * product.price - running_discount(product, units: units, percent: percent)
+    percent_of(cents: net, percent: tax_percent(product.tax))
+}
+
+/// The shipping charge for an invoice whose goods (subtotal - discount) come to `net` cents and
+/// that covers `shipments` shipments: SHIPPING_FEE per shipment, or 0 when `net` is at least
+/// FREE_SHIPPING_FROM.
+pub fn shipping_for(net: Int, shipments: Int) -> Int {
+    if net >= FREE_SHIPPING_FROM { 0 } else { SHIPPING_FEE * shipments }
+}
+
+/// The number of the `n`th invoice: "INV-0001" for 1, "INV-12345" for 12345.
+pub fn invoice_number(n: Int) -> String {
+    "INV-" + "${n}".pad_left(4, fill: '0')
+}
+
+/// The invoice numbered `number` for the `items` shipped to `order` on `date` in `shipments`
+/// shipments, after the order's `earlier` invoices: one line per item, priced with
+/// `price_line` for the quantity the order has of its SKU and the units of it the earlier
+/// invoices billed. The order's first invoice is charged `shipping_for` its net and
+/// `shipments`. A later one is charged nothing, unless the net of all the order's invoices,
+/// this one included, reaches FREE_SHIPPING_FROM: then it credits the shipping the earlier
+/// invoices charged.
+pub fn make_invoice(
+    number: String,
+    order: Order,
+    date: Date,
+    items: List[OrderLine],
+    products: Map[String, Product],
+    shipments: Int,
+    earlier: List[Invoice],
+) -> Invoice {
+    let lines = items.map(fn(item) => {
+        let billed = earlier.flat_map(fn(i) => i.lines)
+            .filter(fn(l) => l.sku == item.sku)
+            .map(fn(l) => l.qty)
+            .sum()
+        price_line(
+            products[item.sku],
+            qty: item.qty,
+            ordered: order.ordered(item.sku),
+            billed: billed,
+        )
+    })
+    let net = lines.map(fn(l) => l.amount - l.discount).sum()
+    let shipping = if earlier.is_empty() {
+        shipping_for(net: net, shipments: shipments)
+    } else if earlier.map(fn(i) => i.subtotal() - i.discount()).sum() + net >= FREE_SHIPPING_FROM {
+        -earlier.map(fn(i) => i.shipping).sum()
+    } else {
+        0
+    }
+    Invoice { number, order: order.id, date, lines, shipping }
+}

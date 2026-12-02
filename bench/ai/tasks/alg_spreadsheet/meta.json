@@ -1,0 +1,10 @@
+{
+  "id": "alg_spreadsheet",
+  "category": "algorithms",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/sheet.gls"],
+  "python_files": ["sheet.py"],
+  "summary": "Evaluate a spreadsheet: Excel precedence with postfix %, fixed-point decimals rounded half away from zero, exact numeric-text conversion, lazy IF, aggregates, COUNTIF/SUMIF criteria with wildcards and resized sum areas, error propagation order and static cycle detection."
+}

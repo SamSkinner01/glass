@@ -1,0 +1,117 @@
+--- source
+fn bar(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area(width: Int, height: Int) -> Int {
+    bar(width:, height:)
+}
+--- diagnostics
+[
+  {
+    "code": "E0013",
+    "explain": "glass explain E0013",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " width",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 6
+              },
+              "start": {
+                "col": 15,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "pass `width`"
+      }
+    ],
+    "labels": [],
+    "message": "`width:` needs a value: arguments have no shorthand",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    bar(width:, height:)",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 6
+      },
+      "start": {
+        "col": 15,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0013",
+    "explain": "glass explain E0013",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " height",
+            "span": {
+              "end": {
+                "col": 24,
+                "line": 6
+              },
+              "start": {
+                "col": 24,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "pass `height`"
+      }
+    ],
+    "labels": [],
+    "message": "`height:` needs a value: arguments have no shorthand",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    bar(width:, height:)",
+    "span": {
+      "end": {
+        "col": 24,
+        "line": 6
+      },
+      "start": {
+        "col": 24,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0013]: `width:` needs a value: arguments have no shorthand
+ --> case.gls:6:15
+  |
+6 |     bar(width:, height:)
+  |               ^
+  |
+  = fix: pass `width`
+
+error[E0013]: `height:` needs a value: arguments have no shorthand
+ --> case.gls:6:24
+  |
+6 |     bar(width:, height:)
+  |                        ^
+  |
+  = fix: pass `height`
+--- after certain fixes
+fn bar(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area(width: Int, height: Int) -> Int {
+    bar(width: width, height: height)
+}

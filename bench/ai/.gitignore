@@ -5,4 +5,6 @@ results/*
 !results/phase9-sonnet/
 !results/hard-haiku/
 !results/hard-sonnet/
+!results/hard2-haiku/
+!results/hard2-sonnet/
 __pycache__/

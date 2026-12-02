@@ -1,0 +1,106 @@
+use errors.{Diagnostic, fail}
+use position.{Pos}
+use prec.{symbol}
+use syntax.{BinOp, UnOp}
+use values.{Value, equal, type_name}
+
+/// Applies a binary operator other than `and` and `or`, which the evaluator handles itself, to two
+/// values. `pos` is the operator's position, for errors.
+pub fn binary(op: BinOp, left: Value, right: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    match op {
+        BinOp.Eq => Ok(Value.Bool(value: equal(a: left, b: right))),
+        BinOp.Ne => Ok(Value.Bool(value: !equal(a: left, b: right))),
+        BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge => compare(
+            op,
+            left: left,
+            right: right,
+            pos: pos,
+        ),
+        BinOp.Add => add(left: left, right: right, pos: pos),
+        BinOp.Sub | BinOp.Mul | BinOp.Div | BinOp.Mod | BinOp.Pow => {
+            arithmetic(op, left: left, right: right, pos: pos)
+        },
+        BinOp.And | BinOp.Or => panic("`and` and `or` are evaluated by the evaluator"),
+    }
+}
+
+/// Applies `-` to an int or `not` to a bool.
+pub fn unary(op: UnOp, operand: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    match (op, operand) {
+        (UnOp.Neg, Value.Int(value)) => Ok(Value.Int(value: -value)),
+        (UnOp.Not, Value.Bool(value)) => Ok(Value.Bool(value: !value)),
+        (UnOp.Neg, other) => fail(pos, message: "cannot apply `-` to ${type_name(other)}"),
+        (UnOp.Not, other) => fail(pos, message: "cannot apply `not` to ${type_name(other)}"),
+    }
+}
+
+/// `a / b` rounded down, toward negative infinity: `7 / 2` is 3 and `-7 / 2` is -4.
+pub fn floor_div(a: Int, b: Int) -> Int {
+    let q = a / b
+    // Glass's `/` truncates toward zero; when the division isn't exact and the true quotient is
+    // negative, that is one too high.
+    if q * b != a && (a < 0) != (b < 0) { q - 1 } else { q }
+}
+
+/// What is left of `a` after `floor_div`: it has the sign of `b`.
+pub fn floor_mod(a: Int, b: Int) -> Int {
+    a - b * floor_div(a: a, b: b)
+}
+
+fn mismatch(op: BinOp, left: Value, right: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    fail(pos, message: "cannot apply `${symbol(op)}` to ${type_name(left)} and ${type_name(right)}")
+}
+
+fn compare(op: BinOp, left: Value, right: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    let (less, greater) = match (left, right) {
+        (Value.Int(value: a), Value.Int(value: b)) => (a < b, a > b),
+        (Value.Str(value: a), Value.Str(value: b)) => (a < b, a > b),
+        _ => return mismatch(op, left: left, right: right, pos: pos),
+    }
+    let result = match op {
+        BinOp.Lt => less,
+        BinOp.Le => !greater,
+        BinOp.Gt => greater,
+        BinOp.Ge => !less,
+        BinOp.Or | BinOp.And | BinOp.Eq | BinOp.Ne | BinOp.Add | BinOp.Sub | BinOp.Mul | BinOp.Div | BinOp.Mod | BinOp.Pow => {
+            panic("not a comparison")
+        },
+    }
+    Ok(Value.Bool(value: result))
+}
+
+fn add(left: Value, right: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    match (left, right) {
+        (Value.Int(value: a), Value.Int(value: b)) => Ok(Value.Int(value: a + b)),
+        (Value.Str(value: a), Value.Str(value: b)) => Ok(Value.Str(value: a + b)),
+        (Value.List(items: a), Value.List(items: b)) => Ok(Value.List(items: a + b)),
+        _ => mismatch(BinOp.Add, left: left, right: right, pos: pos),
+    }
+}
+
+fn arithmetic(op: BinOp, left: Value, right: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    let (a, b) = match (left, right) {
+        (Value.Int(value: a), Value.Int(value: b)) => (a, b),
+        _ => return mismatch(op, left: left, right: right, pos: pos),
+    }
+    let result = match op {
+        BinOp.Sub => a - b,
+        BinOp.Mul => a * b,
+        BinOp.Div | BinOp.Mod => {
+            if b == 0 {
+                return fail(pos, message: "division by zero")
+            }
+            if op == BinOp.Div { floor_div(a: a, b: b) } else { floor_mod(a: a, b: b) }
+        },
+        BinOp.Pow => {
+            if b < 0 {
+                return fail(pos, message: "negative exponent")
+            }
+            a.pow(b)
+        },
+        BinOp.Or | BinOp.And | BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge | BinOp.Add => {
+            panic("not arithmetic")
+        },
+    }
+    Ok(Value.Int(value: result))
+}

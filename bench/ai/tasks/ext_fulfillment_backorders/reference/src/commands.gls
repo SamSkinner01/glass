@@ -1,0 +1,150 @@
+use catalog.{TaxClass, parse_tax_class}
+use dates.{Date, parse_date}
+use money.{parse_price}
+use orders.{OrderLine, parse_item}
+use validate.{parse_priority, parse_quantity, valid_code, valid_customer, valid_order_id, valid_sku}
+
+/// One line of a script: something to do.
+pub enum Command {
+    AddProduct(sku: String, name: String, price: Int, tax: TaxClass),
+    AddWarehouse(code: String, priority: Int),
+    Restock(date: Date, warehouse: String, sku: String, qty: Int),
+    PlaceOrder(date: Date, order: String, customer: String, lines: List[OrderLine]),
+    Discontinue(date: Date, sku: String),
+    Cancel(date: Date, order: String),
+}
+
+/// The date a command carries; `product` and `warehouse` lines have none.
+pub fn command_date(command: Command) -> Option[Date] {
+    match command {
+        Command.AddProduct(..) => None,
+        Command.AddWarehouse(..) => None,
+        Command.Restock(date, ..) => Some(date),
+        Command.PlaceOrder(date, ..) => Some(date),
+        Command.Discontinue(date, ..) => Some(date),
+        Command.Cancel(date, ..) => Some(date),
+    }
+}
+
+/// Parses one script line: a command word and its arguments, separated by any whitespace.
+///
+///   product SKU PRICE TAX NAME...       NAME is the remaining words, joined by single spaces
+///   warehouse CODE PRIORITY
+///   restock DATE WAREHOUSE SKU QTY
+///   order DATE ORDER CUSTOMER ITEM...   each ITEM is SKU:QTY
+///   discontinue DATE SKU
+///   cancel DATE ORDER
+///
+/// Errors, checked in this order: "empty line"; "unknown command `X`"; the argument count,
+/// "`restock` takes 4 arguments, got 3" or "`order` takes at least 4 arguments, got 3"; then
+/// each argument from left to right: "invalid SKU `X`", "invalid price `X`" (see
+/// `parse_price`), "invalid tax class `X`", "invalid warehouse code `X`", "invalid priority
+/// `X`", "invalid date `X`", "invalid quantity `X`", "invalid order id `X`", "invalid customer
+/// `X`", "invalid item `X`", and "SKU `X` is ordered twice" for an item whose SKU an earlier
+/// item of the line names.
+pub fn parse_command(line: String) -> Result[Command, String] {
+    let words = line.split_whitespace()
+    if words.is_empty() {
+        return Err("empty line")
+    }
+    let verb = words[0]
+    let args = words.skip(1)
+    match verb {
+        "product" => {
+            at_least(verb, args: args, count: 4)?
+            let sku = sku(args[0])?
+            let price = parse_price(args[1]).ok_or("invalid price `${args[1]}`")?
+            let tax = parse_tax_class(args[2]).ok_or("invalid tax class `${args[2]}`")?
+            let name = args.skip(3).join(" ")
+            Ok(Command.AddProduct(sku: sku, name: name, price: price, tax: tax))
+        },
+        "warehouse" => {
+            exactly(verb, args: args, count: 2)?
+            let code = code(args[0])?
+            let priority = parse_priority(args[1]).ok_or("invalid priority `${args[1]}`")?
+            Ok(Command.AddWarehouse(code: code, priority: priority))
+        },
+        "restock" => {
+            exactly(verb, args: args, count: 4)?
+            let date = date(args[0])?
+            let warehouse = code(args[1])?
+            let sku = sku(args[2])?
+            let qty = parse_quantity(args[3]).ok_or("invalid quantity `${args[3]}`")?
+            Ok(Command.Restock(date: date, warehouse: warehouse, sku: sku, qty: qty))
+        },
+        "order" => {
+            at_least(verb, args: args, count: 4)?
+            let date = date(args[0])?
+            let order = order_id(args[1])?
+            if !valid_customer(args[2]) {
+                return Err("invalid customer `${args[2]}`")
+            }
+            let lines = items(args.skip(3))?
+            Ok(Command.PlaceOrder(date: date, order: order, customer: args[2], lines: lines))
+        },
+        "discontinue" => {
+            exactly(verb, args: args, count: 2)?
+            let date = date(args[0])?
+            let sku = sku(args[1])?
+            Ok(Command.Discontinue(date: date, sku: sku))
+        },
+        "cancel" => {
+            exactly(verb, args: args, count: 2)?
+            let date = date(args[0])?
+            let order = order_id(args[1])?
+            Ok(Command.Cancel(date: date, order: order))
+        },
+        other => Err("unknown command `${other}`"),
+    }
+}
+
+fn exactly(verb: String, args: List[String], count: Int) -> Result[(), String] {
+    if args.len() != count {
+        return Err("`${verb}` takes ${count} arguments, got ${args.len()}")
+    }
+    Ok(())
+}
+
+fn at_least(verb: String, args: List[String], count: Int) -> Result[(), String] {
+    if args.len() < count {
+        return Err("`${verb}` takes at least ${count} arguments, got ${args.len()}")
+    }
+    Ok(())
+}
+
+fn sku(text: String) -> Result[String, String] {
+    if !valid_sku(text) {
+        return Err("invalid SKU `${text}`")
+    }
+    Ok(text)
+}
+
+fn code(text: String) -> Result[String, String] {
+    if !valid_code(text) {
+        return Err("invalid warehouse code `${text}`")
+    }
+    Ok(text)
+}
+
+fn order_id(text: String) -> Result[String, String] {
+    if !valid_order_id(text) {
+        return Err("invalid order id `${text}`")
+    }
+    Ok(text)
+}
+
+fn date(text: String) -> Result[Date, String] {
+    parse_date(text).ok_or("invalid date `${text}`")
+}
+
+fn items(words: List[String]) -> Result[List[OrderLine], String] {
+    var lines: List[OrderLine] = []
+    for word in words {
+        let line = parse_item(word).ok_or("invalid item `${word}`")?
+        if lines.any(fn(l) => l.sku == line.sku) {
+            return Err("SKU `${line.sku}` is ordered twice")
+        }
+        lines.push(line)
+    }
+    Ok(lines)
+}

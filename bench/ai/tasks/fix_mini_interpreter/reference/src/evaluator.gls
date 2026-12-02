@@ -1,0 +1,270 @@
+use errors.{Diagnostic, fail}
+use frames.{Frames}
+use natives.{BUILTINS, arity_message, call_builtin, print_line}
+use ops.{binary, unary}
+use position.{Pos}
+use syntax.{BinOp, Expr, Param, Stmt}
+use values.{Value, type_name}
+
+/// The frame of the program's top level. Frame 0, around it, holds the builtins.
+const GLOBALS: Int = 1
+
+/// How a statement finished.
+enum Flow {
+    Normal,
+    /// A `return` ran, with this value.
+    Return(value: Value),
+}
+
+/// A running program: its frames, the scope depths the resolver found, and the output so far.
+pub struct Machine {
+    frames: Frames,
+    depths: Map[Pos, Int],
+    out: String,
+    /// The `id` of the next function value created.
+    next_id: Int,
+}
+
+impl Machine {
+    /// A machine with the builtins defined and an empty top-level frame.
+    pub fn new(depths: Map[Pos, Int]) -> Self {
+        var frames = Frames.new()
+        let builtins = frames.open(parent: -1)
+        for name in BUILTINS {
+            frames.define(frame: builtins, name: name, value: Value.Builtin(name: name))
+        }
+        let _ = frames.open(parent: builtins)
+        Machine { frames: frames, depths: depths, out: "", next_id: 0 }
+    }
+
+    /// Runs a resolved program's statements in the top-level frame.
+    pub fn run(var self, program: List[Stmt]) -> Result[(), Diagnostic] {
+        let _ = self.statements(program, env: GLOBALS)?
+        Ok(())
+    }
+
+    fn statements(var self, body: List[Stmt], env: Int) -> Result[Flow, Diagnostic] {
+        for s in body {
+            match self.statement(s, env: env)? {
+                Flow.Return(value) => return Ok(Flow.Return(value: value)),
+                Flow.Normal => {},
+            }
+        }
+        Ok(Flow.Normal)
+    }
+
+    /// Runs a block's statements in a new frame inside `env`.
+    fn block(var self, body: List[Stmt], env: Int) -> Result[Flow, Diagnostic] {
+        let inner = self.frames.open(parent: env)
+        self.statements(body, env: inner)
+    }
+
+    fn statement(var self, s: Stmt, env: Int) -> Result[Flow, Diagnostic] {
+        match s {
+            Stmt.Let(name, value, pos: _) => {
+                let v = self.eval(value, env: env)?
+                self.frames.define(frame: env, name: name, value: v)
+                Ok(Flow.Normal)
+            },
+            Stmt.Assign(name, value, pos) => {
+                let v = self.eval(value, env: env)?
+                self.frames.set(frame: env, depth: self.depths[pos], name: name, value: v)
+                Ok(Flow.Normal)
+            },
+            Stmt.FnDecl(name, params, body, pos: _) => {
+                let f = self.closure(name, params: params, body: body, env: env)
+                self.frames.define(frame: env, name: name, value: f)
+                Ok(Flow.Normal)
+            },
+            Stmt.If(cond, then_body, else_body, pos) => {
+                if self.condition(cond, env: env, pos: pos)? {
+                    return self.block(then_body, env: env)
+                }
+                match else_body {
+                    Some(body) => self.block(body, env: env),
+                    None => Ok(Flow.Normal),
+                }
+            },
+            Stmt.While(cond, body, pos) => {
+                while self.condition(cond, env: env, pos: pos)? {
+                    match self.block(body, env: env)? {
+                        Flow.Return(value) => return Ok(Flow.Return(value: value)),
+                        Flow.Normal => {},
+                    }
+                }
+                Ok(Flow.Normal)
+            },
+            Stmt.For(name, items, body, pos) => {
+                let list = match self.eval(items, env: env)? {
+                    Value.List(items) => items,
+                    other => return fail(
+                        pos,
+                        message: "`for` needs a list, got ${type_name(other)}",
+                    ),
+                }
+                for item in list {
+                    // Each iteration has its own variable, so functions created in the body keep
+                    // the item of their own iteration.
+                    let frame = self.frames.open(parent: env)
+                    self.frames.define(frame: frame, name: name, value: item)
+                    match self.block(body, env: frame)? {
+                        Flow.Return(value) => return Ok(Flow.Return(value: value)),
+                        Flow.Normal => {},
+                    }
+                }
+                Ok(Flow.Normal)
+            },
+            Stmt.Return(value, pos: _) => {
+                let v = match value {
+                    Some(e) => self.eval(e, env: env)?,
+                    None => Value.Nil,
+                }
+                Ok(Flow.Return(value: v))
+            },
+            Stmt.Block(body) => self.block(body, env: env),
+            Stmt.Eval(expr) => {
+                let _ = self.eval(expr, env: env)?
+                Ok(Flow.Normal)
+            },
+        }
+    }
+
+    /// An `if` or `while` condition, which must be a bool. `pos` is the keyword's position.
+    fn condition(var self, cond: Expr, env: Int, pos: Pos) -> Result[Bool, Diagnostic] {
+        match self.eval(cond, env: env)? {
+            Value.Bool(value) => Ok(value),
+            other => fail(pos, message: "condition must be a bool, got ${type_name(other)}"),
+        }
+    }
+
+    fn closure(var self, name: String, params: List[Param], body: List[Stmt], env: Int) -> Value {
+        self.next_id += 1
+        Value.Closure(id: self.next_id, name: name, params: params, body: body, env: env)
+    }
+
+    fn eval(var self, e: Expr, env: Int) -> Result[Value, Diagnostic] {
+        match e {
+            Expr.Int(value, pos: _) => Ok(Value.Int(value: value)),
+            Expr.Str(value, pos: _) => Ok(Value.Str(value: value)),
+            Expr.Bool(value, pos: _) => Ok(Value.Bool(value: value)),
+            Expr.Nil(..) => Ok(Value.Nil),
+            Expr.Name(name, pos) => {
+                let depth = self.depths[pos]
+                Ok(
+                    self.frames.get(frame: env, depth: depth, name: name).expect("the resolver checked it"),
+                )
+            },
+            Expr.ListLit(items, pos: _) => {
+                var values: List[Value] = []
+                for item in items {
+                    values.push(self.eval(item, env: env)?)
+                }
+                Ok(Value.List(items: values))
+            },
+            Expr.Func(params, body, pos: _) => Ok(
+                self.closure("", params: params, body: body, env: env),
+            ),
+            Expr.Unary(op, operand, pos) => {
+                let v = self.eval(operand, env: env)?
+                unary(op, operand: v, pos: pos)
+            },
+            Expr.Binary(op, left, right, pos) => {
+                if op == BinOp.And || op == BinOp.Or {
+                    return self.logical(op, left: left, right: right, env: env, pos: pos)
+                }
+                let a = self.eval(left, env: env)?
+                let b = self.eval(right, env: env)?
+                binary(op, left: a, right: b, pos: pos)
+            },
+            Expr.Call(callee, args, pos) => {
+                let f = self.eval(callee, env: env)?
+                var values: List[Value] = []
+                for arg in args {
+                    values.push(self.eval(arg, env: env)?)
+                }
+                self.call(f, args: values, pos: pos)
+            },
+            Expr.Index(target, index, pos) => {
+                let t = self.eval(target, env: env)?
+                let i = self.eval(index, env: env)?
+                index_value(target: t, index: i, pos: pos)
+            },
+        }
+    }
+
+    /// `and` and `or`: the left operand decides alone when it can, and the right one isn't
+    /// evaluated then. Both must be bools.
+    fn logical(
+        var self,
+        op: BinOp,
+        left: Expr,
+        right: Expr,
+        env: Int,
+        pos: Pos,
+    ) -> Result[Value, Diagnostic] {
+        let word = if op == BinOp.And { "and" } else { "or" }
+        let a = expect_bool(self.eval(left, env: env)?, word: word, pos: pos)?
+        if (op == BinOp.And && !a) || (op == BinOp.Or && a) {
+            return Ok(Value.Bool(value: a))
+        }
+        let b = expect_bool(self.eval(right, env: env)?, word: word, pos: pos)?
+        Ok(Value.Bool(value: b))
+    }
+
+    fn call(var self, f: Value, args: List[Value], pos: Pos) -> Result[Value, Diagnostic] {
+        match f {
+            Value.Builtin(name) => {
+                if name == "print" {
+                    self.out = self.out + print_line(args)
+                    return Ok(Value.Nil)
+                }
+                call_builtin(name, args: args, pos: pos)
+            },
+            Value.Closure(id: _, name: _, params, body, env) => {
+                if args.len() != params.len() {
+                    return fail(
+                        pos,
+                        message: arity_message(expected: params.len(), got: args.len()),
+                    )
+                }
+                let frame = self.frames.open(parent: env)
+                for (p, v) in params.zip(args) {
+                    self.frames.define(frame: frame, name: p.name, value: v)
+                }
+                match self.statements(body, env: frame)? {
+                    Flow.Return(value) => Ok(value),
+                    Flow.Normal => Ok(Value.Nil),
+                }
+            },
+            other => fail(pos, message: "cannot call ${type_name(other)}"),
+        }
+    }
+}
+
+fn expect_bool(v: Value, word: String, pos: Pos) -> Result[Bool, Diagnostic] {
+    match v {
+        Value.Bool(value) => Ok(value),
+        other => fail(pos, message: "cannot apply `${word}` to ${type_name(other)}"),
+    }
+}
+
+/// `target[index]` for a list or a string (whose items are one-character strings).
+fn index_value(target: Value, index: Value, pos: Pos) -> Result[Value, Diagnostic] {
+    let length = match target {
+        Value.List(items) => items.len(),
+        Value.Str(value) => value.len(),
+        other => return fail(pos, message: "cannot index ${type_name(other)}"),
+    }
+    let i = match index {
+        Value.Int(value) => value,
+        other => return fail(pos, message: "index must be an int, got ${type_name(other)}"),
+    }
+    if i < 0 || i >= length {
+        return fail(pos, message: "index ${i} is out of range for length ${length}")
+    }
+    match target {
+        Value.List(items) => Ok(items[i]),
+        Value.Str(value) => Ok(Value.Str(value: value.slice(start: i, end: i + 1))),
+        other => fail(pos, message: "cannot index ${type_name(other)}"),
+    }
+}

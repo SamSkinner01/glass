@@ -1,0 +1,10 @@
+{
+  "id": "dt_expense_split",
+  "category": "data_transformation",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/money.gls", "src/split.gls"],
+  "python_files": ["money.py", "split.py"],
+  "summary": "Split a group's multi-currency expenses from a text ledger: strict amounts, half-even conversion per expense, largest-remainder shares, greedy settlement, exact errors and a fixed-width report."
+}

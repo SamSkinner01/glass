@@ -454,6 +454,19 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
+            // `f(width:)`: Swift- or struct-style shorthand, which calls don't have.
+            if let Some(n) = name.as_ref().filter(|_| p.at(T::Comma) || p.at(T::RParen)) {
+                let at = Span::empty(p.prev_end());
+                let d = p
+                    .diag("E0013", format!("`{}:` needs a value: arguments have no shorthand", n.name), at)
+                    .fix(Fix::certain(
+                        format!("pass `{}`", n.name),
+                        vec![Edit { span: at, replacement: format!(" {}", n.name) }],
+                    ));
+                p.error(d);
+                let value = p.mk_expr(ExprKind::Name(n.clone()), n.span);
+                return Some(Arg { name, value, span: p.span_from(start) });
+            }
             let value = p.parse_expr();
             Some(Arg { name, value, span: p.span_from(start) })
         })

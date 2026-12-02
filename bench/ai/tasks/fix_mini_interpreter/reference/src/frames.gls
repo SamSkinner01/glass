@@ -1,0 +1,50 @@
+use values.{Value}
+
+/// The variables of one scope while it runs, and the frame around it (-1 for the outermost).
+pub struct Frame {
+    parent: Int,
+    vars: Map[String, Value],
+}
+
+/// Every frame created while a program runs, by number. A frame stays as long as the program
+/// runs, so a function can keep using the frame it was created in.
+pub struct Frames {
+    all: List[Frame],
+}
+
+impl Frames {
+    /// No frames yet.
+    pub fn new() -> Self {
+        Frames { all: [] }
+    }
+
+    /// Creates an empty frame inside `parent` and returns its number.
+    pub fn open(var self, parent: Int) -> Int {
+        self.all.push(Frame { parent: parent, vars: [:] })
+        self.all.len() - 1
+    }
+
+    /// Creates `name` in `frame`, or replaces its value there.
+    pub fn define(var self, frame: Int, name: String, value: Value) {
+        self.all[frame].vars[name] = value
+    }
+
+    /// The value of `name` in the frame `depth` frames out from `frame`.
+    pub fn get(self, frame: Int, depth: Int, name: String) -> Option[Value] {
+        self.all[self.outward(frame: frame, depth: depth)].vars.get(name)
+    }
+
+    /// Changes `name` in the frame `depth` frames out from `frame`.
+    pub fn set(var self, frame: Int, depth: Int, name: String, value: Value) {
+        let target = self.outward(frame: frame, depth: depth)
+        self.all[target].vars[name] = value
+    }
+
+    fn outward(self, frame: Int, depth: Int) -> Int {
+        var f = frame
+        for _ in 0..depth {
+            f = self.all[f].parent
+        }
+        f
+    }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Six harder AI tasks** (`alg_recurrence`, `alg_spreadsheet`, `alg_unified_diff`, `dt_expense_split`, `ext_fulfillment_backorders`, `fix_mini_interpreter`), with 283 hidden tests, aimed at the ceiling where Claude Sonnet solved every Python task at the first attempt. Results and raw data are in `bench/ai/REPORT.md`. Both models solved all six in both languages within two rounds, and Sonnet's Python was still 6 of 6 at the first attempt. Every Glass first-attempt miss was a mechanical rule whose certain fix alone made it pass.
+- **`Some(..)`, `Ok(..)` and `Err(..)`** (E0404) now say "`Err` holds one value, not fields: write `Err(_)`", with a certain fix. Before, the error had no fix.
+- **`f(width:)`** (E0013) now says "`width:` needs a value: arguments have no shorthand", with the certain fix `width: width`, instead of "expected an expression".
+- `bench/ai/tools/standin_prompts.py` writes the first-round prompts for stand-in models that reply outside the harness. `tools/glass_lint.py` loses three false positives.
+
 ## 0.2.1
 
 Packaging and continuous integration. The language, the standard library and the compiler's output are unchanged. The design decision is ADR-258.

@@ -63,15 +63,15 @@ All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptanc
 |---|---|
 | Speed: 16-program suite against Go, Rust and C ([report](bench/perf/REPORT.md)) | **0.69× Go's time** (geometric mean), slowest program 1.33× Go; 1.06× Rust, 1.09× C |
 | Peak memory on the same suite | **0.79× Go's** |
-| AI authoring: 41 tasks, Glass against Python ([report](bench/ai/REPORT.md)) | **100%** of first attempts parse, and **100% pass within 5 rounds**, the same as Python. First-attempt pass rate: 91–94% on the 33 everyday tasks; 87.5% on the 8 hard multi-file tasks, where Python scored 87.5% (Haiku) and 100% (Sonnet) |
-| Correct once it compiles | 82 of 82 Glass attempts that type-checked passed every hidden test |
+| AI authoring: 47 tasks, Glass against Python ([report](bench/ai/REPORT.md)) | **100%** of first attempts parse, and **100% pass within 5 rounds**, the same as Python. On the six hardest tasks (44–50 hidden tests each, up to 1,635-line starters), every Glass first attempt passes once `glass check --fix` applies the checker's certain fixes; without it, 83% (Sonnet) and 67% (Haiku), against Python's 100% and 83% |
+| Correct once it compiles | 94 of 94 Glass attempts that type-checked passed every hidden test |
 | `glass check` on 10,800 lines ([report](bench/compile/REPORT.md)) | 64 ms |
 | Language server on 10,000 lines | completion 0.85 ms, hover 0.03 ms (95th percentile) |
-| Compiler test suite | 632 tests passing |
+| Compiler test suite | 634 tests passing, on every push ([CI](.github/workflows/test.yml)) |
 
 **Limits of v0.2.1:**
 - **Platforms.** Only Linux on x86-64 has been tested.
-- **AI evaluation.** Two Claude models stood in for a general model command. Glass is as learnable as Python for them, on programs of up to about 750 lines in 12 modules, but even the hard tasks don't show Glass beating Python: Sonnet solved every Python task at the first attempt. Showing an advantage needs a different model through `--model-cmd`, or harder tasks.
+- **AI evaluation.** Two Claude models stood in for a general model command. Glass is as learnable as Python for them, on programs of up to about 1,500 lines in 16 modules, but no task set has shown Glass beating Python: even six tasks tuned until blind Python attempts failed were solved by Sonnet in Python at the first attempt. Showing an advantage needs a different model through `--model-cmd`.
 - **Performance.** One stretch target is still missed: `fib` is 3.7× C, because Int overflow checks stay on in release builds, by design. Small programs use up to 0.4 MiB more memory than Go.
 
 **Next:**

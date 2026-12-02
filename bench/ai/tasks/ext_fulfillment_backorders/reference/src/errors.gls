@@ -1,0 +1,47 @@
+use orders.{OrderStatus, status_label}
+
+/// Why a command can't be applied.
+pub enum FulfillmentError {
+    DuplicateProduct(sku: String),
+    UnknownProduct(sku: String),
+    DuplicateWarehouse(code: String),
+    DuplicatePriority(priority: Int, code: String),
+    UnknownWarehouse(code: String),
+    DuplicateOrder(order: String),
+    Discontinued(sku: String),
+    UnknownOrder(order: String),
+    NotCancellable(order: String, status: OrderStatus),
+    HasBackorders(sku: String, units: Int),
+}
+
+/// A message for people:
+///   DuplicateProduct    "product `A-100` already exists"
+///   UnknownProduct      "unknown product `A-100`"
+///   DuplicateWarehouse  "warehouse `EAST` already exists"
+///   DuplicatePriority   "priority 1 is already used by `EAST`"
+///   UnknownWarehouse    "unknown warehouse `EAST`"
+///   DuplicateOrder      "order `O-1` already exists"
+///   Discontinued        "product `A-100` is discontinued"
+///   UnknownOrder        "unknown order `O-1`"
+///   NotCancellable      "order `O-1` is shipped and can't be cancelled" (the status label)
+///   HasBackorders       "product `A-100` has 6 backordered units"
+pub fn explain(error: FulfillmentError) -> String {
+    match error {
+        FulfillmentError.DuplicateProduct(sku) => "product `${sku}` already exists",
+        FulfillmentError.UnknownProduct(sku) => "unknown product `${sku}`",
+        FulfillmentError.DuplicateWarehouse(code) => "warehouse `${code}` already exists",
+        FulfillmentError.DuplicatePriority(priority, code) => {
+            "priority ${priority} is already used by `${code}`"
+        },
+        FulfillmentError.UnknownWarehouse(code) => "unknown warehouse `${code}`",
+        FulfillmentError.DuplicateOrder(order) => "order `${order}` already exists",
+        FulfillmentError.Discontinued(sku) => "product `${sku}` is discontinued",
+        FulfillmentError.UnknownOrder(order) => "unknown order `${order}`",
+        FulfillmentError.NotCancellable(order, status) => {
+            "order `${order}` is ${status_label(status)} and can't be cancelled"
+        },
+        FulfillmentError.HasBackorders(sku, units) => {
+            "product `${sku}` has ${units} backordered units"
+        },
+    }
+}

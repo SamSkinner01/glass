@@ -1,0 +1,918 @@
+/// A parsed formula.
+pub enum Expr {
+    Num(units: Int),
+    Str(text: String),
+    Ref(cell: String),
+    Range(first: String, last: String),
+    Neg(operand: Expr),
+    Percent(operand: Expr),
+    Binary(op: String, left: Expr, right: Expr),
+    Call(name: String, args: List[Expr]),
+}
+
+const SCALE: Int = 10000
+const LEVELS: List[List[String]] = [
+    ["=", "<>", "<", "<=", ">", ">="],
+    ["&"],
+    ["+", "-"],
+    ["*", "/"],
+    ["^"],
+]
+const COMPARISONS: List[String] = ["=", "<>", "<", "<=", ">", ">="]
+const AGGREGATES: List[String] = ["SUM", "MIN", "MAX", "COUNT", "AVERAGE"]
+const DIV0: String = "#DIV/0!"
+const REF: String = "#REF!"
+const NAME: String = "#NAME?"
+const VALUE: String = "#VALUE!"
+const PARSE: String = "#PARSE!"
+const CYCLE: String = "#CYCLE!"
+
+// ---------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------
+
+/// n / d rounded to a whole number, half away from zero; d is not 0.
+fn div_round(n: Int, d: Int) -> Int {
+    let num = if d < 0 { -n } else { n }
+    let den = d.abs()
+    var q = num.abs() / den
+    if 2 * (num.abs() % den) >= den {
+        q += 1
+    }
+    if num < 0 { -q } else { q }
+}
+
+fn mul(a: Int, b: Int) -> Int {
+    div_round(n: a * b, d: SCALE)
+}
+
+fn all_digits(s: String) -> Bool {
+    !s.is_empty() && s.chars().all(fn(c) => c.is_digit())
+}
+
+fn is_letter(c: Char) -> Bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+/// The units of `int_part.frac` (ASCII digit strings), rounded to 4 places.
+fn number_units(int_part: String, frac: String) -> Int {
+    let whole = int_part.parse_int().expect("numbers stay below 10^9")
+    let kept = (frac + "0000").slice(start: 0, end: 4).parse_int().expect("four digits")
+    let up = if frac.len() > 4 && frac.slice(start: 4, end: 5) >= "5" { 1 } else { 0 }
+    whole * SCALE + kept + up
+}
+
+/// The units of a number cell's text, or None if the text isn't a number.
+fn parse_number(text: String) -> Option[Int] {
+    let negative = text.starts_with("-")
+    let body = if negative { text.slice(start: 1, end: text.len()) } else { text }
+    let dot = body.index_of(".")
+    let int_part = match dot {
+        Some(p) => body.slice(start: 0, end: p),
+        None => body,
+    }
+    let frac = match dot {
+        Some(p) => body.slice(start: p + 1, end: body.len()),
+        None => "",
+    }
+    if !all_digits(int_part) || (dot.is_some() && !all_digits(frac)) {
+        return None
+    }
+    let units = number_units(int_part: int_part, frac: frac)
+    Some(if negative { -units } else { units })
+}
+
+/// The display form of a number given in units of 0.0001.
+pub fn format_number(units: Int) -> String {
+    let sign = if units < 0 { "-" } else { "" }
+    let whole = units.abs() / SCALE
+    let frac = units.abs() % SCALE
+    if frac == 0 {
+        return "${sign}${whole}"
+    }
+    var digits = "${frac}".pad_left(4, fill: '0')
+    while digits.ends_with("0") {
+        digits = digits.slice(start: 0, end: digits.len() - 1)
+    }
+    "${sign}${whole}.${digits}"
+}
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+enum Token {
+    Number(units: Int),
+    Text(text: String),
+    Word(text: String),
+    Op(text: String),
+}
+
+fn tokenize(text: String) -> Option[List[Token]] {
+    let cs = text.chars()
+    var tokens: List[Token] = []
+    var i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == ' ' || c == '\t' {
+            i += 1
+        } else if c.is_digit() {
+            var j = i
+            while j < cs.len() && cs[j].is_digit() {
+                j += 1
+            }
+            let int_part = text.slice(start: i, end: j)
+            var frac = ""
+            if j < cs.len() && cs[j] == '.' {
+                var k = j + 1
+                while k < cs.len() && cs[k].is_digit() {
+                    k += 1
+                }
+                frac = text.slice(start: j + 1, end: k)
+                if frac.is_empty() {
+                    return None
+                }
+                j = k
+            }
+            tokens.push(Token.Number(units: number_units(int_part: int_part, frac: frac)))
+            i = j
+        } else if c == '"' {
+            var out = ""
+            var j = i + 1
+            var closed = false
+            while j < cs.len() && !closed {
+                if cs[j] != '"' {
+                    out = out + "${cs[j]}"
+                    j += 1
+                } else if j + 1 < cs.len() && cs[j + 1] == '"' {
+                    out = out + "\""
+                    j += 2
+                } else {
+                    closed = true
+                    j += 1
+                }
+            }
+            if !closed {
+                return None
+            }
+            tokens.push(Token.Text(text: out))
+            i = j
+        } else if is_letter(c) {
+            var j = i
+            while j < cs.len() && (is_letter(cs[j]) || cs[j].is_digit()) {
+                j += 1
+            }
+            tokens.push(Token.Word(text: text.slice(start: i, end: j)))
+            i = j
+        } else {
+            let pair = if i + 1 < cs.len() { text.slice(start: i, end: i + 2) } else { "" }
+            if pair == "<>" || pair == "<=" || pair == ">=" {
+                tokens.push(Token.Op(text: pair))
+                i += 2
+            } else if "+-*/^%&=<>(),:".contains("${c}") {
+                tokens.push(Token.Op(text: "${c}"))
+                i += 1
+            } else {
+                return None
+            }
+        }
+    }
+    Some(tokens)
+}
+
+/// The normalized reference a word names, or None if it isn't letters followed by digits.
+fn reference_name(word: String) -> Option[String] {
+    let cs = word.chars()
+    var i = 0
+    while i < cs.len() && is_letter(cs[i]) {
+        i += 1
+    }
+    let letters = word.slice(start: 0, end: i)
+    var digits = word.slice(start: i, end: word.len())
+    if letters.is_empty() || !all_digits(digits) {
+        return None
+    }
+    while digits.len() > 1 && digits.starts_with("0") {
+        digits = digits.slice(start: 1, end: digits.len())
+    }
+    Some(letters.to_upper() + digits)
+}
+
+struct Parser {
+    tokens: List[Token],
+    pos: Int,
+}
+
+impl Parser {
+    fn op_at(self, offset: Int) -> String {
+        match self.tokens.get(self.pos + offset) {
+            Some(Token.Op(text)) => text,
+            _ => "",
+        }
+    }
+
+    fn take_op(var self, ops: List[String]) -> Option[String] {
+        let op = self.op_at(0)
+        if op.is_empty() || !ops.contains(op) {
+            return None
+        }
+        self.pos += 1
+        Some(op)
+    }
+
+    /// Binary operators of `level` (0 is the lowest) and above, grouping to the left.
+    fn binary(var self, level: Int) -> Option[Expr] {
+        if level == LEVELS.len() {
+            return self.percent()
+        }
+        var left = self.binary(level + 1)?
+        while true {
+            match self.take_op(LEVELS[level]) {
+                Some(op) => {
+                    let right = self.binary(level + 1)?
+                    left = Expr.Binary(op, left: left, right: right)
+                },
+                None => break,
+            }
+        }
+        Some(left)
+    }
+
+    fn percent(var self) -> Option[Expr] {
+        var operand = self.unary()?
+        while self.take_op(["%"]).is_some() {
+            operand = Expr.Percent(operand)
+        }
+        Some(operand)
+    }
+
+    fn unary(var self) -> Option[Expr] {
+        match self.take_op(["-"]) {
+            Some(_) => Some(Expr.Neg(operand: self.unary()?)),
+            None => self.primary(),
+        }
+    }
+
+    fn reference(var self) -> Option[String] {
+        match self.tokens.get(self.pos) {
+            Some(Token.Word(text)) => {
+                let name = reference_name(text)?
+                self.pos += 1
+                Some(name)
+            },
+            _ => None,
+        }
+    }
+
+    fn primary(var self) -> Option[Expr] {
+        let token = self.tokens.get(self.pos)?
+        match token {
+            Token.Number(units) => {
+                self.pos += 1
+                Some(Expr.Num(units: units))
+            },
+            Token.Text(text) => {
+                self.pos += 1
+                Some(Expr.Str(text: text))
+            },
+            Token.Op(text) => {
+                if text != "(" {
+                    return None
+                }
+                self.pos += 1
+                let inner = self.binary(0)?
+                let _ = self.take_op([")"])?
+                Some(inner)
+            },
+            Token.Word(text) => {
+                if self.op_at(1) == "(" {
+                    self.pos += 2
+                    var args: List[Expr] = []
+                    if self.take_op([")"]).is_none() {
+                        args.push(self.binary(0)?)
+                        while self.take_op([","]).is_some() {
+                            args.push(self.binary(0)?)
+                        }
+                        let _ = self.take_op([")"])?
+                    }
+                    return Some(Expr.Call(name: text.to_upper(), args: args))
+                }
+                let first = self.reference()?
+                if self.take_op([":"]).is_some() {
+                    let last = self.reference()?
+                    return Some(Expr.Range(first: first, last: last))
+                }
+                Some(Expr.Ref(cell: first))
+            },
+        }
+    }
+}
+
+/// Parses a formula's text (everything after the leading `=`); None if it is malformed.
+pub fn parse_formula(text: String) -> Option[Expr] {
+    var parser = Parser { tokens: tokenize(text)?, pos: 0 }
+    let expr = parser.binary(0)?
+    if parser.pos != parser.tokens.len() {
+        return None
+    }
+    Some(expr)
+}
+
+// ---------------------------------------------------------------------------
+// Cells and references
+// ---------------------------------------------------------------------------
+
+fn row_of(cell: String) -> Int {
+    cell.slice(start: 1, end: cell.len()).parse_int().expect("a valid cell has a row")
+}
+
+fn column_of(cell: String) -> Int {
+    cell.chars()[0].code()
+}
+
+fn is_valid(cell: String) -> Bool {
+    if cell.len() < 2 || cell.len() > 3 || !is_letter(cell.chars()[0]) {
+        return false
+    }
+    let digits = cell.slice(start: 1, end: cell.len())
+    all_digits(digits) && row_of(cell) >= 1 && row_of(cell) <= 99
+}
+
+/// The cells of the rectangle between two valid corners, row by row.
+/// Every valid cell an expression mentions, anywhere in it.
+fn references(expr: Expr) -> List[String] {
+    match expr {
+        Expr.Ref(..) | Expr.Range(..) => match rectangle(expr) {
+            Ok(rect) => cells_of(rect),
+            Err(_) => [],
+        },
+        Expr.Neg(operand) | Expr.Percent(operand) => references(operand),
+        Expr.Binary(left, right, ..) => references(left) + references(right),
+        Expr.Call(name, args) => {
+            let written = args.flat_map(references)
+            if name != "SUMIF" || args.len() != 3 {
+                return written
+            }
+            match sum_area(area: args[0], sums: args[2]) {
+                Ok(rect) => written + cells_of(rect),
+                Err(_) => written,
+            }
+        },
+        Expr.Num(..) | Expr.Str(..) => [],
+    }
+}
+
+/// A rectangle of cells: columns as character codes, rows as numbers.
+struct Rect {
+    left: Int,
+    top: Int,
+    right: Int,
+    bottom: Int,
+}
+
+fn cell_at(col: Int, row: Int) -> String {
+    let letter = Char.from_code(col).expect("a column letter")
+    "${letter}${row}"
+}
+
+/// The cells of a rectangle that are in the grid, row by row.
+fn cells_of(rect: Rect) -> List[String] {
+    var cells: List[String] = []
+    for row in rect.top..=rect.bottom.min(99) {
+        for col in rect.left..=rect.right.min('Z'.code()) {
+            cells.push(cell_at(col: col, row: row))
+        }
+    }
+    cells
+}
+
+/// The rectangle of a `Ref` or a `Range` with valid corners, or the error code it gives.
+fn rectangle(expr: Expr) -> Result[Rect, String] {
+    let (first, last) = match expr {
+        Expr.Ref(cell) => (cell, cell),
+        Expr.Range(first, last) => (first, last),
+        Expr.Num(..) | Expr.Str(..) | Expr.Neg(..) | Expr.Percent(..) | Expr.Binary(..) | Expr.Call(..) => {
+            return Err(VALUE)
+        },
+    }
+    if !is_valid(first) || !is_valid(last) {
+        return Err(REF)
+    }
+    Ok(
+        Rect {
+            left: column_of(first).min(column_of(last)),
+            top: row_of(first).min(row_of(last)),
+            right: column_of(first).max(column_of(last)),
+            bottom: row_of(first).max(row_of(last)),
+        },
+    )
+}
+
+/// SUMIF's sum area: the size of `area`, from the top-left corner of `sums`. It may reach past the grid.
+fn sum_area(area: Expr, sums: Expr) -> Result[Rect, String] {
+    let shape = rectangle(area)?
+    let corner = rectangle(sums)?
+    Ok(
+        Rect {
+            left: corner.left,
+            top: corner.top,
+            right: corner.left + shape.right - shape.left,
+            bottom: corner.top + shape.bottom - shape.top,
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Values
+// ---------------------------------------------------------------------------
+
+enum Value {
+    Number(units: Int),
+    Text(text: String),
+    Fail(code: String),
+    Blank,
+}
+
+fn to_number(v: Value) -> Value {
+    match v {
+        Value.Number(..) | Value.Fail(..) => v,
+        Value.Blank => Value.Number(units: 0),
+        Value.Text(text) => {
+            match parse_number(text) {
+                Some(units) => Value.Number(units),
+                None => Value.Fail(code: VALUE),
+            }
+        },
+    }
+}
+
+fn to_text(v: Value) -> String {
+    match v {
+        Value.Number(units) => format_number(units),
+        Value.Text(text) => text,
+        Value.Fail(code) => code,
+        Value.Blank => "",
+    }
+}
+
+fn fold(s: String) -> String {
+    var out = ""
+    for c in s.chars() {
+        let lower = if c >= 'A' && c <= 'Z' { c.to_lower() } else { c }
+        out = out + "${lower}"
+    }
+    out
+}
+
+fn sign_of(d: Int) -> Int {
+    if d < 0 { -1 } else if d > 0 { 1 } else { 0 }
+}
+
+/// -1, 0 or 1 as a is smaller than, equal to or greater than b (neither is an error).
+fn order(a: Value, b: Value) -> Int {
+    match (a, b) {
+        (Value.Blank, Value.Text(..)) => order(a: Value.Text(text: ""), b: b),
+        (Value.Blank, _) => order(a: Value.Number(units: 0), b: b),
+        (Value.Text(..), Value.Blank) => order(a: a, b: Value.Text(text: "")),
+        (_, Value.Blank) => order(a: a, b: Value.Number(units: 0)),
+        (Value.Number(units: x), Value.Number(units: y)) => sign_of(x - y),
+        (Value.Text(text: x), Value.Text(text: y)) => {
+            let fx = fold(x)
+            let fy = fold(y)
+            if fx < fy { -1 } else if fx > fy { 1 } else { 0 }
+        },
+        (Value.Number(..), _) => -1,
+        _ => 1,
+    }
+}
+
+/// Whether `op` holds for an ordering result `c` (-1, 0 or 1).
+fn holds(op: String, c: Int) -> Bool {
+    match op {
+        "=" => c == 0,
+        "<>" => c != 0,
+        "<" => c < 0,
+        "<=" => c <= 0,
+        ">" => c > 0,
+        _ => c >= 0,
+    }
+}
+
+fn compare(op: String, a: Value, b: Value) -> Value {
+    Value.Number(units: if holds(op, c: order(a: a, b: b)) { SCALE } else { 0 })
+}
+
+/// A criterion's operator and operand. The operand is a `Number` or a `Text`.
+fn criterion(v: Value) -> (String, Value) {
+    match v {
+        Value.Number(..) => ("=", v),
+        Value.Text(text) => {
+            var op = "="
+            var rest = text
+            for prefix in ["<=", ">=", "<>", "<", ">", "="] {
+                if text.starts_with(prefix) {
+                    op = prefix
+                    rest = text.slice(start: prefix.len(), end: text.len())
+                    break
+                }
+            }
+            match parse_number(rest) {
+                Some(units) => (op, Value.Number(units: units)),
+                None => (op, Value.Text(text: rest)),
+            }
+        },
+        Value.Blank | Value.Fail(..) => ("=", Value.Text(text: "")),
+    }
+}
+
+fn pattern_matches(pattern: String, text: String) -> Bool {
+    let chars = fold(pattern).chars()
+    let letters = fold(text).chars()
+    // matched[j]: the pattern so far can match the first j letters.
+    var matched: List[Bool] = [true]
+    for _ in letters {
+        matched.push(false)
+    }
+    var i = 0
+    while i < chars.len() {
+        let escaped = chars[i] == '~' &&
+            i + 1 < chars.len() &&
+            ['*', '?', '~'].contains(chars[i + 1])
+        let c = if escaped { chars[i + 1] } else { chars[i] }
+        let any = !escaped && c == '*'
+        let one = !escaped && c == '?'
+        var next: List[Bool] = []
+        var seen = false
+        for j in 0..matched.len() {
+            seen = seen || matched[j]
+            next.push(
+                if any { seen } else { j > 0 && matched[j - 1] && (one || letters[j - 1] == c) },
+            )
+        }
+        matched = next
+        i = i + if escaped { 2 } else { 1 }
+    }
+    matched[letters.len()]
+}
+
+fn meets(v: Value, op: String, operand: Value) -> Bool {
+    if op == "<>" {
+        return !meets(v: v, op: "=", operand: operand)
+    }
+    match (v, operand) {
+        (Value.Number(units: x), Value.Number(units: y)) => holds(op, c: sign_of(x - y)),
+        (Value.Text(text), Value.Number(units)) => {
+            op == "=" &&
+                match parse_number(text) {
+                    Some(found) => found == units,
+                    None => false,
+                }
+        },
+        (Value.Text(text: x), Value.Text(text: y)) => {
+            if op != "=" {
+                holds(op, c: order(a: v, b: operand))
+            } else if y == "" {
+                x == ""
+            } else {
+                pattern_matches(pattern: y, text: x)
+            }
+        },
+        (Value.Blank, Value.Text(text)) => op == "=" && text == "",
+        _ => false,
+    }
+}
+
+fn power(base: Int, exponent: Int) -> Value {
+    if exponent % SCALE != 0 {
+        return Value.Fail(code: VALUE)
+    }
+    var result = SCALE
+    for _ in 0..(exponent.abs() / SCALE) {
+        result = mul(a: result, b: base)
+    }
+    if exponent >= 0 {
+        Value.Number(units: result)
+    } else if result == 0 {
+        Value.Fail(code: DIV0)
+    } else {
+        Value.Number(units: div_round(n: SCALE * SCALE, d: result))
+    }
+}
+
+fn arithmetic(op: String, a: Value, b: Value) -> Value {
+    match (to_number(a), to_number(b)) {
+        (Value.Fail(code), _) => Value.Fail(code),
+        (_, Value.Fail(code)) => Value.Fail(code),
+        (Value.Number(units: x), Value.Number(units: y)) => {
+            match op {
+                "+" => Value.Number(units: x + y),
+                "-" => Value.Number(units: x - y),
+                "*" => Value.Number(units: mul(a: x, b: y)),
+                "/" => {
+                    if y == 0 { Value.Fail(code: DIV0) } else { Value.Number(units: div_round(n: x * SCALE, d: y)) }
+                },
+                _ => power(base: x, exponent: y),
+            }
+        },
+        _ => Value.Fail(code: VALUE),
+    }
+}
+
+fn round_to(units: Int, digits: Int) -> Int {
+    if digits >= 4 {
+        return units
+    }
+    if 4 - digits > 18 {
+        return 0
+    }
+    let factor = 10.pow(4 - digits)
+    div_round(n: units, d: factor) * factor
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation
+// ---------------------------------------------------------------------------
+
+struct Sheet {
+    raw: Map[String, String],
+    formulas: Map[String, Option[Expr]],
+    on_cycle: Set[String],
+    values: Map[String, Value],
+}
+
+impl Sheet {
+    fn value(var self, cell: String) -> Value {
+        match self.values.get(cell) {
+            Some(v) => return v,
+            None => {},
+        }
+        let v = match self.raw.get(cell) {
+            None => Value.Blank,
+            Some(raw) => {
+                if self.on_cycle.contains(cell) {
+                    Value.Fail(code: CYCLE)
+                } else if raw.starts_with("=") {
+                    match self.formulas[cell] {
+                        None => Value.Fail(code: PARSE),
+                        Some(expr) => {
+                            match self.eval(expr) {
+                                Value.Blank => Value.Number(units: 0),
+                                other => other,
+                            }
+                        },
+                    }
+                } else {
+                    match parse_number(raw) {
+                        Some(units) => Value.Number(units),
+                        None => Value.Text(text: raw),
+                    }
+                }
+            },
+        }
+        self.values[cell] = v
+        v
+    }
+
+    fn eval(var self, expr: Expr) -> Value {
+        match expr {
+            Expr.Num(units) => Value.Number(units),
+            Expr.Str(text) => Value.Text(text),
+            Expr.Ref(cell) => if is_valid(cell) { self.value(cell) } else { Value.Fail(code: REF) },
+            Expr.Range(..) => Value.Fail(code: VALUE),
+            Expr.Neg(operand) => {
+                match to_number(self.eval(operand)) {
+                    Value.Number(units) => Value.Number(units: -units),
+                    other => other,
+                }
+            },
+            Expr.Percent(operand) => {
+                match to_number(self.eval(operand)) {
+                    Value.Number(units) => Value.Number(units: div_round(n: units, d: 100)),
+                    other => other,
+                }
+            },
+            Expr.Binary(op, left, right) => {
+                let a = self.eval(left)
+                let b = self.eval(right)
+                match (a, b) {
+                    (Value.Fail(code), _) => Value.Fail(code),
+                    (_, Value.Fail(code)) => Value.Fail(code),
+                    _ => {
+                        if op == "&" {
+                            Value.Text(text: to_text(a) + to_text(b))
+                        } else if COMPARISONS.contains(op) {
+                            compare(op, a: a, b: b)
+                        } else {
+                            arithmetic(op, a: a, b: b)
+                        }
+                    },
+                }
+            },
+            Expr.Call(name, args) => self.call(name, args: args),
+        }
+    }
+
+    fn call(var self, name: String, args: List[Expr]) -> Value {
+        if AGGREGATES.contains(name) {
+            if args.is_empty() {
+                return Value.Fail(code: VALUE)
+            }
+            return self.aggregate(name, args: args)
+        }
+        if name == "ROUND" {
+            if args.len() != 2 {
+                return Value.Fail(code: VALUE)
+            }
+            let x = match to_number(self.eval(args[0])) {
+                Value.Number(units) => units,
+                other => return other,
+            }
+            let d = match to_number(self.eval(args[1])) {
+                Value.Number(units) => units,
+                other => return other,
+            }
+            return Value.Number(units: round_to(units: x, digits: d / SCALE))
+        }
+        if name == "IF" {
+            if args.len() != 3 {
+                return Value.Fail(code: VALUE)
+            }
+            return match to_number(self.eval(args[0])) {
+                Value.Number(units) => self.eval(if units != 0 { args[1] } else { args[2] }),
+                other => other,
+            }
+        }
+        if name == "COUNTIF" {
+            if args.len() != 2 {
+                return Value.Fail(code: VALUE)
+            }
+            return self.conditional(area: args[0], rule: args[1], sums: None)
+        }
+        if name == "SUMIF" {
+            if args.len() != 2 && args.len() != 3 {
+                return Value.Fail(code: VALUE)
+            }
+            let sums = if args.len() == 3 { args[2] } else { args[0] }
+            return self.conditional(area: args[0], rule: args[1], sums: Some(sums))
+        }
+        Value.Fail(code: NAME)
+    }
+
+    /// COUNTIF when `sums` is `None`, otherwise SUMIF with that sum range.
+    fn conditional(var self, area: Expr, rule: Expr, sums: Option[Expr]) -> Value {
+        let rect = match rectangle(area) {
+            Ok(rect) => rect,
+            Err(code) => return Value.Fail(code),
+        }
+        var target = rect
+        match sums {
+            Some(sum_range) => {
+                target = match sum_area(area: area, sums: sum_range) {
+                    Ok(found) => found,
+                    Err(code) => return Value.Fail(code),
+                }
+                if target.right > 'Z'.code() || target.bottom > 99 {
+                    return Value.Fail(code: REF)
+                }
+            },
+            None => {},
+        }
+        let (op, operand) = match self.eval(rule) {
+            Value.Fail(code) => return Value.Fail(code),
+            other => criterion(other),
+        }
+        var total = 0
+        for row in rect.top..=rect.bottom {
+            for col in rect.left..=rect.right {
+                if !meets(v: self.value(cell_at(col: col, row: row)), op: op, operand: operand) {
+                    continue
+                }
+                if sums.is_none() {
+                    total = total + SCALE
+                    continue
+                }
+                match self.value(
+                    cell_at(col: target.left + col - rect.left, row: target.top + row - rect.top),
+                ) {
+                    Value.Number(units) => total = total + units,
+                    Value.Fail(code) => return Value.Fail(code),
+                    Value.Text(..) | Value.Blank => {},
+                }
+            }
+        }
+        Value.Number(units: total)
+    }
+
+    /// The items an aggregate argument contributes: numbers and errors.
+    fn items(var self, arg: Expr) -> List[Value] {
+        let rect = match arg {
+            Expr.Ref(..) | Expr.Range(..) => match rectangle(arg) {
+                Ok(found) => found,
+                Err(code) => return [Value.Fail(code)],
+            },
+            Expr.Num(..) | Expr.Str(..) | Expr.Neg(..) | Expr.Percent(..) | Expr.Binary(..) | Expr.Call(..) => {
+                return [to_number(self.eval(arg))]
+            },
+        }
+        var out: List[Value] = []
+        for cell in cells_of(rect) {
+            match self.value(cell) {
+                Value.Number(units) => out.push(Value.Number(units)),
+                Value.Fail(code) => out.push(Value.Fail(code)),
+                Value.Text(..) | Value.Blank => {},
+            }
+        }
+        out
+    }
+
+    fn aggregate(var self, name: String, args: List[Expr]) -> Value {
+        var items: List[Value] = []
+        for arg in args {
+            items = items + self.items(arg)
+        }
+        var numbers: List[Int] = []
+        var first_error: Option[String] = None
+        for item in items {
+            match item {
+                Value.Number(units) => numbers.push(units),
+                Value.Fail(code) => {
+                    if first_error.is_none() {
+                        first_error = Some(code)
+                    }
+                },
+                Value.Text(..) | Value.Blank => {},
+            }
+        }
+        if name == "COUNT" {
+            return Value.Number(units: numbers.len() * SCALE)
+        }
+        match first_error {
+            Some(code) => return Value.Fail(code),
+            None => {},
+        }
+        match name {
+            "SUM" => Value.Number(units: numbers.sum()),
+            "MIN" => Value.Number(units: numbers.min().unwrap_or(0)),
+            "MAX" => Value.Number(units: numbers.max().unwrap_or(0)),
+            _ => {
+                if numbers.is_empty() {
+                    Value.Fail(code: DIV0)
+                } else {
+                    Value.Number(units: div_round(n: numbers.sum(), d: numbers.len()))
+                }
+            },
+        }
+    }
+}
+
+/// Whether following references from `start` leads back to it.
+fn reaches_itself(edges: Map[String, List[String]], start: String) -> Bool {
+    var seen: Set[String] = Set.new()
+    var stack = edges[start]
+    while !stack.is_empty() {
+        let cell = stack.pop().expect("the stack isn't empty")
+        if cell == start {
+            return true
+        }
+        if seen.contains(cell) || !edges.contains_key(cell) {
+            continue
+        }
+        seen.insert(cell)
+        stack = stack + edges[cell]
+    }
+    false
+}
+
+/// Evaluates a sheet: cell name -> raw text in, cell name -> display text out.
+pub fn evaluate(cells: Map[String, String]) -> Map[String, String] {
+    var raw: Map[String, String] = [:]
+    var formulas: Map[String, Option[Expr]] = [:]
+    var edges: Map[String, List[String]] = [:]
+    for e in cells.entries() {
+        if e.value.is_empty() {
+            continue
+        }
+        let cell = e.key.to_upper()
+        raw[cell] = e.value
+        if e.value.starts_with("=") {
+            let expr = parse_formula(e.value.slice(start: 1, end: e.value.len()))
+            formulas[cell] = expr
+            edges[cell] = match expr {
+                Some(x) => references(x),
+                None => [],
+            }
+        }
+    }
+    var on_cycle: Set[String] = Set.new()
+    for cell in edges.keys() {
+        if reaches_itself(edges, start: cell) {
+            on_cycle.insert(cell)
+        }
+    }
+    var sheet = Sheet { raw, formulas, on_cycle, values: [:] }
+    var out: Map[String, String] = [:]
+    for cell in raw.keys() {
+        out[cell] = to_text(sheet.value(cell))
+    }
+    out
+}

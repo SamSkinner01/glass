@@ -1,0 +1,32 @@
+{
+  "id": "ext_fulfillment_backorders",
+  "category": "extension",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": [
+    "src/orders.gls",
+    "src/store.gls",
+    "src/allocation.gls",
+    "src/invoices.gls",
+    "src/errors.gls",
+    "src/events.gls",
+    "src/commands.gls",
+    "src/engine.gls",
+    "src/persist.gls",
+    "src/reports.gls"
+  ],
+  "python_files": [
+    "orders.py",
+    "store.py",
+    "allocation.py",
+    "invoices.py",
+    "errors.py",
+    "events.py",
+    "commands.py",
+    "engine.py",
+    "persist.py",
+    "reports.py"
+  ],
+  "summary": "Add backorders and partial shipments to a sixteen-module order-fulfillment system: two-pass restock fills (whole backorders first, then one partial fill), new order statuses, per-shipment invoices that bill discount and tax as running totals of the order line and credit shipping once the order reaches free shipping, cancelling, a version 2 save format that still reads version 1, and backorder reports."
+}

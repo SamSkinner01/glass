@@ -1,0 +1,75 @@
+use inventory.{Inventory}
+use orders.{OrderLine}
+
+/// Part of an order line, taken from one warehouse.
+pub struct Pick {
+    warehouse: String,
+    sku: String,
+    qty: Int,
+}
+
+/// An order line the warehouses can't fill, and how many units they are short.
+pub struct Shortage {
+    sku: String,
+    short: Int,
+}
+
+/// What one warehouse ships for an order: the picks taken there, in order-line order.
+pub struct Parcel {
+    warehouse: String,
+    items: List[OrderLine],
+}
+
+/// Picks `qty` units of `sku`. When some warehouse holds all of them, they all come from the
+/// first such warehouse in priority order. Otherwise the line is split: each warehouse, in
+/// priority order, gives as much as it holds until `qty` is covered. The warehouses together
+/// must hold at least `qty`.
+pub fn pick_line(inventory: Inventory, sku: String, qty: Int) -> List[Pick]
+    requires qty > 0, inventory.total(sku) >= qty
+{
+    let codes = inventory.codes()
+    match codes.find(fn(code) => inventory.on_hand(code: code, sku: sku) >= qty) {
+        Some(code) => [Pick { warehouse: code, sku, qty }],
+        None => {
+            var picks: List[Pick] = []
+            var left = qty
+            for code in codes {
+                let take = inventory.on_hand(code: code, sku: sku).min(left)
+                if take > 0 {
+                    picks.push(Pick { warehouse: code, sku, qty: take })
+                    left -= take
+                }
+            }
+            picks
+        },
+    }
+}
+
+/// Plans an order: the picks of every line, in line order, each line picked with `pick_line`.
+/// Fails with the first line, in line order, whose SKU the warehouses hold less of than the
+/// line's quantity, with `short` the missing units.
+pub fn plan(inventory: Inventory, lines: List[OrderLine]) -> Result[List[Pick], Shortage] {
+    var picks: List[Pick] = []
+    for line in lines {
+        let total = inventory.total(line.sku)
+        if total < line.qty {
+            return Err(Shortage { sku: line.sku, short: line.qty - total })
+        }
+        picks = picks + pick_line(inventory, sku: line.sku, qty: line.qty)
+    }
+    Ok(picks)
+}
+
+/// Groups picks into parcels: one per warehouse picked from, in the inventory's priority
+/// order, each holding that warehouse's picks in the order they come.
+pub fn parcels(inventory: Inventory, picks: List[Pick]) -> List[Parcel] {
+    var out: List[Parcel] = []
+    for code in inventory.codes() {
+        let items = picks.filter(fn(p) => p.warehouse == code)
+            .map(fn(p) => OrderLine { sku: p.sku, qty: p.qty })
+        if !items.is_empty() {
+            out.push(Parcel { warehouse: code, items })
+        }
+    }
+    out
+}

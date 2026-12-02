@@ -1,0 +1,63 @@
+use catalog.{Product}
+use invoices.{Invoice}
+use inventory.{Inventory}
+use orders.{Backorder, Order, Shipment}
+
+/// Everything the business knows: the catalog by SKU (in the order products were added), the
+/// warehouses and their stock, the orders by id (in the order they were placed), and every
+/// shipment and invoice in the order they were made. `backorders` holds every outstanding
+/// backorder, by date, then order id, then SKU.
+pub struct State {
+    products: Map[String, Product],
+    inventory: Inventory,
+    orders: Map[String, Order],
+    shipments: List[Shipment],
+    invoices: List[Invoice],
+    backorders: List[Backorder],
+}
+
+impl State {
+    /// No products, warehouses, stock, orders, shipments, invoices or backorders.
+    pub fn new() -> Self {
+        State {
+            products: [:],
+            inventory: Inventory.empty(),
+            orders: [:],
+            shipments: [],
+            invoices: [],
+            backorders: [],
+        }
+    }
+
+    /// The shipments made for `order`, oldest first.
+    pub fn shipments_of(self, order: String) -> List[Shipment] {
+        self.shipments.filter(fn(s) => s.order == order)
+    }
+
+    /// The invoices made for `order`, oldest first.
+    pub fn invoices_of(self, order: String) -> List[Invoice] {
+        self.invoices.filter(fn(i) => i.order == order)
+    }
+
+    /// The units shipped for `order` so far.
+    pub fn shipped_units(self, order: String) -> Int {
+        self.shipments_of(order).map(fn(s) => s.units()).sum()
+    }
+
+    /// The backorders of `sku`, in the order they are filled: by date, then order id.
+    pub fn backlog(self, sku: String) -> List[Backorder] {
+        self.backorders.filter(fn(b) => b.sku == sku)
+    }
+
+    /// The units of `order` still backordered.
+    pub fn backordered_units(self, order: String) -> Int {
+        self.backorders.filter(fn(b) => b.order == order).map(fn(b) => b.qty).sum()
+    }
+
+    /// Adds a backorder, keeping `backorders` sorted by date, then order id, then SKU.
+    pub fn add_backorder(var self, backorder: Backorder) {
+        self.backorders = (self.backorders + [backorder]).sorted_by(
+            fn(b) => (b.date.key(), b.order, b.sku),
+        )
+    }
+}

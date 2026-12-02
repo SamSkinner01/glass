@@ -1,0 +1,44 @@
+/// How a product is taxed.
+pub enum TaxClass {
+    Standard,
+    Reduced,
+    Zero,
+}
+
+/// The tax rate of a class, in percent: 20, 5 or 0.
+pub fn tax_percent(tax: TaxClass) -> Int {
+    match tax {
+        TaxClass.Standard => 20,
+        TaxClass.Reduced => 5,
+        TaxClass.Zero => 0,
+    }
+}
+
+/// The word for a class in commands and saved files: "std", "reduced" or "zero".
+pub fn tax_word(tax: TaxClass) -> String {
+    match tax {
+        TaxClass.Standard => "std",
+        TaxClass.Reduced => "reduced",
+        TaxClass.Zero => "zero",
+    }
+}
+
+/// Parses the word for a tax class; anything else is None.
+pub fn parse_tax_class(text: String) -> Option[TaxClass] {
+    match text {
+        "std" => Some(TaxClass.Standard),
+        "reduced" => Some(TaxClass.Reduced),
+        "zero" => Some(TaxClass.Zero),
+        _ => None,
+    }
+}
+
+/// A product for sale. `price` is the unit price in cents. A discontinued product can still be
+/// ordered while stock lasts, but can't be restocked.
+pub struct Product {
+    sku: String,
+    name: String,
+    price: Int,
+    tax: TaxClass,
+    discontinued: Bool,
+}

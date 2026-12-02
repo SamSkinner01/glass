@@ -1,0 +1,65 @@
+use errors.{Diagnostic, fail}
+use position.{Pos}
+use values.{Value, display, type_name}
+
+/// The builtin functions, which live in the scope around the program's top level.
+pub const BUILTINS: List[String] = ["len", "print", "push", "range", "str"]
+
+/// "expected 1 argument, got 2", "expected 2 arguments, got 0".
+pub fn arity_message(expected: Int, got: Int) -> String {
+    let noun = if expected == 1 { "argument" } else { "arguments" }
+    "expected ${expected} ${noun}, got ${got}"
+}
+
+/// The line `print(args)` writes: each argument as `display` shows it, separated by spaces, then a
+/// newline.
+pub fn print_line(args: List[Value]) -> String {
+    args.map(display).join(" ") + "\n"
+}
+
+/// Calls a builtin other than `print`. `pos` is the call's `(`, for errors.
+pub fn call_builtin(name: String, args: List[Value], pos: Pos) -> Result[Value, Diagnostic] {
+    let wanted = match name {
+        "len" | "str" => 1,
+        _ => 2,
+    }
+    if args.len() != wanted {
+        return fail(pos, message: arity_message(expected: wanted, got: args.len()))
+    }
+    match name {
+        "len" => {
+            match args[0] {
+                Value.List(items) => Ok(Value.Int(value: items.len())),
+                Value.Str(value) => Ok(Value.Int(value: value.len())),
+                other => fail(
+                    pos,
+                    message: "`len` needs a list or a string, got ${type_name(other)}",
+                ),
+            }
+        },
+        "str" => Ok(Value.Str(value: display(args[0]))),
+        "push" => {
+            match args[0] {
+                Value.List(items) => Ok(Value.List(items: items + [args[1]])),
+                other => fail(pos, message: "`push` needs a list, got ${type_name(other)}"),
+            }
+        },
+        "range" => {
+            match (args[0], args[1]) {
+                (Value.Int(value: low), Value.Int(value: high)) => {
+                    var items: List[Value] = []
+                    var n = low
+                    while n < high {
+                        items.push(Value.Int(value: n))
+                        n += 1
+                    }
+                    Ok(Value.List(items: items))
+                },
+                (Value.Int(..), other) | (other, _) => {
+                    fail(pos, message: "`range` needs ints, got ${type_name(other)}")
+                },
+            }
+        },
+        _ => panic("unknown builtin ${name}"),
+    }
+}

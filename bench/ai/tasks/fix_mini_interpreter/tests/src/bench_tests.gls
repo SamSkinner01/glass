@@ -1,0 +1,825 @@
+use tally.{format_source, run}
+
+/// A generated expression: written with parentheses around every operation (`full`), written
+/// with only the parentheses the canonical layout keeps (`minimal`), the level of its outermost
+/// operation, and its value (`number` for an int expression, `truth` for a bool one).
+struct Gen {
+    full: String,
+    minimal: String,
+    level: Int,
+    number: Int,
+    truth: Bool,
+}
+
+/// `a / b` rounded toward negative infinity.
+fn floor_div(a: Int, b: Int) -> Int {
+    let q = a / b
+    if q * b != a && (a < 0) != (b < 0) { q - 1 } else { q }
+}
+
+fn wrap(g: Gen, min: Int) -> String {
+    if g.level < min { "(${g.minimal})" } else { g.minimal }
+}
+
+fn literal(n: Int) -> Gen {
+    Gen { full: "${n}", minimal: "${n}", level: 9, number: n, truth: false }
+}
+
+fn flag(b: Bool) -> Gen {
+    Gen { full: "${b}", minimal: "${b}", level: 9, number: 0, truth: b }
+}
+
+fn negate(g: Gen) -> Gen {
+    Gen {
+        full: "(-${g.full})",
+        minimal: "-${wrap(g, min: 7)}",
+        level: 7,
+        number: -g.number,
+        truth: false,
+    }
+}
+
+fn invert(g: Gen) -> Gen {
+    Gen {
+        full: "(not ${g.full})",
+        minimal: "not ${wrap(g, min: 3)}",
+        level: 3,
+        number: 0,
+        truth: !g.truth,
+    }
+}
+
+/// `left op right`, where `op` has the level `level`; `**` groups to the right, comparisons
+/// don't group, and every other operator groups to the left.
+fn combine(op: String, level: Int, left: Gen, right: Gen) -> Gen {
+    let (min_left, min_right) = if op == "**" {
+        (level + 1, 7)
+    } else if level == 4 {
+        (level + 1, level + 1)
+    } else {
+        (level, level + 1)
+    }
+    let a = left.number
+    let b = right.number
+    let number = match op {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" => floor_div(a: a, b: b),
+        "%" => a - b * floor_div(a: a, b: b),
+        "**" => a.pow(b),
+        _ => 0,
+    }
+    let truth = match op {
+        "<" => a < b,
+        "<=" => a <= b,
+        ">" => a > b,
+        ">=" => a >= b,
+        "==" => a == b && left.truth == right.truth,
+        "!=" => !(a == b && left.truth == right.truth),
+        "and" => left.truth && right.truth,
+        "or" => left.truth || right.truth,
+        _ => false,
+    }
+    Gen {
+        full: "(${left.full} ${op} ${right.full})",
+        minimal: "${wrap(left, min: min_left)} ${op} ${wrap(right, min: min_right)}",
+        level: level,
+        number: number,
+        truth: truth,
+    }
+}
+
+/// A linear congruential generator.
+struct Rng {
+    state: Int,
+}
+
+impl Rng {
+    /// A number from 0 up to, not including, `n`.
+    fn below(var self, n: Int) -> Int {
+        self.state = (self.state * 1103515245 + 12345) % 2147483648
+        (self.state / 65536) % n
+    }
+
+    /// A small power whose value is at most 81 in size.
+    fn power(var self) -> Gen {
+        let base = match self.below(3) {
+            0 => literal(self.below(4)),
+            1 => negate(literal(1 + self.below(3))),
+            _ => combine(
+                "**",
+                level: 8,
+                left: literal(1 + self.below(3)),
+                right: literal(self.below(3)),
+            ),
+        }
+        let exponent = match self.below(3) {
+            0 => literal(self.below(3)),
+            1 => negate(negate(literal(self.below(3)))),
+            _ => combine("**", level: 8, left: literal(1), right: literal(self.below(3))),
+        }
+        combine("**", level: 8, left: base, right: exponent)
+    }
+
+    /// An int expression that can't fail.
+    fn int_expr(var self, depth: Int) -> Gen {
+        if depth == 0 || self.below(4) == 0 {
+            return literal(self.below(10))
+        }
+        match self.below(7) {
+            0 => negate(self.int_expr(depth - 1)),
+            1 => combine(
+                "+",
+                level: 5,
+                left: self.int_expr(depth - 1),
+                right: self.int_expr(depth - 1),
+            ),
+            2 => combine(
+                "-",
+                level: 5,
+                left: self.int_expr(depth - 1),
+                right: self.int_expr(depth - 1),
+            ),
+            3 => combine(
+                "*",
+                level: 6,
+                left: self.int_expr(depth - 1),
+                right: self.int_expr(depth - 1),
+            ),
+            4 | 5 => {
+                let op = if self.below(2) == 0 { "/" } else { "%" }
+                let left = self.int_expr(depth - 1)
+                let d = literal(1 + self.below(9))
+                let divisor = if self.below(2) == 0 { d } else { negate(d) }
+                combine(op, level: 6, left: left, right: divisor)
+            },
+            _ => self.power(),
+        }
+    }
+
+    /// A bool expression that can't fail.
+    fn bool_expr(var self, depth: Int) -> Gen {
+        let comparisons = ["<", "<=", ">", ">=", "==", "!="]
+        if depth == 0 || self.below(4) == 0 {
+            return flag(self.below(2) == 0)
+        }
+        match self.below(5) {
+            0 => invert(self.bool_expr(depth - 1)),
+            1 => combine(
+                "and",
+                level: 2,
+                left: self.bool_expr(depth - 1),
+                right: self.bool_expr(depth - 1),
+            ),
+            2 => combine(
+                "or",
+                level: 1,
+                left: self.bool_expr(depth - 1),
+                right: self.bool_expr(depth - 1),
+            ),
+            3 => {
+                let op = comparisons[self.below(6)]
+                combine(
+                    op,
+                    level: 4,
+                    left: self.int_expr(depth - 1),
+                    right: self.int_expr(depth - 1),
+                )
+            },
+            _ => {
+                let op = comparisons[4 + self.below(2)]
+                combine(
+                    op,
+                    level: 4,
+                    left: self.bool_expr(depth - 1),
+                    right: self.bool_expr(depth - 1),
+                )
+            },
+        }
+    }
+}
+
+test "printing values" {
+    assert(run("print(42, -7, true, false, nil);") == Ok("42 -7 true false nil\n"))
+    assert(
+        run("print(\"text\", [1, \"two\", [true, nil]], []);") == Ok("text [1, \"two\", [true, nil]] []\n"),
+    )
+    assert(run("print();") == Ok("\n"))
+    assert(
+        run("fn named() {\n}\nprint(len, fn(x) { return x; }, named);\n") ==
+            Ok("<builtin len> <fn> <fn named>\n"),
+    )
+    assert(
+        run("print([\"a\\\"b\\\\c\\nd\\te\"], \"a\\\"b\");") == Ok("[\"a\\\"b\\\\c\\nd\\te\"] a\"b\n"),
+    )
+    assert(run("print(str([1, \"x\"]) + \"!\", str(\"plain\"));") == Ok("[1, \"x\"]! plain\n"))
+}
+
+test "strings, comments and layout" {
+    assert(
+        run("print(\"tab:\\tnew:\\nquote:\\\" backslash:\\\\\");") ==
+            Ok("tab:\tnew:\nquote:\" backslash:\\\n"),
+    )
+    assert(run("print(len(\"a\\nb\"), len(\"héllo\"), \"héllo\"[1]);") == Ok("3 5 é\n"))
+    assert(run("let s = \"two\nlines\";\nprint(s == \"two\\nlines\", len(s));") == Ok("true 9\n"))
+    assert(
+        run("print(\"a\tb\" == \"a\\tb\", \"# not a comment\");") == Ok("true # not a comment\n"),
+    )
+    assert(run("# a comment\nprint(1); # trailing\n\n\t print(2);#\n#") == Ok("1\n2\n"))
+    assert(run("print(1)\n;print(2)\n\n;") == Ok("1\n2\n"))
+}
+
+test "lexical errors" {
+    assert(run("print(1 @ 2);") == Err("1:9: unexpected character `@`"))
+    assert(run("print(1 ! 2);") == Err("1:9: unexpected character `!`"))
+    assert(run("print(é);") == Err("1:7: unexpected character `é`"))
+    assert(run("let s = \"abc;\nprint(s);") == Err("1:9: unterminated string"))
+    assert(run("print(\"abc\\") == Err("1:7: unterminated string"))
+    assert(run("print(\"a\\qb\");") == Err("1:9: invalid escape `\\q`"))
+    assert(run("print(9223372036854775807);") == Ok("9223372036854775807\n"))
+    assert(run("print(9223372036854775808);") == Err("1:7: integer literal too large"))
+    assert(run("print(;\n  @") == Err("2:3: unexpected character `@`"))
+}
+
+test "tab stops" {
+    assert(run("\tprint(x);") == Err("1:11: undefined variable `x`"))
+    assert(run("{}\tprint(x);") == Err("1:11: undefined variable `x`"))
+    assert(run("print(1,\tx);") == Err("1:13: undefined variable `x`"))
+    assert(run("print(1,    \tx);") == Err("1:17: undefined variable `x`"))
+    assert(run("# a\tb\n\tlet y = z;") == Err("2:13: undefined variable `z`"))
+    assert(run("print(1,\t\t\tx);") == Err("1:21: undefined variable `x`"))
+}
+
+test "positions after a multi-line string" {
+    assert(
+        run("let greeting = \"Hello,\nworld\";\nprint(greting);") ==
+            Err("3:7: undefined variable `greting`"),
+    )
+    assert(run("print(\"a\nbc\", x);") == Err("2:6: undefined variable `x`"))
+    assert(run("print(\"x\n\n\", 1 / 0);") == Err("3:6: division by zero"))
+    assert(run("let s = \"\\n\\n\";\nlet t = u;") == Err("2:9: undefined variable `u`"))
+}
+
+test "positions after a tab inside a string" {
+    assert(run("print(\"a\tb\", x);") == Err("1:17: undefined variable `x`"))
+    assert(run("let s = \"x\n\ty\";  let t = q;") == Err("2:18: undefined variable `q`"))
+    assert(run("print(\"\t\", \"\t\t\", 1 + nil);") == Err("1:26: cannot apply `+` to int and nil"))
+}
+
+test "end of input" {
+    assert(run("print(1") == Err("1:8: expected `)`, found end of input"))
+    assert(run("if true {\n    print(1);\n") == Err("3:1: expected `}`, found end of input"))
+    assert(run("print(\"a\nb\"") == Err("2:3: expected `)`, found end of input"))
+    assert(run("let x = ") == Err("1:9: expected an expression, found end of input"))
+    assert(run("fn f() {\t") == Err("1:13: expected `}`, found end of input"))
+    assert(run("") == Ok(""))
+}
+
+test "arithmetic precedence" {
+    assert(
+        run("print(1 + 2 * 3, (1 + 2) * 3, 10 - 4 - 3, 100 / 10 / 5, 2 * 3 % 4);") == Ok("7 9 3 2 2\n"),
+    )
+    assert(
+        run("print(2 ** 3 ** 2, (2 ** 3) ** 2, -2 ** 2, (-2) ** 2, 2 * 3 ** 2);") == Ok("512 64 -4 4 18\n"),
+    )
+    assert(run("print(-3 * -2, 1 - -1, --5, 2 ** --2);") == Ok("6 2 5 4\n"))
+    assert(run("print(2 ** 0, 0 ** 0, 3 ** 1, 2 ** 10);") == Ok("1 1 3 1024\n"))
+    assert(run("print(2 ** -1);") == Err("1:9: negative exponent"))
+}
+
+test "not binds more loosely than comparisons" {
+    assert(run("print(not 1 == 2);") == Ok("true\n"))
+    assert(run("print(not 3 < 2, not \"a\" == \"a\");") == Ok("true false\n"))
+    assert(run("let xs = [];\nprint(not len(xs) > 0);") == Ok("true\n"))
+    assert(run("print(not 1 + 1 == 2 or false);") == Ok("false\n"))
+    assert(format_source("print(not x == 1 and y);") == Ok("print(not x == 1 and y);\n"))
+    assert(
+        format_source("print(not a == b, not (a < b), (not a) < b);") ==
+            Ok("print(not a == b, not a < b, (not a) < b);\n"),
+    )
+}
+
+test "not with comparisons in programs" {
+    assert(
+        run(
+            "fn is_empty(xs) {\n    return not len(xs) > 0;\n}\nlet n = 3;\nwhile not n == 0 {\n    print(n, is_empty(range(0, n)));\n    n = n - 1;\n}\nif not \"a\" < \"b\" {\n    print(\"no\");\n} else {\n    print(\"yes\");\n}\n",
+        ) ==
+            Ok("3 false\n2 false\n1 false\nyes\n"),
+    )
+    assert(format_source("while not done(x) == true { }") == Ok("while not done(x) == true {\n}\n"))
+}
+
+test "logical precedence" {
+    assert(run("print(true or false and false, (true or false) and false);") == Ok("true false\n"))
+    assert(
+        run("print(not true or true, not false and false, not not true);") == Ok("true false true\n"),
+    )
+    assert(run("print(1 < 2 and 2 < 3, 1 == 1 or 1 / 0 == 0);") == Ok("true true\n"))
+}
+
+test "and and or short-circuit" {
+    assert(
+        run(
+            "fn loud(x) {\n    print(\"ran\");\n    return x;\n}\nprint(false and loud(true));\nprint(true or loud(false));\nprint(true and loud(false));\nprint(false or loud(true));\n",
+        ) ==
+            Ok("false\ntrue\nran\nfalse\nran\ntrue\n"),
+    )
+    assert(run("print(false and 1 / 0 == 0, true or [][0]);") == Ok("false true\n"))
+    assert(run("print(false and 7, true or nil);") == Ok("false true\n"))
+    assert(run("print(1 and true);") == Err("1:9: cannot apply `and` to int"))
+    assert(run("print(false or \"x\");") == Err("1:13: cannot apply `or` to string"))
+    assert(run("print(true and 7);") == Err("1:12: cannot apply `and` to int"))
+}
+
+test "chained comparisons are errors" {
+    assert(run("print(1 < 2 < 3);") == Err("1:13: comparison operators cannot be chained"))
+    assert(run("print(1 == 1 != false);") == Err("1:14: comparison operators cannot be chained"))
+    assert(
+        run("print(1 + 2 < 3 + 4 == true);") == Err("1:21: comparison operators cannot be chained"),
+    )
+    assert(
+        run("print((1 < 2) == true, true == (1 < 2), 1 < 2 and 2 < 3);") == Ok("true true true\n"),
+    )
+}
+
+test "syntax errors" {
+    assert(run("print(1)\nprint(2);") == Err("2:1: expected `;`, found `print`"))
+    assert(run("let = 5;") == Err("1:5: expected a name, found `=`"))
+    assert(run("let let = 1;") == Err("1:5: expected a name, found `let`"))
+    assert(run("let x 5;") == Err("1:7: expected `=`, found `5`"))
+    assert(run("xs[0] = 1;") == Err("1:7: expected `;`, found `=`"))
+    assert(run("print(1, );") == Err("1:10: expected an expression, found `)`"))
+    assert(run("print([1, 2);") == Err("1:12: expected `]`, found `)`"))
+    assert(run("if true print(1);") == Err("1:9: expected `{`, found `print`"))
+    assert(run("for x [1] {}") == Err("1:7: expected `in`, found `[`"))
+    assert(run("else { }") == Err("1:1: expected an expression, found `else`"))
+    assert(run("fn f(a, 1) {}") == Err("1:9: expected a name, found `1`"))
+    assert(run("print(\"a\" \"b\");") == Err("1:11: expected `)`, found a string"))
+    assert(run("}") == Err("1:1: expected an expression, found `}`"))
+}
+
+test "calls, indexing and function literals" {
+    assert(run("fn adder(n) { return fn(x) { return x + n; }; }\nprint(adder(2)(3));") == Ok("5\n"))
+    assert(run("print([[1, 2], [3]][0][1], \"abc\"[2], [10, 20][1 + 0]);") == Ok("2 c 20\n"))
+    assert(run("print(fn(a, b) { return a * b; }(6, 7));") == Ok("42\n"))
+    assert(run("let f = fn() { };\nfn g() { return; }\nprint(f(), g());") == Ok("nil nil\n"))
+}
+
+test "undefined variables" {
+    assert(run("print(x);\nlet x = 1;") == Err("1:7: undefined variable `x`"))
+    assert(run("let x = x;") == Err("1:9: undefined variable `x`"))
+    assert(
+        run("fn f() { return later; }\nlet later = 1;") == Err("1:17: undefined variable `later`"),
+    )
+    assert(run("y = 2;") == Err("1:1: undefined variable `y`"))
+    assert(run("let f = fn() { return f; };") == Err("1:23: undefined variable `f`"))
+    assert(
+        run(
+            "fn is_even(n) { if n == 0 { return true; } return is_odd(n - 1); }\nfn is_odd(n) { return true; }",
+        ) ==
+            Err("1:51: undefined variable `is_odd`"),
+    )
+}
+
+test "declarations in one scope" {
+    assert(run("let a = 1;\nlet a = 2;") == Err("2:5: `a` is already declared in this scope"))
+    assert(run("fn f() {}\nlet f = 1;") == Err("2:5: `f` is already declared in this scope"))
+    assert(run("let g = 1;\nfn g() {}") == Err("2:4: `g` is already declared in this scope"))
+    assert(run("fn f(a, b, a) {}") == Err("1:12: `a` is already declared in this scope"))
+    assert(run("fn f(x) { let x = 1; }") == Err("1:15: `x` is already declared in this scope"))
+    assert(run("let a = b;\nlet a = 1;") == Err("1:9: undefined variable `b`"))
+    assert(run("let a = 1;\n{\n    let a = 2;\n    print(a);\n}\nprint(a);") == Ok("2\n1\n"))
+    assert(
+        run(
+            "fn f(x) {\n    {\n        let x = x * 2;\n        print(x);\n    }\n    print(x);\n}\nf(5);",
+        ) ==
+            Ok("10\n5\n"),
+    )
+}
+
+test "a let initializer sees the outer variable" {
+    assert(run("let x = 1;\n{\n    let x = x + 1;\n    print(x);\n}\nprint(x);") == Ok("2\n1\n"))
+    assert(
+        run("let n = 10;\nfn f() {\n    let n = n * 2;\n    return n;\n}\nprint(f(), n);") == Ok("20 10\n"),
+    )
+}
+
+test "return outside a function" {
+    assert(run("return 1;") == Err("1:1: `return` outside a function"))
+    assert(run("if true {\n    return;\n}") == Err("2:5: `return` outside a function"))
+    assert(
+        run("fn f() { return 1; }\nprint(f());\nreturn;") == Err("3:1: `return` outside a function"),
+    )
+}
+
+test "static errors stop the program before it prints" {
+    assert(run("print(1);\nprint(y);") == Err("2:7: undefined variable `y`"))
+    assert(run("print(1);\nprint(1 +);") == Err("2:10: expected an expression, found `)`"))
+    assert(run("print(1);\nprint(@);") == Err("2:7: unexpected character `@`"))
+}
+
+test "blocks keep their declarations" {
+    assert(run("if true {\n    let y = 1;\n}\nprint(y);") == Err("4:7: undefined variable `y`"))
+    assert(run("while false {\n    let z = 1;\n}\nprint(z);") == Err("4:7: undefined variable `z`"))
+    assert(run("{\n    let w = 1;\n}\nprint(w);") == Err("4:7: undefined variable `w`"))
+    assert(run("for i in [1] {\n}\nprint(i);") == Err("3:7: undefined variable `i`"))
+    assert(run("fn f(p) {\n}\nprint(p);") == Err("3:7: undefined variable `p`"))
+    assert(
+        run("if false {\n} else {\n    let e = 1;\n}\nprint(e);") == Err("5:7: undefined variable `e`"),
+    )
+}
+
+test "names refer to the declaration before them" {
+    assert(
+        run(
+            "let a = \"global\";\n{\n    fn show() {\n        print(a);\n    }\n    show();\n    let a = \"block\";\n    show();\n    print(a);\n}\n",
+        ) ==
+            Ok("global\nglobal\nblock\n"),
+    )
+    assert(
+        run(
+            "let x = \"outer\";\nfn f() {\n    let r = x;\n    let x = \"inner\";\n    return r + \" \" + x;\n}\nprint(f());\n",
+        ) ==
+            Ok("outer inner\n"),
+    )
+}
+
+test "builtins can be shadowed" {
+    assert(run("let len = 3;\nprint(len);") == Ok("3\n"))
+    assert(run("fn str(x) { return \"custom\"; }\nprint(str(1));") == Ok("custom\n"))
+    assert(run("{\n    let print = 1;\n}\nprint(2);") == Ok("2\n"))
+    assert(run("fn f(print) { return print; }\nprint(f(9));") == Ok("9\n"))
+    assert(run("let print = 1;\nprint(2);") == Err("2:6: cannot call int"))
+}
+
+test "integer division rounds down" {
+    assert(run("print(7 / 2, -7 / 2, 7 / -2, -7 / -2);") == Ok("3 -4 -4 3\n"))
+    assert(run("print(6 / 3, -6 / 3, 6 / -3, -6 / -3);") == Ok("2 -2 -2 2\n"))
+    assert(run("print(1 / -5, 0 / -5, -1 / 5, 13 / -4);") == Ok("-1 0 -1 -4\n"))
+}
+
+test "remainder has the sign of the divisor" {
+    assert(run("print(7 % 3, -7 % 3, 7 % -3, -7 % -3);") == Ok("1 2 -2 -1\n"))
+    assert(run("print(6 % -3, -6 % 3, 0 % -4, 13 % -4);") == Ok("0 0 0 -3\n"))
+    assert(
+        run("let a = -17;\nlet b = 5;\nprint(a / b, a % b, a / b * b + a % b == a);") == Ok("-4 3 true\n"),
+    )
+}
+
+test "division by zero" {
+    assert(run("print(1 / 0);") == Err("1:9: division by zero"))
+    assert(run("print(5 % (2 - 2));") == Err("1:9: division by zero"))
+    assert(run("print(\"a\" / 0);") == Err("1:11: cannot apply `/` to string and int"))
+}
+
+test "operator type errors" {
+    assert(run("print(1 + \"a\");") == Err("1:9: cannot apply `+` to int and string"))
+    assert(run("print([1] + 2);") == Err("1:11: cannot apply `+` to list and int"))
+    assert(run("print(\"a\" * 3);") == Err("1:11: cannot apply `*` to string and int"))
+    assert(run("print(nil - 1);") == Err("1:11: cannot apply `-` to nil and int"))
+    assert(run("print(-\"a\");") == Err("1:7: cannot apply `-` to string"))
+    assert(run("print(not 0);") == Err("1:7: cannot apply `not` to int"))
+    assert(run("print(true ** 2);") == Err("1:12: cannot apply `**` to bool and int"))
+    assert(run("print(\"ab\" + \"cd\", [1] + [2, 3], [] + []);") == Ok("abcd [1, 2, 3] []\n"))
+}
+
+test "equality" {
+    assert(
+        run("print(1 == 1, 1 == true, nil == nil, nil == false, \"1\" == 1);") ==
+            Ok("true false true false false\n"),
+    )
+    assert(
+        run(
+            "print([1, [2, \"x\"]] == [1, [2, \"x\"]], [1] == [1, 1], [] == [], [0] == [false]);",
+        ) ==
+            Ok("true false true false\n"),
+    )
+    assert(
+        run(
+            "let f = fn() { };\nlet g = f;\nprint(f == g, f == fn() { }, len == len, len == str);",
+        ) ==
+            Ok("true false true false\n"),
+    )
+    assert(
+        run("fn make() { return fn() { }; }\nprint(make() == make(), make == make);") == Ok("false true\n"),
+    )
+    assert(run("print(1 != 2, [1] != [1], nil != 0);") == Ok("true false true\n"))
+}
+
+test "ordering" {
+    assert(
+        run("print(1 < 2, 2 <= 2, 3 > 4, 4 >= 5, -1 < 0);") == Ok("true true false false true\n"),
+    )
+    assert(
+        run(
+            "print(\"B\" < \"a\", \"ab\" < \"b\", \"\" < \"a\", \"abc\" <= \"abc\", \"é\" > \"z\");",
+        ) ==
+            Ok("true true true true true\n"),
+    )
+    assert(run("print(1 < \"2\");") == Err("1:9: cannot apply `<` to int and string"))
+    assert(run("print([1] < [2]);") == Err("1:11: cannot apply `<` to list and list"))
+    assert(run("print(true >= false);") == Err("1:12: cannot apply `>=` to bool and bool"))
+}
+
+test "conditions must be bools" {
+    assert(run("if 1 { }") == Err("1:1: condition must be a bool, got int"))
+    assert(
+        run("print(\"before\");\nwhile nil { }") == Err("before\n2:1: condition must be a bool, got nil"),
+    )
+    assert(
+        run("if false { } else if \"yes\" { }") == Err("1:19: condition must be a bool, got string"),
+    )
+    assert(
+        run("if 1 < 2 { print(1); } else { print(2); }\nif false { } else if true { print(3); }") ==
+            Ok("1\n3\n"),
+    )
+}
+
+test "closures capture variables" {
+    assert(
+        run(
+            "fn make_counter() {\n    let n = 0;\n    return fn() {\n        n = n + 1;\n        return n;\n    };\n}\nlet a = make_counter();\nlet b = make_counter();\nprint(a(), a(), b(), a());\n",
+        ) ==
+            Ok("1 2 1 3\n"),
+    )
+    assert(
+        run(
+            "fn pair() {\n    let v = 0;\n    let get = fn() { return v; };\n    let set = fn(x) { v = x; };\n    return [get, set];\n}\nlet p = pair();\np[1](42);\nprint(p[0]());\n",
+        ) ==
+            Ok("42\n"),
+    )
+    assert(run("let x = 1;\nlet f = fn() { return x; };\nx = 5;\nprint(f());") == Ok("5\n"))
+}
+
+test "each for iteration has its own variable" {
+    assert(
+        run(
+            "let fs = [];\nfor i in [1, 2, 3] {\n    fs = push(fs, fn() { return i * 10; });\n}\nfor f in fs {\n    print(f());\n}\n",
+        ) ==
+            Ok("10\n20\n30\n"),
+    )
+    assert(
+        run(
+            "let fs = [];\nfor i in [1, 2] {\n    let f = fn() { return i; };\n    i = i * 100;\n    fs = push(fs, f);\n}\nprint(fs[0](), fs[1]());\n",
+        ) ==
+            Ok("100 200\n"),
+    )
+}
+
+test "functions declared in a for body keep their iteration" {
+    assert(
+        run(
+            "let fs = [];\nfor name in [\"a\", \"b\"] {\n    fn greet() {\n        return \"hi \" + name;\n    }\n    fs = push(fs, greet);\n}\nprint(fs[0](), fs[1]());\n",
+        ) ==
+            Ok("hi a hi b\n"),
+    )
+    assert(
+        run(
+            "let fs = [];\nfor i in [1, 2] {\n    for j in [10, 20] {\n        fs = push(fs, fn() { return i + j; });\n    }\n}\nfor f in fs {\n    print(f());\n}\n",
+        ) ==
+            Ok("11\n21\n12\n22\n"),
+    )
+}
+
+test "while loops run their block afresh" {
+    assert(
+        run(
+            "let fs = [];\nlet i = 0;\nwhile i < 3 {\n    let j = i;\n    fs = push(fs, fn() { return j; });\n    i = i + 1;\n}\nprint(fs[0](), fs[1](), fs[2]());\n",
+        ) ==
+            Ok("0 1 2\n"),
+    )
+    assert(
+        run(
+            "let fs = [];\nlet i = 0;\nwhile i < 3 {\n    fs = push(fs, fn() { return i; });\n    i = i + 1;\n}\nprint(fs[0](), fs[1](), fs[2]());\n",
+        ) ==
+            Ok("3 3 3\n"),
+    )
+}
+
+test "for loops" {
+    assert(
+        run("let total = 0;\nfor x in [1, 2, 3] {\n    total = total + x;\n}\nprint(total);") == Ok("6\n"),
+    )
+    assert(
+        run("let xs = [1, 2];\nfor x in xs {\n    xs = push(xs, x * 10);\n}\nprint(xs);") ==
+            Ok("[1, 2, 10, 20]\n"),
+    )
+    assert(run("for c in \"abc\" { }") == Err("1:1: `for` needs a list, got string"))
+    assert(run("for x in [] {\n    print(x);\n}\nprint(\"done\");") == Ok("done\n"))
+    assert(run("for i in range(0, 3) {\n    print(i);\n}") == Ok("0\n1\n2\n"))
+}
+
+test "recursion and early returns" {
+    assert(
+        run(
+            "fn fact(n) {\n    if n <= 1 {\n        return 1;\n    }\n    return n * fact(n - 1);\n}\nprint(fact(10));",
+        ) ==
+            Ok("3628800\n"),
+    )
+    assert(
+        run(
+            "fn fib(n) {\n    if n < 2 {\n        return n;\n    }\n    return fib(n - 1) + fib(n - 2);\n}\nprint(fib(15));",
+        ) ==
+            Ok("610\n"),
+    )
+    assert(
+        run(
+            "fn find(xs, target) {\n    let i = 0;\n    while i < len(xs) {\n        if xs[i] == target {\n            return i;\n        }\n        i = i + 1;\n    }\n    return -1;\n}\nprint(find([4, 5, 6], 6), find([4, 5, 6], 7));\n",
+        ) ==
+            Ok("2 -1\n"),
+    )
+    assert(
+        run(
+            "fn first_even(xs) {\n    for x in xs {\n        if x % 2 == 0 {\n            return x;\n        }\n    }\n}\nprint(first_even([1, 3, 4, 6]), first_even([1]));\n",
+        ) ==
+            Ok("4 nil\n"),
+    )
+}
+
+test "calls check their arguments" {
+    assert(run("fn f(a, b) { return a; }\nprint(f(1));") == Err("2:8: expected 2 arguments, got 1"))
+    assert(
+        run("let g = fn(x) { return x; };\nprint(g(1, 2));") == Err("2:8: expected 1 argument, got 2"),
+    )
+    assert(run("fn h() { }\nh(1);") == Err("2:2: expected 0 arguments, got 1"))
+    assert(run("let n = 5;\nn(1);") == Err("2:2: cannot call int"))
+    assert(run("print(\"x\")(1);") == Err("x\n1:11: cannot call nil"))
+    assert(run("let n = 5;\nn(print(\"arg\"));") == Err("arg\n2:2: cannot call int"))
+}
+
+test "indexing errors" {
+    assert(run("print([1, 2, 3][3]);") == Err("1:16: index 3 is out of range for length 3"))
+    assert(run("print(\"abc\"[-1]);") == Err("1:12: index -1 is out of range for length 3"))
+    assert(run("print([1][\"0\"]);") == Err("1:10: index must be an int, got string"))
+    assert(run("print(5[0]);") == Err("1:8: cannot index int"))
+    assert(run("print([][0]);") == Err("1:9: index 0 is out of range for length 0"))
+}
+
+test "builtins" {
+    assert(run("print(len([1, 2, 3]), len(\"\"), len(\"héllo\"), len([[]]));") == Ok("3 0 5 1\n"))
+    assert(run("let xs = [1];\nlet ys = push(xs, 2);\nprint(xs, ys);") == Ok("[1] [1, 2]\n"))
+    assert(
+        run("print(str(12) + str(true) + str(nil) + str(\"s\") + str([\"s\"]));") ==
+            Ok("12truenils[\"s\"]\n"),
+    )
+    assert(
+        run("print(range(2, 5), range(3, 3), range(5, 2), range(-2, 0));") ==
+            Ok("[2, 3, 4] [] [] [-2, -1]\n"),
+    )
+    assert(run("print(len(5));") == Err("1:10: `len` needs a list or a string, got int"))
+    assert(run("print(push(\"a\", 1));") == Err("1:11: `push` needs a list, got string"))
+    assert(run("print(range(1, \"5\"));") == Err("1:12: `range` needs ints, got string"))
+    assert(run("print(range(true, 5));") == Err("1:12: `range` needs ints, got bool"))
+    assert(run("print(len());") == Err("1:10: expected 1 argument, got 0"))
+    assert(run("print(push([1]));") == Err("1:11: expected 2 arguments, got 1"))
+    assert(run("print(str(1, 2));") == Err("1:10: expected 1 argument, got 2"))
+}
+
+test "runtime errors keep the output before them" {
+    assert(
+        run("print(1);\nprint(2);\nprint([1][5]);\nprint(3);") ==
+            Err("1\n2\n3:10: index 5 is out of range for length 1"),
+    )
+    assert(
+        run("fn f(x) {\n    print(\"in f\");\n    return x / 0;\n}\nprint(\"start\");\nf(1);") ==
+            Err("start\nin f\n3:14: division by zero"),
+    )
+}
+
+test "formatting statements" {
+    assert(
+        format_source(
+            "# a comment\nlet   x=1;fn add( a,b )\{return a+b;}\nif x>0\{print( \"pos\" );}else if x<0 { print(\"neg\"); } else \{print(\"zero\");}\nwhile false { }\nfor i in range(0,2) { x = x + i; }\n{ let y = [1,2 , 3]; print(y[0]); }\nfn nothing() { return; }\nprint(add(x, 2));\n",
+        ) ==
+            Ok(
+                "let x = 1;\nfn add(a, b) {\n    return a + b;\n}\nif x > 0 {\n    print(\"pos\");\n} else if x < 0 {\n    print(\"neg\");\n} else {\n    print(\"zero\");\n}\nwhile false {\n}\nfor i in range(0, 2) {\n    x = x + i;\n}\n{\n    let y = [1, 2, 3];\n    print(y[0]);\n}\nfn nothing() {\n    return;\n}\nprint(add(x, 2));\n",
+            ),
+    )
+    assert(format_source("if a { } else { if b { } }") == Ok("if a {\n} else if b {\n}\n"))
+    assert(
+        format_source("if a { } else { if b { } print(1); }") ==
+            Ok("if a {\n} else {\n    if b {\n    }\n    print(1);\n}\n"),
+    )
+    assert(
+        format_source("if a { while b { if c { d = 1; } else { } } }") ==
+            Ok(
+                "if a {\n    while b {\n        if c {\n            d = 1;\n        } else {\n        }\n    }\n}\n",
+            ),
+    )
+    assert(format_source("") == Ok(""))
+    assert(format_source("# only a comment\n") == Ok(""))
+}
+
+test "formatting function literals" {
+    assert(
+        format_source(
+            "let f = fn(a) { let g = fn() { return a; }; return g; };\nprint(apply(fn(x) { return x * 2; }, 3));",
+        ) ==
+            Ok(
+                "let f = fn(a) {\n    let g = fn() {\n        return a;\n    };\n    return g;\n};\nprint(apply(fn(x) {\n    return x * 2;\n}, 3));\n",
+            ),
+    )
+    assert(
+        format_source("if c { h(fn() { k(); }); }") ==
+            Ok("if c {\n    h(fn() {\n        k();\n    });\n}\n"),
+    )
+    assert(format_source("fn() {}(1);") == Ok("fn() {\n}(1);\n"))
+}
+
+test "formatting keeps needed parentheses" {
+    assert(format_source("print(10 - (4 - 3));") == Ok("print(10 - (4 - 3));\n"))
+    assert(
+        format_source(
+            "print(a - (b + c), a + (b - c), (a - b) + c, a / (b * c), a * (b / c), a % (b % c));",
+        ) ==
+            Ok(
+                "print(a - (b + c), a + (b - c), a - b + c, a / (b * c), a * (b / c), a % (b % c));\n",
+            ),
+    )
+    assert(
+        format_source(
+            "print(a - b - (c - d), (a / b) / c, a / (b / c), (a and b) and (c and d));",
+        ) ==
+            Ok("print(a - b - (c - d), a / b / c, a / (b / c), a and b and (c and d));\n"),
+    )
+}
+
+test "formatting parenthesizes ** and comparisons by their grouping" {
+    assert(
+        format_source("print((2 ** 3) ** 2, 2 ** (3 ** 2));") == Ok("print((2 ** 3) ** 2, 2 ** 3 ** 2);\n"),
+    )
+    assert(
+        format_source("print((a < b) == c, a == (b < c), (a == b) != (c == d));") ==
+            Ok("print((a < b) == c, a == (b < c), (a == b) != (c == d));\n"),
+    )
+    assert(
+        format_source("print(a and (b and c), (a or b) or c, (a or b) and c, a or (b and c));") ==
+            Ok("print(a and (b and c), a or b or c, (a or b) and c, a or b and c);\n"),
+    )
+    assert(
+        format_source("print(2 ** (-1), (-2) ** 2, -(2 ** 2), 2 ** -x);") ==
+            Ok("print(2 ** -1, (-2) ** 2, -2 ** 2, 2 ** -x);\n"),
+    )
+}
+
+test "formatting drops needless parentheses" {
+    assert(
+        format_source("print(((1 + 2)) * 3, (a) + (b), f((x)), (f)(x), (xs)[0], -(x), not (x));") ==
+            Ok("print((1 + 2) * 3, a + b, f(x), f(x), xs[0], -x, not x);\n"),
+    )
+    assert(
+        format_source(
+            "print((a * b) + c, a + (b * c), (-a) * b, -(a * b), (not a) and b, not (a and b));",
+        ) ==
+            Ok("print(a * b + c, a + b * c, -a * b, -(a * b), not a and b, not (a and b));\n"),
+    )
+    assert(
+        format_source("print(-(-x), not (not y), (a ** b)[0], (f(x))(y), a * (not b));") ==
+            Ok("print(--x, not not y, (a ** b)[0], f(x)(y), a * (not b));\n"),
+    )
+    assert(
+        format_source("print([x, (y)], (fn() { })(), (-a)[0]);") ==
+            Ok("print([x, y], fn() {\n}(), (-a)[0]);\n"),
+    )
+}
+
+test "formatting literals" {
+    assert(
+        format_source("print(\"tab\\there\", \"a\\\\b\", \"q\\\"q\", \"line\\nbreak\", \"\");") ==
+            Ok("print(\"tab\\there\", \"a\\\\b\", \"q\\\"q\", \"line\\nbreak\", \"\");\n"),
+    )
+    assert(format_source("print(\"a\tb\", \"c\nd\");") == Ok("print(\"a\\tb\", \"c\\nd\");\n"))
+    assert(
+        format_source("print(007, -0, true, false, nil, []);") ==
+            Ok("print(7, -0, true, false, nil, []);\n"),
+    )
+}
+
+test "formatting reports syntax errors only" {
+    assert(format_source("print(1 +);") == Err("1:10: expected an expression, found `)`"))
+    assert(format_source("let s = \"x\ny\" @") == Err("2:4: unexpected character `@`"))
+    assert(
+        format_source("print(1 < 2 > 3);") == Err("1:13: comparison operators cannot be chained"),
+    )
+    assert(format_source("print(undefined_thing);") == Ok("print(undefined_thing);\n"))
+    assert(format_source("return 5;") == Ok("return 5;\n"))
+}
+
+test "formatting keeps the meaning of expressions" for seed: Int in 0..1000000 {
+    var rng = Rng { state: seed }
+    let number = rng.int_expr(3)
+    let truth = rng.bool_expr(3)
+    let full = "print(${number.full}, ${truth.full});"
+    let minimal = "print(${number.minimal}, ${truth.minimal});\n"
+    let output = "${number.number} ${truth.truth}\n"
+    assert(run(full) == Ok(output))
+    assert(format_source(full) == Ok(minimal))
+    assert(format_source(minimal) == Ok(minimal))
+    assert(run(minimal) == Ok(output))
+}
+
+test "division and remainder round down" for a: Int in -60..60, b: Int in -12..12 requires b != 0 {
+    let q = floor_div(a: a, b: b)
+    assert(run("print(${a} / ${b}, ${a} % ${b});") == Ok("${q} ${a - b * q}\n"))
+}

@@ -1,0 +1,144 @@
+/// The most digits an amount may have before the decimal point.
+const MAX_DIGITS: Int = 9
+
+/// The known currencies and the number of decimals of each.
+const CURRENCIES: List[(String, Int)] = [
+    ("USD", 2),
+    ("EUR", 2),
+    ("GBP", 2),
+    ("CHF", 2),
+    ("JPY", 0),
+    ("KWD", 3),
+]
+
+/// Why an amount couldn't be parsed.
+pub enum AmountError {
+    Malformed,
+    Grouping,
+    LeadingZero,
+    TooManyDecimals(allowed: Int),
+    TooLarge,
+}
+
+/// The number of decimals of the currency `code`, or None if the code isn't known.
+pub fn decimals_of(code: String) -> Option[Int] {
+    CURRENCIES.find(fn(c) => c.0 == code).map(fn(c) => c.1)
+}
+
+/// 10 to the power `n`.
+fn pow10(n: Int) -> Int {
+    var result = 1
+    for _ in 0..n {
+        result *= 10
+    }
+    result
+}
+
+fn ascii_digits(text: String) -> Bool {
+    text.chars().all(fn(c) => c.is_digit())
+}
+
+/// The value of a string of ASCII digits; 0 for the empty string.
+fn digits_value(text: String) -> Int {
+    text.chars().fold(0, fn(acc, c) => acc * 10 + c.to_digit().expect("an ASCII digit"))
+}
+
+/// Parses an amount with at most `decimals` decimals into minor units.
+pub fn parse_amount(text: String, decimals: Int) -> Result[Int, AmountError] {
+    let negative = text.starts_with("-")
+    let body = if text.starts_with("-") || text.starts_with("+") {
+        text.slice(start: 1, end: text.len())
+    } else {
+        text
+    }
+    let parts = body.split(".")
+    let well_formed = !body.is_empty() &&
+        body.chars().all(fn(c) => c.is_digit() || c == ',' || c == '.') &&
+        parts.len() <= 2
+    if !well_formed {
+        return Err(AmountError.Malformed)
+    }
+    let whole = parts[0]
+    let fraction = if parts.len() == 2 { parts[1] } else { "" }
+    if whole.is_empty() || (parts.len() == 2 && (fraction.is_empty() || fraction.contains(","))) {
+        return Err(AmountError.Malformed)
+    }
+    if whole.contains(",") {
+        let groups = whole.split(",")
+        let first_ok = groups[0].len() >= 1 && groups[0].len() <= 3
+        let rest_ok = groups.skip(1).all(fn(g) => g.len() == 3)
+        if !first_ok || !rest_ok {
+            return Err(AmountError.Grouping)
+        }
+    }
+    let digits = whole.replace(old: ",", new: "")
+    if digits.len() > 1 && digits.starts_with("0") {
+        return Err(AmountError.LeadingZero)
+    }
+    if fraction.len() > decimals {
+        return Err(AmountError.TooManyDecimals(allowed: decimals))
+    }
+    if digits.len() > MAX_DIGITS {
+        return Err(AmountError.TooLarge)
+    }
+    let padded = fraction.pad_right(decimals, fill: '0')
+    let value = digits_value(digits) * pow10(decimals) + digits_value(padded)
+    Ok(if negative { -value } else { value })
+}
+
+/// Writes `digits` with a `,` between groups of three, counted from the right.
+fn group_thousands(digits: String) -> String {
+    var out = ""
+    let n = digits.len()
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (n - i) % 3 == 0 {
+            out = out + ","
+        }
+        out = out + "${c}"
+    }
+    out
+}
+
+/// Formats minor units with thousands separators and exactly `decimals` decimals.
+pub fn format_amount(minor: Int, decimals: Int) -> String {
+    let sign = if minor < 0 { "-" } else { "" }
+    let magnitude = if minor < 0 { -minor } else { minor }
+    let unit = pow10(decimals)
+    let whole = group_thousands("${magnitude / unit}")
+    if decimals == 0 {
+        return "${sign}${whole}"
+    }
+    let fraction = "${magnitude % unit}".pad_left(decimals, fill: '0')
+    "${sign}${whole}.${fraction}"
+}
+
+/// Parses an exchange rate such as "1.0843" into millionths; None if it isn't valid.
+pub fn parse_rate(text: String) -> Option[Int] {
+    let parts = text.split(".")
+    if parts.len() > 2 {
+        return None
+    }
+    let whole = parts[0]
+    if whole.is_empty() || whole.len() > 4 || !ascii_digits(whole) {
+        return None
+    }
+    let fraction = if parts.len() == 2 { parts[1] } else { "" }
+    if parts.len() == 2 && (fraction.is_empty() || fraction.len() > 6 || !ascii_digits(fraction)) {
+        return None
+    }
+    let value = digits_value(whole) * 1000000 + digits_value(fraction.pad_right(6, fill: '0'))
+    if value > 0 { Some(value) } else { None }
+}
+
+/// Converts `minor` units at `rate` millionths into target minor units, rounding half to even.
+pub fn convert(minor: Int, from_decimals: Int, to_decimals: Int, rate: Int) -> Int {
+    let magnitude = if minor < 0 { -minor } else { minor }
+    let numerator = magnitude * rate * pow10(to_decimals)
+    let denominator = pow10(from_decimals + 6)
+    var quotient = numerator / denominator
+    let remainder = numerator % denominator
+    if 2 * remainder > denominator || (2 * remainder == denominator && quotient % 2 == 1) {
+        quotient += 1
+    }
+    if minor < 0 { -quotient } else { quotient }
+}

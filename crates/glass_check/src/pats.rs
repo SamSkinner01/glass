@@ -328,7 +328,13 @@ impl<'p> BodyChecker<'p> {
         let mut fres = Vec::new();
         let builtin = matches!(adt, AdtRef::Option | AdtRef::Result);
         if builtin {
-            if a.fields.len() != 1 || a.rest.is_some() {
+            if a.fields.is_empty() && a.rest.is_some() {
+                // `Err(..)`, by analogy with `Type.Variant(..)`: these hold one value, not fields.
+                let d = self
+                    .err("E0404", a.span, format!("`{vpath}` holds one value, not fields: write `{vpath}(_)` to ignore it"))
+                    .fix(Fix::certain("ignore the value", vec![Edit { span: a.span, replacement: "(_)".into() }]));
+                self.report(d);
+            } else if a.fields.len() != 1 || a.rest.is_some() {
                 let d = self.err("E0404", a.span, format!("`{vpath}(p)` takes exactly one pattern"));
                 self.report(d);
             }

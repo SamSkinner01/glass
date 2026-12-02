@@ -1,0 +1,66 @@
+--- source
+fn value(r: Result[Int, String]) -> Int {
+    match r {
+        Ok(n) => n,
+        Err(..) => 0,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0404",
+    "explain": "glass explain E0404",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(_)",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 4
+              },
+              "start": {
+                "col": 12,
+                "line": 4
+              }
+            }
+          }
+        ],
+        "title": "ignore the value"
+      }
+    ],
+    "labels": [],
+    "message": "`Err` holds one value, not fields: write `Err(_)` to ignore it",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        Err(..) => 0,",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 4
+      },
+      "start": {
+        "col": 12,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0404]: `Err` holds one value, not fields: write `Err(_)` to ignore it
+ --> case.gls:4:12
+  |
+4 |         Err(..) => 0,
+  |            ^^^^
+  |
+  = fix: ignore the value: `(_)`
+--- after certain fixes
+fn value(r: Result[Int, String]) -> Int {
+    match r {
+        Ok(n) => n,
+        Err(_) => 0,
+    }
+}

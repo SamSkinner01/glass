@@ -1,0 +1,87 @@
+/// A warehouse. Orders are filled from warehouses with a lower priority number first.
+pub struct Warehouse {
+    code: String,
+    priority: Int,
+}
+
+/// The warehouses, in priority order, and how much of each SKU each one holds. Every stored
+/// quantity is positive: a SKU whose quantity at a warehouse reaches 0 is dropped there.
+pub struct Inventory {
+    warehouses: List[Warehouse],
+    levels: Map[String, Map[String, Int]],
+}
+
+impl Inventory {
+    /// No warehouses and no stock.
+    pub fn empty() -> Self {
+        Inventory { warehouses: [], levels: [:] }
+    }
+
+    /// Whether a warehouse with this code exists.
+    pub fn has_warehouse(self, code: String) -> Bool {
+        self.warehouses.any(fn(w) => w.code == code)
+    }
+
+    /// The code of the warehouse that has this priority, if any.
+    pub fn priority_owner(self, priority: Int) -> Option[String] {
+        self.warehouses.find(fn(w) => w.priority == priority).map(fn(w) => w.code)
+    }
+
+    /// Adds a warehouse, keeping the list in priority order.
+    pub fn add_warehouse(var self, warehouse: Warehouse) {
+        self.warehouses = (self.warehouses + [warehouse]).sorted_by(fn(w) => w.priority)
+    }
+
+    /// The warehouse codes in priority order.
+    pub fn codes(self) -> List[String] {
+        self.warehouses.map(fn(w) => w.code)
+    }
+
+    /// How much of `sku` the warehouse `code` holds; 0 when it holds none.
+    pub fn on_hand(self, code: String, sku: String) -> Int {
+        match self.levels.get(code) {
+            Some(at) => at.get(sku).unwrap_or(0),
+            None => 0,
+        }
+    }
+
+    /// How much of `sku` all the warehouses hold together.
+    pub fn total(self, sku: String) -> Int {
+        self.codes().map(fn(code) => self.on_hand(code: code, sku: sku)).sum()
+    }
+
+    /// The SKUs the warehouse `code` holds, sorted.
+    pub fn skus_at(self, code: String) -> List[String] {
+        match self.levels.get(code) {
+            Some(at) => at.keys().sorted(),
+            None => [],
+        }
+    }
+
+    /// Adds `qty` of `sku` at the warehouse `code`.
+    pub fn put(var self, code: String, sku: String, qty: Int)
+        requires qty > 0
+    {
+        var at = self.levels.get(code).unwrap_or([:])
+        at.update(key: sku, default: 0, fn(n) => n + qty)
+        self.levels[code] = at
+    }
+
+    /// Takes `qty` of `sku` from the warehouse `code`, which must hold at least that much.
+    pub fn take(var self, code: String, sku: String, qty: Int)
+        requires qty > 0, self.on_hand(code: code, sku: sku) >= qty
+    {
+        var at = self.levels[code]
+        let left = at[sku] - qty
+        if left == 0 {
+            at.remove(sku)
+        } else {
+            at[sku] = left
+        }
+        if at.is_empty() {
+            self.levels.remove(code)
+        } else {
+            self.levels[code] = at
+        }
+    }
+}

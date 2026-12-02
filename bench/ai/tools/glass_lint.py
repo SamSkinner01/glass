@@ -145,6 +145,9 @@ def split_top(text):
 # Signatures
 # ---------------------------------------------------------------------------
 
+# A name not read as a field (`.name`); a range bound (`1..name`) is still a use.
+NOT_FIELD = r"(?<!\w)(?:(?<=\.\.)|(?<!\.))"
+
 G = "<generic>"
 FN = "<fn>"
 
@@ -291,7 +294,7 @@ def lint_text(src, extra_srcs=()):
         if name.startswith("_"):
             continue
         after = masked[m.end():]
-        uses = re.findall(rf"(?<![.\w]){re.escape(name)}\b(?!\s*:(?!:))", after)
+        uses = re.findall(rf"{NOT_FIELD}{re.escape(name)}\b(?!\s*:(?!:))", after)
         if not uses:
             warn(m.start(), f"`{name}` is never used (E0504)")
         if m.group(1) == "var":
@@ -305,7 +308,7 @@ def lint_text(src, extra_srcs=()):
     for m in re.finditer(r"\blet\s+\(([^)]*)\)\s*=", masked):
         for name in [x.strip() for x in m.group(1).split(",")]:
             if re.fullmatch(IDENT, name) and not name.startswith("_"):
-                if not re.search(rf"(?<![.\w]){re.escape(name)}\b", masked[m.end():]):
+                if not re.search(rf"{NOT_FIELD}{re.escape(name)}\b", masked[m.end():]):
                     warn(m.start(), f"`{name}` is never used (E0504)")
 
     # for-loop bindings
@@ -321,12 +324,12 @@ def lint_text(src, extra_srcs=()):
         for nm in names:
             if nm.startswith("_") or nm in KEYWORDS:
                 continue
-            if not re.search(rf"(?<![.\w]){re.escape(nm)}\b", body):
+            if not re.search(rf"{NOT_FIELD}{re.escape(nm)}\b", body):
                 warn(m.start(), f"loop variable `{nm}` is never used (E0504)")
 
     # Lambda parameters
     for m in re.finditer(r"\bfn\s*\(([^()]*)\)\s*=>", masked):
-        names = [re.match(rf"\s*({IDENT})", p).group(1) for p in m.group(1).split(",") if re.match(rf"\s*{IDENT}", p)]
+        names = [re.match(rf"\s*({IDENT})", p).group(1) for p in split_top(m.group(1)) if re.match(rf"\s*{IDENT}", p)]
         j = m.end()
         while j < len(masked) and masked[j] in " \t":
             j += 1
@@ -351,7 +354,7 @@ def lint_text(src, extra_srcs=()):
         for nm in names:
             if nm == "_" or nm.startswith("_"):
                 continue
-            if not re.search(rf"(?<![.\w]){re.escape(nm)}\b", body):
+            if not re.search(rf"{NOT_FIELD}{re.escape(nm)}\b", body):
                 warn(m.start(), f"lambda parameter `{nm}` is never used; name it `_` (E0504)")
 
     # Docs on pub items
@@ -365,7 +368,14 @@ def lint_text(src, extra_srcs=()):
             if j < 0 or not lines[j].strip().startswith("///"):
                 warns.append((i + 1, "`pub` item without a `///` doc comment (W0104)"))
         if re.match(r"^\s*-[^>=]", ml) and not re.match(r"^\s*->", ml):
-            warns.append((i + 1, "line starts with `-` (E0009)"))
+            # Like the parser: only a statement after another statement in its block. A
+            # line after an opening bracket, a comma or an operator isn't a statement start.
+            j = i - 1
+            while j >= 0 and mlines[j].strip() == "":
+                j -= 1
+            prev = mlines[j].rstrip() if j >= 0 else "{"
+            if not prev.endswith(("{", "(", "[", ",", "=", ">", "|", "&", "+", "-", "*", "/", "%", ":", "!", "<")):
+                warns.append((i + 1, "line starts with `-` (E0009)"))
 
     for m in re.finditer(r"\.unwrap\s*\(", masked):
         warn(m.start(), "`.unwrap()` doesn't exist; use `.expect(\"why\")`")

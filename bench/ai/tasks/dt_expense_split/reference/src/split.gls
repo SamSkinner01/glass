@@ -1,0 +1,569 @@
+use money.{AmountError, convert, decimals_of, format_amount, parse_amount, parse_rate}
+
+/// One expense line of the ledger, converted and shared.
+pub struct Expense {
+    line: Int,
+    date: String,
+    payer: String,
+    amount: Int,
+    currency: String,
+    converted: Int,
+    shares: List[(String, Int)],
+    description: String,
+}
+
+/// A whole ledger after parsing.
+pub struct Ledger {
+    members: List[String],
+    settlement: String,
+    expenses: List[Expense],
+}
+
+/// One payment of the settlement: `debtor` pays `creditor` `amount` settlement minor units.
+pub struct Transfer {
+    debtor: String,
+    creditor: String,
+    amount: Int,
+}
+
+/// Why a ledger was rejected: `line` is 1-based, or 0 for a problem that isn't on a line.
+pub struct LedgerError {
+    line: Int,
+    message: String,
+}
+
+/// The participants of one expense and their weights, in the order the sharing field lists them.
+struct Participants {
+    names: List[String],
+    weights: List[Int],
+}
+
+fn fail[T](line: Int, message: String) -> Result[T, LedgerError] {
+    Err(LedgerError { line, message })
+}
+
+/// Splits `amount` among the named weights by the largest-remainder method.
+pub fn split_amount(amount: Int, weights: List[(String, Int)]) -> List[(String, Int)] {
+    if amount < 0 {
+        return split_amount(amount: -amount, weights: weights).map(fn(s) => (s.0, -s.1))
+    }
+    let total = weights.map(fn(w) => w.1).sum()
+    var shares = weights.map(fn(w) => amount * w.1 / total)
+    let remainders = weights.map(fn(w) => amount * w.1 % total)
+    let left = amount - shares.sum()
+    let order = (0..weights.len()).to_list().sorted_by(fn(i) => (-remainders[i], weights[i].0))
+    for i in order.take(left) {
+        shares[i] += 1
+    }
+    var result: List[(String, Int)] = []
+    for (i, w) in weights.enumerate() {
+        result.push((w.0, shares[i]))
+    }
+    result
+}
+
+fn ascii_digits(text: String) -> Bool {
+    !text.is_empty() && text.chars().all(fn(c) => c.is_digit())
+}
+
+fn valid_name(name: String) -> Bool {
+    let cs = name.chars()
+    let allowed = cs.all(fn(c) => (c >= 'a' && c <= 'z') || c.is_digit())
+    name.len() >= 1 && name.len() <= 10 && allowed && cs[0] >= 'a' && cs[0] <= 'z'
+}
+
+fn days_in_month(year: Int, month: Int) -> Int {
+    if month == 2 {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        return if leap { 29 } else { 28 }
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+}
+
+fn number(text: String) -> Int {
+    text.parse_int().expect("ASCII digits")
+}
+
+fn valid_date(text: String) -> Bool {
+    if text.len() != 10 ||
+        text.slice(start: 4, end: 5) != "-" ||
+        text.slice(start: 7, end: 8) != "-" {
+        return false
+    }
+    let y = text.slice(start: 0, end: 4)
+    let m = text.slice(start: 5, end: 7)
+    let d = text.slice(start: 8, end: 10)
+    if !ascii_digits(y) || !ascii_digits(m) || !ascii_digits(d) {
+        return false
+    }
+    let year = number(y)
+    let month = number(m)
+    let day = number(d)
+    year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days_in_month(year: year, month: month)
+}
+
+fn weight_value(value: String) -> Option[Int] {
+    if value.len() > 6 || !ascii_digits(value) || number(value) == 0 {
+        return None
+    }
+    Some(number(value))
+}
+
+fn percent_value(value: String) -> Option[Int] {
+    let parts = value.split(".")
+    if parts.len() > 2 || parts[0].len() > 3 || !ascii_digits(parts[0]) {
+        return None
+    }
+    var points = number(parts[0]) * 100
+    if parts.len() == 2 {
+        let fraction = parts[1]
+        if fraction.len() > 2 || !ascii_digits(fraction) {
+            return None
+        }
+        points += number(fraction.pad_right(2, fill: '0'))
+    }
+    if points > 0 && points <= 10000 { Some(points) } else { None }
+}
+
+fn exact_value(value: String, amount: Int, decimals: Int) -> Option[Int] {
+    let part = match parse_amount(value, decimals: decimals) {
+        Ok(p) => p,
+        Err(_) => return None,
+    }
+    if part == 0 || (part < 0) != (amount < 0) {
+        return None
+    }
+    Some(if part < 0 { -part } else { part })
+}
+
+fn reason(error: AmountError) -> String {
+    match error {
+        AmountError.Malformed => "not a number",
+        AmountError.Grouping => "misplaced thousands separator",
+        AmountError.LeadingZero => "leading zero",
+        AmountError.TooManyDecimals(allowed) => "at most ${allowed} decimals",
+        AmountError.TooLarge => "more than 9 digits before the decimal point",
+    }
+}
+
+fn parse_members(line: String, number: Int) -> Result[List[String], LedgerError] {
+    let words = line.split_whitespace()
+    if words[0] != "members" {
+        return fail(number, message: "expected a members line")
+    }
+    if words.len() == 1 {
+        return fail(number, message: "no members")
+    }
+    var members: List[String] = []
+    for name in words.skip(1) {
+        if !valid_name(name) {
+            return fail(number, message: "invalid name \"${name}\"")
+        }
+        if members.contains(name) {
+            return fail(number, message: "duplicate member \"${name}\"")
+        }
+        members.push(name)
+    }
+    Ok(members)
+}
+
+/// Checks that `name` is a current member: one of `everyone` who hasn't left.
+fn check_member(
+    name: String,
+    everyone: List[String],
+    current: List[String],
+    number: Int,
+) -> Result[(), LedgerError] {
+    if current.contains(name) {
+        return Ok(())
+    }
+    if everyone.contains(name) {
+        return fail(number, message: "member \"${name}\" has left")
+    }
+    fail(number, message: "unknown member \"${name}\"")
+}
+
+fn check_name(
+    name: String,
+    everyone: List[String],
+    current: List[String],
+    seen: List[String],
+    number: Int,
+) -> Result[(), LedgerError] {
+    check_member(name, everyone: everyone, current: current, number: number)?
+    if seen.contains(name) {
+        return fail(number, message: "duplicate participant \"${name}\"")
+    }
+    Ok(())
+}
+
+fn parse_sharing(
+    field: String,
+    number: Int,
+    everyone: List[String],
+    current: List[String],
+    amount: Int,
+    code: String,
+) -> Result[Participants, LedgerError] {
+    let words = field.split_whitespace()
+    let mode = words.first().unwrap_or("")
+    if mode != "equal" && mode != "weights" && mode != "percent" && mode != "exact" {
+        return fail(number, message: "unknown split mode \"${mode}\"")
+    }
+    let items = words.skip(1)
+    var names: List[String] = []
+    var weights: List[Int] = []
+    if mode == "equal" {
+        let listed = if items.is_empty() { current } else { items }
+        for name in listed {
+            check_name(name, everyone: everyone, current: current, seen: names, number: number)?
+            names.push(name)
+            weights.push(1)
+        }
+        return Ok(Participants { names, weights })
+    }
+    if items.is_empty() {
+        return fail(number, message: "no participants")
+    }
+    let decimals = decimals_of(code).expect("a known currency")
+    for item in items {
+        let colon = match item.index_of(":") {
+            Some(p) => p,
+            None => return fail(number, message: "invalid share \"${item}\""),
+        }
+        let name = item.slice(start: 0, end: colon)
+        let value = item.slice(start: colon + 1, end: item.len())
+        check_name(name, everyone: everyone, current: current, seen: names, number: number)?
+        let weight = if mode == "weights" {
+            weight_value(value)
+        } else if mode == "percent" {
+            percent_value(value)
+        } else {
+            exact_value(value, amount: amount, decimals: decimals)
+        }
+        match weight {
+            Some(w) => {
+                names.push(name)
+                weights.push(w)
+            },
+            None => return fail(number, message: "invalid share \"${item}\""),
+        }
+    }
+    let total = weights.sum()
+    if mode == "percent" && total != 10000 {
+        return fail(
+            number,
+            message: "percentages add up to ${format_amount(minor: total, decimals: 2)}, not 100",
+        )
+    }
+    let magnitude = if amount < 0 { -amount } else { amount }
+    if mode == "exact" && total != magnitude {
+        let signed = if amount < 0 { -total } else { total }
+        let got = format_amount(minor: signed, decimals: decimals)
+        let want = format_amount(minor: amount, decimals: decimals)
+        return fail(number, message: "exact shares add up to ${got} ${code}, not ${want} ${code}")
+    }
+    Ok(Participants { names, weights })
+}
+
+fn parse_expense(
+    line: String,
+    number: Int,
+    ledger: Ledger,
+    current: List[String],
+    rates: Map[String, Int],
+) -> Result[Expense, LedgerError] {
+    let pieces = line.split("|")
+    if pieces.len() < 5 {
+        return fail(number, message: "expected 5 fields, found ${pieces.len()}")
+    }
+    let date = pieces[0].trim()
+    let payer = pieces[1].trim()
+    let amount_field = pieces[2].trim()
+    let sharing = pieces[3].trim()
+    let description = pieces.skip(4).join("|").trim()
+    if !valid_date(date) {
+        return fail(number, message: "invalid date \"${date}\"")
+    }
+    match ledger.expenses.last() {
+        Some(previous) if date < previous.date => {
+            return fail(number, message: "date ${date} is before ${previous.date}")
+        },
+        _ => {},
+    }
+    check_member(payer, everyone: ledger.members, current: current, number: number)?
+    let words = amount_field.split_whitespace()
+    if words.len() != 2 {
+        return fail(number, message: "invalid amount field \"${amount_field}\"")
+    }
+    let text = words[0]
+    let code = words[1]
+    let decimals = match decimals_of(code) {
+        Some(d) => d,
+        None => return fail(number, message: "unknown currency \"${code}\""),
+    }
+    let amount = match parse_amount(text, decimals: decimals) {
+        Ok(a) => a,
+        Err(e) => return fail(number, message: "invalid amount \"${text}\": ${reason(e)}"),
+    }
+    if amount == 0 {
+        return fail(number, message: "amount must not be zero")
+    }
+    let target = decimals_of(ledger.settlement).expect("a known currency")
+    let converted = if code == ledger.settlement {
+        amount
+    } else {
+        match rates.get(code) {
+            Some(rate) => convert(
+                minor: amount,
+                from_decimals: decimals,
+                to_decimals: target,
+                rate: rate,
+            ),
+            None => return fail(number, message: "no rate for ${code}"),
+        }
+    }
+    let participants = parse_sharing(
+        field: sharing,
+        number: number,
+        everyone: ledger.members,
+        current: current,
+        amount: amount,
+        code: code,
+    )?
+    let shares = split_amount(
+        amount: converted,
+        weights: participants.names.zip(participants.weights),
+    )
+    Ok(
+        Expense {
+            line: number,
+            date,
+            payer,
+            amount,
+            currency: code,
+            converted,
+            shares,
+            description,
+        },
+    )
+}
+
+/// The code and rate of a `rate CODE VALUE` line.
+fn parse_rate_line(line: String, number: Int) -> Result[(String, Int), LedgerError] {
+    let words = line.split_whitespace()
+    if words.len() != 3 {
+        return fail(number, message: "invalid rate line \"${line}\"")
+    }
+    let code = words[1]
+    if decimals_of(code).is_none() {
+        return fail(number, message: "unknown currency \"${code}\"")
+    }
+    match parse_rate(words[2]) {
+        Some(rate) => Ok((code, rate)),
+        None => fail(number, message: "invalid rate \"${words[2]}\" for ${code}"),
+    }
+}
+
+/// The name of a `join NAME` or `leave NAME` line, and whether the member joins.
+fn parse_membership(
+    line: String,
+    number: Int,
+    ledger: Ledger,
+    current: List[String],
+) -> Result[(String, Bool), LedgerError] {
+    let words = line.split_whitespace()
+    if words.len() != 2 {
+        return fail(number, message: "invalid ${words[0]} line \"${line}\"")
+    }
+    let name = words[1]
+    if words[0] == "leave" {
+        check_member(name, everyone: ledger.members, current: current, number: number)?
+        if current.len() == 1 {
+            return fail(number, message: "no members")
+        }
+        return Ok((name, false))
+    }
+    if !valid_name(name) {
+        return fail(number, message: "invalid name \"${name}\"")
+    }
+    if current.contains(name) {
+        return fail(number, message: "duplicate member \"${name}\"")
+    }
+    Ok((name, true))
+}
+
+/// Reads, converts and shares every expense of the ledger.
+pub fn parse_ledger(
+    text: String,
+    rates: Map[String, String],
+    settlement: String,
+) -> Result[Ledger, LedgerError] {
+    if decimals_of(settlement).is_none() {
+        return fail(0, message: "unknown currency \"${settlement}\"")
+    }
+    var parsed: Map[String, Int] = [:]
+    for entry in rates.entries() {
+        if decimals_of(entry.key).is_none() {
+            return fail(0, message: "unknown currency \"${entry.key}\"")
+        }
+        match parse_rate(entry.value) {
+            Some(rate) => parsed[entry.key] = rate,
+            None => return fail(0, message: "invalid rate \"${entry.value}\" for ${entry.key}"),
+        }
+    }
+    var ledger = Ledger { members: [], settlement, expenses: [] }
+    var current: List[String] = []
+    var seen_members = false
+    for (i, raw) in text.split("\n").enumerate() {
+        let number = i + 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        if !seen_members {
+            ledger.members = parse_members(line, number: number)?
+            current = ledger.members
+            seen_members = true
+            continue
+        }
+        let first = line.split_whitespace()[0]
+        if first == "join" || first == "leave" {
+            let (name, joins) = parse_membership(
+                line,
+                number: number,
+                ledger: ledger,
+                current: current,
+            )?
+            if joins && !ledger.members.contains(name) {
+                ledger.members.push(name)
+            }
+            let before = current
+            current = ledger.members.filter(
+                fn(m) => if m == name { joins } else { before.contains(m) },
+            )
+            continue
+        }
+        if first == "rate" {
+            let (code, rate) = parse_rate_line(line, number: number)?
+            parsed[code] = rate
+            continue
+        }
+        let expense = parse_expense(
+            line,
+            number: number,
+            ledger: ledger,
+            current: current,
+            rates: parsed,
+        )?
+        ledger.expenses.push(expense)
+    }
+    if !seen_members {
+        return fail(0, message: "missing members line")
+    }
+    Ok(ledger)
+}
+
+/// What each member paid and what their shares add up to, in the order of members.
+fn totals(ledger: Ledger) -> List[(String, Int, Int)] {
+    var paid: Map[String, Int] = [:]
+    var owed: Map[String, Int] = [:]
+    for m in ledger.members {
+        paid[m] = 0
+        owed[m] = 0
+    }
+    for e in ledger.expenses {
+        paid[e.payer] += e.converted
+        for (name, share) in e.shares {
+            owed[name] += share
+        }
+    }
+    ledger.members.map(fn(m) => (m, paid[m], owed[m]))
+}
+
+/// Each member's balance in settlement minor units, in the order of members.
+pub fn balances(ledger: Ledger) -> List[(String, Int)] {
+    totals(ledger).map(fn(t) => (t.0, t.1 - t.2))
+}
+
+/// The transfers that bring every balance to zero: exact matches first, then the greedy rule.
+pub fn settle(balances: List[(String, Int)]) -> List[Transfer] {
+    var left = balances
+    var transfers: List[Transfer] = []
+    while true {
+        let debtors = left.filter(fn(b) => b.1 < 0)
+        let creditors = left.filter(fn(b) => b.1 > 0)
+        if debtors.is_empty() || creditors.is_empty() {
+            break
+        }
+        let matched = debtors.filter(fn(d) => creditors.any(fn(c) => c.1 == -d.1))
+        let (d, c) = match matched.min_by(fn(b) => (b.1, b.0)) {
+            Some(d) => (
+                d,
+                creditors.filter(fn(c) => c.1 == -d.1).min_by(fn(c) => c.0).expect("a match"),
+            ),
+            None => (
+                debtors.min_by(fn(b) => (b.1, b.0)).expect("a debtor"),
+                creditors.min_by(fn(b) => (-b.1, b.0)).expect("a creditor"),
+            ),
+        }
+        let amount = (-d.1).min(c.1)
+        left = left.map(fn(b) => {
+            if b.0 == d.0 { (b.0, b.1 + amount) } else if b.0 == c.0 { (b.0, b.1 - amount) } else { b }
+        })
+        transfers.push(Transfer { debtor: d.0, creditor: c.0, amount })
+    }
+    transfers
+}
+
+fn shorten(text: String) -> String {
+    if text.len() <= 24 { text } else { text.slice(start: 0, end: 21) + "..." }
+}
+
+fn signed(minor: Int, decimals: Int) -> String {
+    let text = format_amount(minor: minor, decimals: decimals)
+    if minor > 0 { "+" + text } else { text }
+}
+
+/// The expenses, balances and transfers of the ledger as text.
+pub fn report(
+    text: String,
+    rates: Map[String, String],
+    settlement: String,
+) -> Result[String, LedgerError] {
+    let ledger = parse_ledger(text: text, rates: rates, settlement: settlement)?
+    let d = decimals_of(settlement).expect("a known currency")
+    var lines = ["Expenses in ${settlement}"]
+    var total = 0
+    for e in ledger.expenses {
+        let own = decimals_of(e.currency).expect("a known currency")
+        let original = "${format_amount(minor: e.amount, decimals: own)} ${e.currency}"
+        let converted = format_amount(minor: e.converted, decimals: d)
+        let row = "${e.date}  ${e.payer.pad_right(10)}  ${original.pad_left(16)}  ${converted.pad_left(12)}  ${shorten(e.description)}"
+        lines.push(row.trim_end())
+        total += e.converted
+    }
+    lines.push("Total".pad_right(42) + format_amount(minor: total, decimals: d).pad_left(12))
+    lines.push("")
+    lines.push("Balances in ${settlement}")
+    lines.push(
+        "member".pad_right(10) + "paid".pad_left(12) + "share".pad_left(12) + "balance".pad_left(12),
+    )
+    for (name, paid, owed) in totals(ledger) {
+        let row = name.pad_right(10) +
+            format_amount(minor: paid, decimals: d).pad_left(12) +
+            format_amount(minor: owed, decimals: d).pad_left(12) +
+            signed(minor: paid - owed, decimals: d).pad_left(12)
+        lines.push(row)
+    }
+    lines.push("")
+    lines.push("Transfers in ${settlement}")
+    let transfers = settle(balances(ledger))
+    for t in transfers {
+        lines.push("${t.debtor} pays ${t.creditor} ${format_amount(minor: t.amount, decimals: d)}")
+    }
+    if transfers.is_empty() {
+        lines.push("nothing to settle")
+    }
+    Ok(lines.join("\n") + "\n")
+}

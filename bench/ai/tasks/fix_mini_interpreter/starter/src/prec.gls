@@ -1,0 +1,96 @@
+use syntax.{BinOp}
+
+/// How a chain of operators of the same level groups.
+pub enum Assoc {
+    /// `a - b - c` is `(a - b) - c`.
+    Left,
+    /// `a ** b ** c` is `a ** (b ** c)`.
+    Right,
+    /// `a < b < c` is an error.
+    NonAssoc,
+}
+
+/// The level of `not` and of a `not` expression.
+pub const LEVEL_NOT: Int = 3
+
+/// The level of prefix `-` and of a negation.
+pub const LEVEL_NEG: Int = 7
+
+/// The level of calls, indexing, literals, names and anything in parentheses.
+pub const LEVEL_POSTFIX: Int = 9
+
+/// How tightly a binary operator binds: a higher level binds more tightly.
+pub fn level(op: BinOp) -> Int {
+    match op {
+        BinOp.Or => 1,
+        BinOp.And => 2,
+        BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge => 4,
+        BinOp.Add | BinOp.Sub => 5,
+        BinOp.Mul | BinOp.Div | BinOp.Mod => 6,
+        BinOp.Pow => 8,
+    }
+}
+
+/// How a binary operator groups with others of its level.
+pub fn assoc(op: BinOp) -> Assoc {
+    match op {
+        BinOp.Pow => Assoc.Right,
+        BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge => Assoc.NonAssoc,
+        BinOp.Or | BinOp.And | BinOp.Add | BinOp.Sub | BinOp.Mul | BinOp.Div | BinOp.Mod => {
+            Assoc.Left
+        },
+    }
+}
+
+/// Whether `op` compares two values.
+pub fn is_comparison(op: BinOp) -> Bool {
+    match assoc(op) {
+        Assoc.NonAssoc => true,
+        Assoc.Left | Assoc.Right => false,
+    }
+}
+
+/// Every binary operator.
+fn all_binops() -> List[BinOp] {
+    [
+        BinOp.Or,
+        BinOp.And,
+        BinOp.Eq,
+        BinOp.Ne,
+        BinOp.Lt,
+        BinOp.Le,
+        BinOp.Gt,
+        BinOp.Ge,
+        BinOp.Add,
+        BinOp.Sub,
+        BinOp.Mul,
+        BinOp.Div,
+        BinOp.Mod,
+        BinOp.Pow,
+    ]
+}
+
+/// The binary operator written `text`, if there is one.
+pub fn binop_of(text: String) -> Option[BinOp] {
+    all_binops().find(fn(op) => symbol(op) == text)
+}
+
+/// How a binary operator is written.
+pub fn symbol(op: BinOp) -> String {
+    match op {
+        BinOp.Or => "or",
+        BinOp.And => "and",
+        BinOp.Eq => "==",
+        BinOp.Ne => "!=",
+        BinOp.Lt => "<",
+        BinOp.Le => "<=",
+        BinOp.Gt => ">",
+        BinOp.Ge => ">=",
+        BinOp.Add => "+",
+        BinOp.Sub => "-",
+        BinOp.Mul => "*",
+        BinOp.Div => "/",
+        BinOp.Mod => "%",
+        BinOp.Pow => "**",
+    }
+}

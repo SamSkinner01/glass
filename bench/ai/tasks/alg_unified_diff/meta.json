@@ -1,0 +1,14 @@
+{
+  "id": "alg_unified_diff",
+  "category": "algorithms",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": [
+    "src/linediff.gls"
+  ],
+  "python_files": [
+    "linediff.py"
+  ],
+  "summary": "Line diff (most keeps, then fewest changes, then kind order), unified output that also minimizes hunks for its context, with headings and no-newline markers, a strict multi-file patch applier with numbered errors, and a scaled diffstat; round-trip properties."
+}

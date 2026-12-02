@@ -1,0 +1,310 @@
+use catalog.{Product, parse_tax_class, tax_word}
+use dates.{Date, parse_date}
+use invoices.{Invoice, invoice_number, price_line}
+use inventory.{Warehouse}
+use orders.{Order, OrderLine, OrderStatus, Shipment, format_items, parse_item, shipment_id}
+use store.{State}
+use validate.{
+    parse_digits,
+    parse_priority,
+    parse_quantity,
+    valid_code,
+    valid_customer,
+    valid_order_id,
+    valid_sku,
+}
+
+/// The format version `save` writes.
+pub const VERSION: Int = 1
+
+/// Saves a state as text, one record per line, each line ending with "\n":
+///
+///   fulfillment 1                            the header: the format and its version
+///   product SKU PRICE TAX STATE NAME...      PRICE in cents; STATE `active` or `discontinued`
+///   warehouse CODE PRIORITY
+///   stock CODE SKU QTY
+///   order ID DATE CUSTOMER STATUS ITEMS      STATUS `shipped` or `rejected`
+///   shipment ID ORDER CODE DATE ITEMS
+///   invoice NUMBER ORDER DATE SHIPPING ITEMS SHIPPING in cents
+///
+/// ITEMS is written by `format_items`; an invoice's ITEMS are its lines' SKUs and quantities.
+/// The records come in this order: the header; the products in catalog order; the warehouses
+/// in priority order; a stock record for every SKU a warehouse holds, warehouses in priority
+/// order and SKUs sorted; the orders in the order they were placed; the shipments, then the
+/// invoices, oldest first. The event log isn't saved.
+pub fn save(state: State) -> String {
+    var out = ["fulfillment ${VERSION}"]
+    for p in state.products.values() {
+        let status = if p.discontinued { "discontinued" } else { "active" }
+        out.push("product ${p.sku} ${p.price} ${tax_word(p.tax)} ${status} ${p.name}")
+    }
+    for w in state.inventory.warehouses {
+        out.push("warehouse ${w.code} ${w.priority}")
+    }
+    for code in state.inventory.codes() {
+        for sku in state.inventory.skus_at(code) {
+            out.push("stock ${code} ${sku} ${state.inventory.on_hand(code: code, sku: sku)}")
+        }
+    }
+    for o in state.orders.values() {
+        let fields = "${o.id} ${o.date.iso()} ${o.customer} ${status_word(o.status)}"
+        out.push("order ${fields} ${format_items(o.lines)}")
+    }
+    for s in state.shipments {
+        out.push(
+            "shipment ${s.id} ${s.order} ${s.warehouse} ${s.date.iso()} ${format_items(s.items)}",
+        )
+    }
+    for i in state.invoices {
+        let items = i.lines.map(fn(l) => OrderLine { sku: l.sku, qty: l.qty })
+        out.push(
+            "invoice ${i.number} ${i.order} ${i.date.iso()} ${i.shipping} ${format_items(items)}",
+        )
+    }
+    out.join("\n") + "\n"
+}
+
+/// Loads a state that `save` wrote. Line numbers count every line from 1; blank lines are
+/// skipped, and fields are separated by any whitespace. The first error gives "line N: message".
+///
+/// The first non-blank line must be the header: "missing header" when it isn't two words, the
+/// first `fulfillment`; "unsupported version `X`" when the version isn't 1. A text with no
+/// header gives "line 1: missing header". Every other line is a record:
+/// - "unknown record `X`" for an unknown first word;
+/// - "`stock` takes 3 fields, got 2" (fields after the first word), or "`product` takes at
+///   least 5 fields, got 4";
+/// - then the form of each field, from left to right: "invalid SKU `X`", "invalid price `X`"
+///   (1 to 9 digits, at least 1), "invalid tax class `X`", "invalid product state `X`",
+///   "invalid warehouse code `X`", "invalid priority `X`", "invalid quantity `X`", "invalid
+///   order id `X`", "invalid date `X`", "invalid customer `X`", "invalid status `X`", "invalid
+///   items `X`" (one or more `parse_item` items joined by `,`, no SKU twice), "invalid shipping
+///   `X`" (1 to 9 digits); a shipment id or invoice number must be the next in sequence,
+///   "expected shipment `S-0002`, got `X`" or "expected invoice `INV-0002`, got `X`";
+/// - then, from left to right, what the fields refer to, which must come on earlier lines:
+///   "duplicate product `X`", "duplicate warehouse `X`", "duplicate priority N", "duplicate
+///   stock of `SKU` at `CODE`", "duplicate order `X`", "unknown warehouse `X`", "unknown
+///   product `X`" (the first unknown SKU of the items), "unknown order `X`".
+///
+/// A loaded invoice's lines are priced again with `price_line`.
+pub fn load(text: String) -> Result[State, String] {
+    var state = State.new()
+    var header = false
+    for (i, raw) in text.lines().enumerate() {
+        let words = raw.split_whitespace()
+        if words.is_empty() {
+            continue
+        }
+        let at = "line ${i + 1}"
+        if header {
+            state = read_record(state, words: words).map_err(fn(e) => "${at}: ${e}")?
+        } else {
+            check_header(words).map_err(fn(e) => "${at}: ${e}")?
+            header = true
+        }
+    }
+    if !header {
+        return Err("line 1: missing header")
+    }
+    Ok(state)
+}
+
+fn check_header(words: List[String]) -> Result[(), String] {
+    if words.len() != 2 || words[0] != "fulfillment" {
+        return Err("missing header")
+    }
+    if words[1] != "${VERSION}" {
+        return Err("unsupported version `${words[1]}`")
+    }
+    Ok(())
+}
+
+fn status_word(status: OrderStatus) -> String {
+    match status {
+        OrderStatus.Shipped => "shipped",
+        OrderStatus.Rejected => "rejected",
+    }
+}
+
+fn parse_status(word: String) -> Option[OrderStatus] {
+    match word {
+        "shipped" => Some(OrderStatus.Shipped),
+        "rejected" => Some(OrderStatus.Rejected),
+        _ => None,
+    }
+}
+
+fn read_record(state: State, words: List[String]) -> Result[State, String] {
+    let kind = words[0]
+    let fields = words.skip(1)
+    var next = state
+    match kind {
+        "product" => {
+            if fields.len() < 5 {
+                return Err("`product` takes at least 5 fields, got ${fields.len()}")
+            }
+            let sku = sku_field(fields[0])?
+            let price = positive(fields[1]).ok_or("invalid price `${fields[1]}`")?
+            let tax = parse_tax_class(fields[2]).ok_or("invalid tax class `${fields[2]}`")?
+            let discontinued = match fields[3] {
+                "active" => false,
+                "discontinued" => true,
+                other => return Err("invalid product state `${other}`"),
+            }
+            if state.products.contains_key(sku) {
+                return Err("duplicate product `${sku}`")
+            }
+            let name = fields.skip(4).join(" ")
+            next.products[sku] = Product { sku, name, price, tax, discontinued }
+        },
+        "warehouse" => {
+            count(kind, fields: fields, expected: 2)?
+            let code = code_field(fields[0])?
+            let priority = parse_priority(fields[1]).ok_or("invalid priority `${fields[1]}`")?
+            if state.inventory.has_warehouse(code) {
+                return Err("duplicate warehouse `${code}`")
+            }
+            if state.inventory.priority_owner(priority).is_some() {
+                return Err("duplicate priority ${priority}")
+            }
+            next.inventory.add_warehouse(Warehouse { code, priority })
+        },
+        "stock" => {
+            count(kind, fields: fields, expected: 3)?
+            let code = code_field(fields[0])?
+            let sku = sku_field(fields[1])?
+            let qty = quantity_field(fields[2])?
+            known_warehouse(state, code: code)?
+            known_products(state, skus: [sku])?
+            if state.inventory.on_hand(code: code, sku: sku) > 0 {
+                return Err("duplicate stock of `${sku}` at `${code}`")
+            }
+            next.inventory.put(code: code, sku: sku, qty: qty)
+        },
+        "order" => {
+            count(kind, fields: fields, expected: 5)?
+            let id = order_field(fields[0])?
+            let date = date_field(fields[1])?
+            if !valid_customer(fields[2]) {
+                return Err("invalid customer `${fields[2]}`")
+            }
+            let status = parse_status(fields[3]).ok_or("invalid status `${fields[3]}`")?
+            let lines = items_field(fields[4])?
+            if state.orders.contains_key(id) {
+                return Err("duplicate order `${id}`")
+            }
+            known_products(state, skus: lines.map(fn(l) => l.sku))?
+            next.orders[id] = Order { id, date, customer: fields[2], lines, status }
+        },
+        "shipment" => {
+            count(kind, fields: fields, expected: 5)?
+            let expected = shipment_id(state.shipments.len() + 1)
+            if fields[0] != expected {
+                return Err("expected shipment `${expected}`, got `${fields[0]}`")
+            }
+            let order = order_field(fields[1])?
+            let code = code_field(fields[2])?
+            let date = date_field(fields[3])?
+            let items = items_field(fields[4])?
+            known_order(state, id: order)?
+            known_warehouse(state, code: code)?
+            known_products(state, skus: items.map(fn(l) => l.sku))?
+            next.shipments.push(Shipment { id: expected, order, warehouse: code, date, items })
+        },
+        "invoice" => {
+            count(kind, fields: fields, expected: 5)?
+            let expected = invoice_number(state.invoices.len() + 1)
+            if fields[0] != expected {
+                return Err("expected invoice `${expected}`, got `${fields[0]}`")
+            }
+            let order = order_field(fields[1])?
+            let date = date_field(fields[2])?
+            let shipping = parse_digits(fields[3]).ok_or("invalid shipping `${fields[3]}`")?
+            let items = items_field(fields[4])?
+            known_order(state, id: order)?
+            known_products(state, skus: items.map(fn(l) => l.sku))?
+            let lines = items.map(fn(item) => price_line(state.products[item.sku], qty: item.qty))
+            next.invoices.push(Invoice { number: expected, order, date, lines, shipping })
+        },
+        other => return Err("unknown record `${other}`"),
+    }
+    Ok(next)
+}
+
+fn count(kind: String, fields: List[String], expected: Int) -> Result[(), String] {
+    if fields.len() != expected {
+        return Err("`${kind}` takes ${expected} fields, got ${fields.len()}")
+    }
+    Ok(())
+}
+
+fn positive(text: String) -> Option[Int] {
+    let n = parse_digits(text)?
+    if n < 1 {
+        return None
+    }
+    Some(n)
+}
+
+fn sku_field(text: String) -> Result[String, String] {
+    if !valid_sku(text) {
+        return Err("invalid SKU `${text}`")
+    }
+    Ok(text)
+}
+
+fn code_field(text: String) -> Result[String, String] {
+    if !valid_code(text) {
+        return Err("invalid warehouse code `${text}`")
+    }
+    Ok(text)
+}
+
+fn order_field(text: String) -> Result[String, String] {
+    if !valid_order_id(text) {
+        return Err("invalid order id `${text}`")
+    }
+    Ok(text)
+}
+
+fn quantity_field(text: String) -> Result[Int, String] {
+    parse_quantity(text).ok_or("invalid quantity `${text}`")
+}
+
+fn date_field(text: String) -> Result[Date, String] {
+    parse_date(text).ok_or("invalid date `${text}`")
+}
+
+fn items_field(text: String) -> Result[List[OrderLine], String] {
+    var items: List[OrderLine] = []
+    for part in text.split(",") {
+        let item = parse_item(part).ok_or("invalid items `${text}`")?
+        if items.any(fn(l) => l.sku == item.sku) {
+            return Err("invalid items `${text}`")
+        }
+        items.push(item)
+    }
+    Ok(items)
+}
+
+fn known_warehouse(state: State, code: String) -> Result[(), String] {
+    if !state.inventory.has_warehouse(code) {
+        return Err("unknown warehouse `${code}`")
+    }
+    Ok(())
+}
+
+fn known_order(state: State, id: String) -> Result[(), String] {
+    if !state.orders.contains_key(id) {
+        return Err("unknown order `${id}`")
+    }
+    Ok(())
+}
+
+fn known_products(state: State, skus: List[String]) -> Result[(), String] {
+    for sku in skus {
+        if !state.products.contains_key(sku) {
+            return Err("unknown product `${sku}`")
+        }
+    }
+    Ok(())
+}

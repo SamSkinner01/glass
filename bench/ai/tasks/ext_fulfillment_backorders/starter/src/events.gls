@@ -1,0 +1,60 @@
+use dates.{Date}
+use money.{format_cents}
+
+/// Something that happened, as recorded in the event log.
+pub enum Event {
+    ProductAdded(sku: String, name: String),
+    WarehouseAdded(code: String, priority: Int),
+    Restocked(date: Date, warehouse: String, sku: String, qty: Int),
+    OrderPlaced(date: Date, order: String, customer: String, units: Int),
+    OrderRejected(date: Date, order: String, sku: String, short: Int),
+    Shipped(date: Date, shipment: String, order: String, warehouse: String, units: Int),
+    Invoiced(date: Date, invoice: String, order: String, total: Int),
+    ProductDiscontinued(date: Date, sku: String),
+}
+
+/// One event log line:
+///   "product A-100 added: Blue widget"
+///   "warehouse EAST added with priority 1"
+///   "2026-03-01 restocked 50 x A-100 at EAST"
+///   "2026-03-02 order O-1 placed by acme: 5 units"
+///   "2026-03-02 order O-1 rejected: 3 x A-100 short"
+///   "2026-03-02 shipment S-0001 for O-1 from EAST: 5 units"
+///   "2026-03-02 invoice INV-0001 for O-1: 1,234.56" (the total, as format_cents writes it)
+///   "2026-03-03 product A-100 discontinued"
+pub fn format_event(event: Event) -> String {
+    match event {
+        Event.ProductAdded(sku, name) => "product ${sku} added: ${name}",
+        Event.WarehouseAdded(code, priority) => "warehouse ${code} added with priority ${priority}",
+        Event.Restocked(date, warehouse, sku, qty) => {
+            "${date.iso()} restocked ${qty} x ${sku} at ${warehouse}"
+        },
+        Event.OrderPlaced(date, order, customer, units) => {
+            "${date.iso()} order ${order} placed by ${customer}: ${units} units"
+        },
+        Event.OrderRejected(date, order, sku, short) => {
+            "${date.iso()} order ${order} rejected: ${short} x ${sku} short"
+        },
+        Event.Shipped(date, shipment, order, warehouse, units) => {
+            "${date.iso()} shipment ${shipment} for ${order} from ${warehouse}: ${units} units"
+        },
+        Event.Invoiced(date, invoice, order, total) => {
+            "${date.iso()} invoice ${invoice} for ${order}: ${format_cents(total)}"
+        },
+        Event.ProductDiscontinued(date, sku) => "${date.iso()} product ${sku} discontinued",
+    }
+}
+
+/// The order an event is about, if it is about one.
+pub fn event_order(event: Event) -> Option[String] {
+    match event {
+        Event.OrderPlaced(order, ..) => Some(order),
+        Event.OrderRejected(order, ..) => Some(order),
+        Event.Shipped(order, ..) => Some(order),
+        Event.Invoiced(order, ..) => Some(order),
+        Event.ProductAdded(..) => None,
+        Event.WarehouseAdded(..) => None,
+        Event.Restocked(..) => None,
+        Event.ProductDiscontinued(..) => None,
+    }
+}

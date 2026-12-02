@@ -1,0 +1,94 @@
+use events.{Event, event_order, format_event}
+use invoices.{price_line}
+use money.{format_cents}
+use orders.{Order, status_label}
+use store.{State}
+
+/// The stock report. For each warehouse in priority order, a line "EAST (priority 1)", then a
+/// line "  A-100: 50" (two spaces) for each SKU it holds, sorted, or the line "  empty" when
+/// it holds nothing.
+pub fn stock_report(state: State) -> List[String] {
+    var lines: List[String] = []
+    for w in state.inventory.warehouses {
+        lines.push("${w.code} (priority ${w.priority})")
+        let skus = state.inventory.skus_at(w.code)
+        if skus.is_empty() {
+            lines.push("  empty")
+        }
+        for sku in skus {
+            lines.push("  ${sku}: ${state.inventory.on_hand(code: w.code, sku: sku)}")
+        }
+    }
+    lines
+}
+
+/// The order report: one line per order, in the order they were placed:
+///   "O-1 2026-03-02 acme: shipped, 5 of 5 units, value 123.45, invoiced 128.45"
+/// that is the id, date, customer, status label, the units shipped so far and the units
+/// ordered, the order's value and the total of its invoices. The value is what its lines
+/// cost, each priced with `price_line` for the quantity ordered: amount - discount + tax,
+/// without shipping.
+pub fn order_report(state: State) -> List[String] {
+    state.orders.values()
+        .map(fn(o) => {
+            let shipped = state.shipped_units(o.id)
+            let invoiced = state.invoices_of(o.id).map(fn(i) => i.total()).sum()
+            let head = "${o.id} ${o.date.iso()} ${o.customer}: ${status_label(o.status)}"
+            let units = "${shipped} of ${o.units()} units"
+            "${head}, ${units}, value ${format_cents(value(state, order: o))}, invoiced ${format_cents(invoiced)}"
+        })
+}
+
+fn value(state: State, order: Order) -> Int {
+    order.lines.map(fn(l) => {
+        let priced = price_line(state.products[l.sku], qty: l.qty)
+        priced.amount - priced.discount + priced.tax
+    })
+        .sum()
+}
+
+/// What a run of events did, in five lines:
+///   "orders placed: 3"                       OrderPlaced events
+///   "orders rejected: 1"                     OrderRejected events
+///   "shipments: 4, units shipped: 45"        Shipped events and the sum of their units
+///   "invoices: 3, invoiced: 1,234.56"        Invoiced events and the sum of their totals
+///   "units restocked: 120"                   the sum of the Restocked quantities
+pub fn activity_report(events: List[Event]) -> List[String] {
+    var placed = 0
+    var rejected = 0
+    var shipments = 0
+    var shipped = 0
+    var invoices = 0
+    var invoiced = 0
+    var restocked = 0
+    for event in events {
+        match event {
+            Event.OrderPlaced(..) => placed += 1,
+            Event.OrderRejected(..) => rejected += 1,
+            Event.Shipped(units, ..) => {
+                shipments += 1
+                shipped += units
+            },
+            Event.Invoiced(total, ..) => {
+                invoices += 1
+                invoiced += total
+            },
+            Event.Restocked(qty, ..) => restocked += qty,
+            Event.ProductAdded(..) => {},
+            Event.WarehouseAdded(..) => {},
+            Event.ProductDiscontinued(..) => {},
+        }
+    }
+    [
+        "orders placed: ${placed}",
+        "orders rejected: ${rejected}",
+        "shipments: ${shipments}, units shipped: ${shipped}",
+        "invoices: ${invoices}, invoiced: ${format_cents(invoiced)}",
+        "units restocked: ${restocked}",
+    ]
+}
+
+/// The event log lines about one order, in order.
+pub fn history(events: List[Event], order: String) -> List[String] {
+    events.filter(fn(e) => event_order(e) == Some(order)).map(format_event)
+}

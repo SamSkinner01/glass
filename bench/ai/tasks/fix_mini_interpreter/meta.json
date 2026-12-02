@@ -1,0 +1,11 @@
+{
+  "id": "fix_mini_interpreter",
+  "category": "bug_fix",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/lexer.gls", "src/parsing.gls", "src/ops.gls", "src/evaluator.gls", "src/pretty.gls"],
+  "python_files": ["lexer.py", "parsing.py", "ops.py", "evaluator.py", "pretty.py"],
+  "starter_compiles": true,
+  "summary": "Symptom-only bug report against a fifteen-module interpreter and formatter for a small language: positions after a multi-line string, closures sharing a for-loop variable, and dropped parentheses, plus unreported floor-division and `not`-precedence bugs."
+}

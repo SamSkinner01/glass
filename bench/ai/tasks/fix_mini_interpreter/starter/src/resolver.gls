@@ -1,0 +1,164 @@
+use errors.{Diagnostic, fail}
+use natives.{BUILTINS}
+use position.{Pos}
+use syntax.{Expr, Param, Stmt}
+
+/// Checks a program's names before it runs, and works out which declaration each name refers to.
+///
+/// The scopes, from the outside in: the builtins, the program's top level, then one scope for each
+/// block, function, and `for` loop variable. A name refers to the innermost declaration of that
+/// name that comes before it in an enclosing scope. Returns, for each name that is used or
+/// assigned (by its position), how many scopes out its declaration is: 0 for the scope the name is
+/// in, 1 for the one around it, and so on.
+pub fn resolve(program: List[Stmt]) -> Result[Map[Pos, Int], Diagnostic] {
+    var r = Resolver { scopes: [BUILTINS, []], depths: [:], functions: 0 }
+    r.statements(program)?
+    Ok(r.depths)
+}
+
+struct Resolver {
+    /// The names declared so far in each open scope, innermost last.
+    scopes: List[List[String]],
+    depths: Map[Pos, Int],
+    /// How many functions the code being resolved is inside.
+    functions: Int,
+}
+
+impl Resolver {
+    fn begin(var self) {
+        self.scopes.push([])
+    }
+
+    fn end(var self) {
+        let _ = self.scopes.pop()
+    }
+
+    /// Declares `name` in the innermost scope; a scope can't declare a name twice.
+    fn declare(var self, name: String, pos: Pos) -> Result[(), Diagnostic] {
+        let top = self.scopes.len() - 1
+        if self.scopes[top].contains(name) {
+            return fail(pos, message: "`${name}` is already declared in this scope")
+        }
+        self.scopes[top].push(name)
+        Ok(())
+    }
+
+    /// Records how many scopes out the declaration of the name at `pos` is.
+    fn refer(var self, name: String, pos: Pos) -> Result[(), Diagnostic] {
+        var i = self.scopes.len() - 1
+        while i >= 0 {
+            if self.scopes[i].contains(name) {
+                self.depths[pos] = self.scopes.len() - 1 - i
+                return Ok(())
+            }
+            i -= 1
+        }
+        fail(pos, message: "undefined variable `${name}`")
+    }
+
+    fn statements(var self, body: List[Stmt]) -> Result[(), Diagnostic] {
+        for s in body {
+            self.statement(s)?
+        }
+        Ok(())
+    }
+
+    /// A block's statements, in a scope of their own.
+    fn block(var self, body: List[Stmt]) -> Result[(), Diagnostic] {
+        self.begin()
+        self.statements(body)?
+        self.end()
+        Ok(())
+    }
+
+    /// A function's parameters and body, which share one scope.
+    fn function(var self, params: List[Param], body: List[Stmt]) -> Result[(), Diagnostic] {
+        self.begin()
+        self.functions += 1
+        for p in params {
+            self.declare(p.name, pos: p.pos)?
+        }
+        self.statements(body)?
+        self.functions -= 1
+        self.end()
+        Ok(())
+    }
+
+    fn statement(var self, s: Stmt) -> Result[(), Diagnostic] {
+        match s {
+            Stmt.Let(name, value, pos) => {
+                self.expression(value)?
+                self.declare(name, pos: pos)
+            },
+            Stmt.Assign(name, value, pos) => {
+                self.refer(name, pos: pos)?
+                self.expression(value)
+            },
+            Stmt.FnDecl(name, params, body, pos) => {
+                self.declare(name, pos: pos)?
+                self.function(params, body: body)
+            },
+            Stmt.If(cond, then_body, else_body, pos: _) => {
+                self.expression(cond)?
+                self.block(then_body)?
+                match else_body {
+                    Some(body) => self.block(body),
+                    None => Ok(()),
+                }
+            },
+            Stmt.While(cond, body, pos: _) => {
+                self.expression(cond)?
+                self.block(body)
+            },
+            Stmt.For(name, items, body, pos) => {
+                self.expression(items)?
+                self.begin()
+                self.declare(name, pos: pos)?
+                self.block(body)?
+                self.end()
+                Ok(())
+            },
+            Stmt.Return(value, pos) => {
+                if self.functions == 0 {
+                    return fail(pos, message: "`return` outside a function")
+                }
+                match value {
+                    Some(e) => self.expression(e),
+                    None => Ok(()),
+                }
+            },
+            Stmt.Block(body) => self.block(body),
+            Stmt.Eval(expr) => self.expression(expr),
+        }
+    }
+
+    fn expression(var self, e: Expr) -> Result[(), Diagnostic] {
+        match e {
+            Expr.Int(..) | Expr.Str(..) | Expr.Bool(..) | Expr.Nil(..) => Ok(()),
+            Expr.Name(name, pos) => self.refer(name, pos: pos),
+            Expr.ListLit(items, pos: _) => {
+                for item in items {
+                    self.expression(item)?
+                }
+                Ok(())
+            },
+            Expr.Func(params, body, pos: _) => self.function(params, body: body),
+            Expr.Unary(op: _, operand, pos: _) => self.expression(operand),
+            Expr.Binary(op: _, left, right, pos: _) => {
+                self.expression(left)?
+                self.expression(right)
+            },
+            Expr.Call(callee, args, pos: _) => {
+                self.expression(callee)?
+                for arg in args {
+                    self.expression(arg)?
+                }
+                Ok(())
+            },
+            Expr.Index(target, index, pos: _) => {
+                self.expression(target)?
+                self.expression(index)
+            },
+        }
+    }
+}

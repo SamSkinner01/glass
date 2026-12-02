@@ -1,0 +1,1230 @@
+use linediff.{Edit, PatchError, apply_patch, diff_lines, diffstat, unified}
+
+const LINE_POOL: List[String] = ["a", "b", "c", "a\r", "", "-- ", "++ y", "@@ -1 +1 @@"]
+
+const MARKER: String = "\\ No newline at end of file\n"
+
+fn keep(line: String) -> Edit {
+    Edit.Keep(line: line)
+}
+
+fn del(line: String) -> Edit {
+    Edit.Delete(line: line)
+}
+
+fn ins(line: String) -> Edit {
+    Edit.Insert(line: line)
+}
+
+fn kind(edit: Edit) -> String {
+    match edit {
+        Edit.Keep(..) => "keep",
+        Edit.Delete(..) => "delete",
+        Edit.Insert(..) => "insert",
+    }
+}
+
+fn text_of(edit: Edit) -> String {
+    match edit {
+        Edit.Keep(line) | Edit.Delete(line) | Edit.Insert(line) => line,
+    }
+}
+
+/// One string per character.
+fn letters(text: String) -> List[String] {
+    text.chars().map(fn(c) => "${c}")
+}
+
+fn diff(old_text: String, new_text: String, context: Int) -> String {
+    unified(old_name: "a", new_name: "b", old_text: old_text, new_text: new_text, context: context)
+}
+
+/// Applies a patch for the file "b" to `text`.
+fn patched(text: String, patch: String) -> Result[String, PatchError] {
+    apply_patch(files: ["b": text], patch: patch).map(fn(files) => files["b"])
+}
+
+/// The header line of the hunk that changes the line after `before`, with no context.
+fn header_after(before: String) -> String {
+    diff(old_text: before + "x\n", new_text: before + "y\n", context: 0).split("\n")[2]
+}
+
+fn numbers() -> String {
+    (1..21).to_list().map(fn(i) => "${i}\n").join("")
+}
+
+/// The lines 1 to 20, with the numbers in `changed` written as x5, x12, ...
+fn numbers_with(changed: List[Int]) -> String {
+    (1..21).to_list().map(fn(i) => if changed.contains(i) { "x${i}\n" } else { "${i}\n" }).join("")
+}
+
+fn joined(lines: List[String]) -> String {
+    lines.map(fn(line) => line + "\n").join("")
+}
+
+fn hello_old() -> String {
+    joined(
+        [
+            "def greet(name):",
+            "    print(\"hello\", name)",
+            "",
+            "",
+            "def main():",
+            "    greet(\"ada\")",
+            "    greet(\"bob\")",
+            "    return 0",
+            "",
+            "",
+            "if __name__ == \"__main__\":",
+            "    main()",
+        ],
+    )
+}
+
+fn hello_new() -> String {
+    joined(
+        [
+            "import sys",
+            "",
+            "",
+            "def greet(name, punctuation=\"!\"):",
+            "    print(\"hello\", name + punctuation)",
+            "",
+            "",
+            "def main():",
+            "    greet(\"ada\")",
+            "    return 0",
+            "",
+            "",
+            "if __name__ == \"__main__\":",
+            "    sys.exit(main())",
+        ],
+    )
+}
+
+fn shapes() -> String {
+    joined(
+        ["class Shape:", "    pass", "", "def area(s):", "    w = s.w", "    h = s.h", "    return w * h"],
+    )
+}
+
+fn next_state(state: Int) -> Int {
+    state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+}
+
+/// A number from 0 to `below - 1` taken from a generator state.
+fn pick(state: Int, below: Int) -> Int {
+    ((state >> 33) & 0xFFFFFF) % below
+}
+
+/// A short text drawn from LINE_POOL, sometimes without its final newline, and the next state.
+fn random_text(state: Int) -> (String, Int) {
+    var s = next_state(state)
+    let count = pick(state: s, below: 9)
+    var lines: List[String] = []
+    while lines.len() < count {
+        s = next_state(s)
+        lines.push(LINE_POOL[pick(state: s, below: LINE_POOL.len())] + "\n")
+    }
+    var text = lines.join("")
+    s = next_state(s)
+    if !text.is_empty() && pick(state: s, below: 10) < 3 {
+        text = text.slice(start: 0, end: text.len() - 1)
+    }
+    (text, s)
+}
+
+/// Up to `longest - 1` one-letter lines drawn from `alphabet`, and the next state.
+fn random_letters(state: Int, alphabet: String, longest: Int) -> (List[String], Int) {
+    let pool = letters(alphabet)
+    var s = next_state(state)
+    let count = pick(state: s, below: longest)
+    var out: List[String] = []
+    while out.len() < count {
+        s = next_state(s)
+        out.push(pool[pick(state: s, below: pool.len())])
+    }
+    (out, s)
+}
+
+fn lcs_length(a: List[String], b: List[String]) -> Int {
+    var prev = (0..b.len() + 1).to_list().map(fn(_) => 0)
+    for x in a {
+        var row = [0]
+        for (j, y) in b.enumerate() {
+            row.push(if x == y { prev[j] + 1 } else { prev[j + 1].max(row[j]) })
+        }
+        prev = row
+    }
+    prev[b.len()]
+}
+
+/// The best (keeps, changes, kinds) for the scripts from (i, j): the most keeps, then the fewest
+/// changes, then the smallest kind string ("0" Keep, "1" Delete, "2" Insert), found by trying
+/// them all. `in_change` is true when the edit before was a Delete or an Insert.
+fn best_from(
+    a: List[String],
+    b: List[String],
+    i: Int,
+    j: Int,
+    in_change: Bool,
+) -> (Int, Int, String) {
+    if i == a.len() && j == b.len() {
+        return (0, 0, "")
+    }
+    let starts = if in_change { 0 } else { 1 }
+    var options: List[(Int, Int, String)] = []
+    if i < a.len() && j < b.len() && a[i] == b[j] {
+        let (keeps, changes, kinds) = best_from(a: a, b: b, i: i + 1, j: j + 1, in_change: false)
+        options.push((keeps + 1, changes, "0" + kinds))
+    }
+    if i < a.len() {
+        let (keeps, changes, kinds) = best_from(a: a, b: b, i: i + 1, j: j, in_change: true)
+        options.push((keeps, changes + starts, "1" + kinds))
+    }
+    if j < b.len() {
+        let (keeps, changes, kinds) = best_from(a: a, b: b, i: i, j: j + 1, in_change: true)
+        options.push((keeps, changes + starts, "2" + kinds))
+    }
+    var best = options[0]
+    for option in options.skip(1) {
+        let better = option.0 > best.0 ||
+            (option.0 == best.0 && (option.1 < best.1 || (option.1 == best.1 && option.2 < best.2)))
+        if better {
+            best = option
+        }
+    }
+    best
+}
+
+/// The most keeps and, with those, the fewest hunks of the scripts from (i, j), found by trying
+/// them all. `gap` is the number of keeps since the last change, or -1 before the first change.
+fn hunks_from(
+    a: List[String],
+    b: List[String],
+    i: Int,
+    j: Int,
+    gap: Int,
+    context: Int,
+) -> (Int, Int) {
+    if i == a.len() && j == b.len() {
+        return (0, 0)
+    }
+    var options: List[(Int, Int)] = []
+    if i < a.len() && j < b.len() && a[i] == b[j] {
+        let next_gap = if gap < 0 { -1 } else { gap + 1 }
+        let (keeps, hunks) = hunks_from(
+            a: a,
+            b: b,
+            i: i + 1,
+            j: j + 1,
+            gap: next_gap,
+            context: context,
+        )
+        options.push((keeps + 1, hunks))
+    }
+    let starts = if gap < 0 || gap > 2 * context { 1 } else { 0 }
+    if i < a.len() {
+        let (keeps, hunks) = hunks_from(a: a, b: b, i: i + 1, j: j, gap: 0, context: context)
+        options.push((keeps, hunks + starts))
+    }
+    if j < b.len() {
+        let (keeps, hunks) = hunks_from(a: a, b: b, i: i, j: j + 1, gap: 0, context: context)
+        options.push((keeps, hunks + starts))
+    }
+    var best = options[0]
+    for option in options.skip(1) {
+        if option.0 > best.0 || (option.0 == best.0 && option.1 < best.1) {
+            best = option
+        }
+    }
+    best
+}
+
+/// The fewest hunks among the middle scripts that keep the most lines.
+fn fewest_hunks(a: List[String], b: List[String], context: Int) -> Int {
+    let shorter = a.len().min(b.len())
+    var p = 0
+    while p < shorter && a[p] == b[p] {
+        p += 1
+    }
+    var s = 0
+    while s < shorter - p && a[a.len() - 1 - s] == b[b.len() - 1 - s] {
+        s += 1
+    }
+    let ma = a.slice(start: p, end: a.len() - s)
+    let mb = b.slice(start: p, end: b.len() - s)
+    hunks_from(a: ma, b: mb, i: 0, j: 0, gap: -1, context: context).1
+}
+
+/// The rules' choice, found by trying every edit script of the middle part.
+fn best_script(a: List[String], b: List[String]) -> List[Edit] {
+    let shorter = a.len().min(b.len())
+    var p = 0
+    while p < shorter && a[p] == b[p] {
+        p += 1
+    }
+    var s = 0
+    while s < shorter - p && a[a.len() - 1 - s] == b[b.len() - 1 - s] {
+        s += 1
+    }
+    let ma = a.slice(start: p, end: a.len() - s)
+    let mb = b.slice(start: p, end: b.len() - s)
+    let (_, _, kinds) = best_from(a: ma, b: mb, i: 0, j: 0, in_change: false)
+    var out = a.take(p).map(keep)
+    var i = 0
+    var j = 0
+    for c in kinds.chars() {
+        if c == '0' {
+            out.push(keep(ma[i]))
+            i += 1
+            j += 1
+        } else if c == '1' {
+            out.push(del(ma[i]))
+            i += 1
+        } else {
+            out.push(ins(mb[j]))
+            j += 1
+        }
+    }
+    out + a.skip(a.len() - s).map(keep)
+}
+
+// diff_lines
+
+test "diff_lines basics" {
+    let none: List[String] = []
+    let no_edits: List[Edit] = []
+    assert(diff_lines(a: none, b: none) == no_edits)
+    assert(diff_lines(a: ["a", "b"], b: ["a", "b"]) == [keep("a"), keep("b")])
+    assert(diff_lines(a: none, b: ["a", "b"]) == [ins("a"), ins("b")])
+    assert(diff_lines(a: ["a", "b"], b: none) == [del("a"), del("b")])
+    assert(
+        diff_lines(a: ["one", "two", "three"], b: ["one", "2", "three"]) ==
+            [keep("one"), del("two"), ins("2"), keep("three")],
+    )
+    assert(
+        diff_lines(a: ["a", "b", "c", "d"], b: ["a", "x", "y", "d"]) ==
+            [keep("a"), del("b"), del("c"), ins("x"), ins("y"), keep("d")],
+    )
+}
+
+test "diff_lines deletes before inserting on ties" {
+    assert(diff_lines(a: ["a", "b"], b: ["b", "a"]) == [del("a"), keep("b"), ins("a")])
+    assert(
+        diff_lines(a: ["a", "b", "c"], b: ["a", "c", "b"]) == [keep("a"), del("b"), keep("c"), ins("b")],
+    )
+    assert(
+        diff_lines(a: ["a", "b", "a", "b"], b: ["b", "a", "b", "a"]) ==
+            [del("a"), keep("b"), keep("a"), keep("b"), ins("a")],
+    )
+}
+
+test "diff_lines keeps the common prefix before the suffix" {
+    assert(diff_lines(a: ["a", "b", "a"], b: ["a"]) == [keep("a"), del("b"), del("a")])
+    assert(diff_lines(a: ["a", "a", "a"], b: ["a", "a"]) == [keep("a"), keep("a"), del("a")])
+    assert(diff_lines(a: ["a"], b: ["a", "a"]) == [keep("a"), ins("a")])
+}
+
+test "diff_lines keeps the common suffix" {
+    assert(
+        diff_lines(a: ["x", "end"], b: ["end", "y", "end"]) ==
+            [del("x"), ins("end"), ins("y"), keep("end")],
+    )
+    assert(diff_lines(a: ["p", "q"], b: ["q", "p", "q"]) == [ins("q"), keep("p"), keep("q")])
+    assert(
+        diff_lines(a: letters("aba"), b: letters("baa")) == [del("a"), keep("b"), ins("a"), keep("a")],
+    )
+    assert(
+        diff_lines(a: letters("ab"), b: letters("babb")) == [ins("b"), keep("a"), ins("b"), keep("b")],
+    )
+}
+
+test "diff_lines prefers fewer changes" {
+    assert(
+        diff_lines(a: letters("aba"), b: letters("bcab")) ==
+            [ins("b"), ins("c"), keep("a"), keep("b"), del("a")],
+    )
+    assert(
+        diff_lines(a: letters("ab"), b: letters("baaba")) ==
+            [ins("b"), ins("a"), keep("a"), keep("b"), ins("a")],
+    )
+    assert(
+        diff_lines(a: letters("abab"), b: letters("bba")) ==
+            [del("a"), ins("b"), keep("b"), keep("a"), del("b")],
+    )
+    assert(
+        diff_lines(a: letters("abb"), b: letters("baba")) ==
+            [ins("b"), keep("a"), keep("b"), del("b"), ins("a")],
+    )
+}
+
+test "diff_lines picks the first script in kind order" {
+    assert(
+        diff_lines(a: ["a"], b: ["b", "a", "a", "b"]) == [ins("b"), keep("a"), ins("a"), ins("b")],
+    )
+    assert(
+        diff_lines(a: ["x", "a", "b", "y"], b: ["a", "b", "a", "b"]) ==
+            [del("x"), keep("a"), keep("b"), del("y"), ins("a"), ins("b")],
+    )
+    assert(
+        diff_lines(a: letters("abcabba"), b: letters("cbabac")) ==
+            [del("a"), del("b"), keep("c"), del("a"), keep("b"), ins("a"), keep("b"), keep("a"), ins("c")],
+    )
+}
+
+test "diff_lines compares lines exactly" {
+    assert(diff_lines(a: ["x\r", "y"], b: ["x", "y"]) == [del("x\r"), ins("x"), keep("y")])
+    assert(
+        diff_lines(a: ["Title", "a "], b: ["title", "a "]) == [del("Title"), ins("title"), keep("a ")],
+    )
+    assert(diff_lines(a: ["a\n", "b"], b: ["a\n", "b\n"]) == [keep("a\n"), del("b"), ins("b\n")])
+}
+
+// unified
+
+test "simple diffs" {
+    assert(diff(old_text: "", new_text: "", context: 3) == "")
+    assert(diff(old_text: "a\nb\n", new_text: "a\nb\n", context: 3) == "")
+    assert(diff(old_text: "no final newline", new_text: "no final newline", context: 0) == "")
+    assert(diff(old_text: "a\r\nb\r\n", new_text: "a\r\nb\r\n", context: 3) == "")
+    let old = (1..11).to_list().map(fn(i) => "${i}\n").join("")
+    let new = old.replace(old: "5\n", new: "five\n")
+    let expected = "--- old.txt\n+++ new.txt\n@@ -2,7 +2,7 @@\n 2\n 3\n 4\n-5\n+five\n 6\n 7\n 8\n"
+    assert(
+        unified(
+            old_name: "old.txt",
+            new_name: "new.txt",
+            old_text: old,
+            new_text: new,
+            context: 3,
+        ) ==
+            expected,
+    )
+    let got = unified(
+        old_name: "a/my notes.txt",
+        new_name: "b/my notes.txt",
+        old_text: "x\n",
+        new_text: "y\n",
+        context: 3,
+    )
+    assert(got == "--- a/my notes.txt\n+++ b/my notes.txt\n@@ -1 +1 @@\n-x\n+y\n")
+}
+
+test "counts of one are left out" {
+    assert(
+        diff(old_text: "a\n", new_text: "b\n", context: 3) == "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n",
+    )
+    assert(
+        diff(old_text: "a\n", new_text: "a\nb\n", context: 3) == "--- a\n+++ b\n@@ -1 +1,2 @@\n a\n+b\n",
+    )
+    assert(
+        diff(old_text: "1\n2\n3\n", new_text: "1\n3\n", context: 0) == "--- a\n+++ b\n@@ -2 +1,0 @@\n-2\n",
+    )
+    assert(
+        diff(old_text: "1\n2\n3\n", new_text: "1\nB\n3\n", context: 0) ==
+            "--- a\n+++ b\n@@ -2 +2 @@\n-2\n+B\n",
+    )
+}
+
+test "an empty old or new file" {
+    assert(
+        diff(old_text: "", new_text: "a\nb\n", context: 3) == "--- a\n+++ b\n@@ -0,0 +1,2 @@\n+a\n+b\n",
+    )
+    assert(
+        diff(old_text: "a\nb\n", new_text: "", context: 3) == "--- a\n+++ b\n@@ -1,2 +0,0 @@\n-a\n-b\n",
+    )
+    assert(
+        diff(old_text: "", new_text: "x", context: 3) == "--- a\n+++ b\n@@ -0,0 +1 @@\n+x\n" + MARKER,
+    )
+}
+
+test "empty ranges start at the line before" {
+    let old = "1\n2\n3\n4\n"
+    assert(
+        diff(old_text: old, new_text: "1\n2\nnew\n3\n4\n", context: 0) ==
+            "--- a\n+++ b\n@@ -2,0 +3 @@\n+new\n",
+    )
+    assert(
+        diff(old_text: old, new_text: "new\n1\n2\n3\n4\n", context: 0) ==
+            "--- a\n+++ b\n@@ -0,0 +1 @@\n+new\n",
+    )
+    assert(
+        diff(old_text: old, new_text: "1\n2\n3\n4\nnew\nnewer\n", context: 0) ==
+            "--- a\n+++ b\n@@ -4,0 +5,2 @@\n+new\n+newer\n",
+    )
+    assert(
+        diff(old_text: old, new_text: "2\n3\n4\n", context: 0) == "--- a\n+++ b\n@@ -1 +0,0 @@\n-1\n",
+    )
+    assert(
+        diff(old_text: old, new_text: "1\n2\n4\n", context: 0) == "--- a\n+++ b\n@@ -3 +2,0 @@\n-3\n",
+    )
+}
+
+test "context is cut at the ends of the file" {
+    assert(
+        diff(old_text: "1\n2\n3\n4\n", new_text: "1\ntwo\n3\n4\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1,4 +1,4 @@\n 1\n-2\n+two\n 3\n 4\n",
+    )
+    assert(
+        diff(old_text: "1\n2\n3\n4\n5\n", new_text: "one\n2\n3\n4\nfive\n", context: 1) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-1\n+one\n 2\n@@ -4,2 +4,2 @@\n 4\n-5\n+five\n",
+    )
+    assert(
+        diff(old_text: "1\n2\n", new_text: "1\n2\n3\n", context: 10) ==
+            "--- a\n+++ b\n@@ -1,2 +1,3 @@\n 1\n 2\n+3\n",
+    )
+}
+
+test "hunks merge when their contexts touch" {
+    let merged = "--- a\n+++ b\n@@ -2,14 +2,14 @@\n 2\n 3\n 4\n-5\n+x5\n 6\n 7\n 8\n 9\n 10\n 11\n" +
+        "-12\n+x12\n 13\n 14\n 15\n"
+    assert(diff(old_text: numbers(), new_text: numbers_with([5, 12]), context: 3) == merged)
+    let split = "--- a\n+++ b\n@@ -2,7 +2,7 @@\n 2\n 3\n 4\n-5\n+x5\n 6\n 7\n 8\n" +
+        "@@ -10,7 +10,7 @@\n 10\n 11\n 12\n-13\n+x13\n 14\n 15\n 16\n"
+    assert(diff(old_text: numbers(), new_text: numbers_with([5, 13]), context: 3) == split)
+}
+
+test "merging with small contexts" {
+    assert(
+        diff(old_text: numbers(), new_text: numbers_with([5, 8]), context: 1) ==
+            "--- a\n+++ b\n@@ -4,6 +4,6 @@\n 4\n-5\n+x5\n 6\n 7\n-8\n+x8\n 9\n",
+    )
+    assert(
+        diff(old_text: numbers(), new_text: numbers_with([5, 9]), context: 1) ==
+            "--- a\n+++ b\n@@ -4,3 +4,3 @@\n 4\n-5\n+x5\n 6\n@@ -8,3 +8,3 @@\n 8\n-9\n+x9\n 10\n",
+    )
+    assert(
+        diff(old_text: numbers(), new_text: numbers_with([5, 7]), context: 0) ==
+            "--- a\n+++ b\n@@ -5 +5 @@\n-5\n+x5\n@@ -7 +7 @@\n-7\n+x7\n",
+    )
+    assert(
+        diff(old_text: "1\n2\n3\n", new_text: "1\n2\n3\n4\n5\n", context: 0) ==
+            "--- a\n+++ b\n@@ -3,0 +4,2 @@\n+4\n+5\n",
+    )
+}
+
+test "a missing newline at the end of one file" {
+    assert(
+        diff(old_text: "a\nb", new_text: "a\nb\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n" + MARKER + "+b\n",
+    )
+    assert(
+        diff(old_text: "a", new_text: "a\nb\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1 +1,2 @@\n-a\n" + MARKER + "+a\n+b\n",
+    )
+    assert(
+        diff(old_text: "a\nb\n", new_text: "a\nb", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+b\n" + MARKER,
+    )
+    assert(diff(old_text: "a\n", new_text: "", context: 3) == "--- a\n+++ b\n@@ -1 +0,0 @@\n-a\n")
+}
+
+test "a last line without newline in both files" {
+    assert(
+        diff(old_text: "x\nend", new_text: "y\nend", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-x\n+y\n end\n" + MARKER,
+    )
+    assert(
+        diff(old_text: "a\nb", new_text: "a\nc", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n" + MARKER + "+c\n" + MARKER,
+    )
+    assert(
+        diff(old_text: "1\n2\n3\n4\n5\n6", new_text: "one\n2\n3\n4\n5\n6", context: 1) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-1\n+one\n 2\n",
+    )
+}
+
+test "carriage returns are ordinary characters" {
+    assert(
+        diff(old_text: "a\r\nb\r\n", new_text: "a\nb\r\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\r\n+a\n b\r\n",
+    )
+    assert(
+        diff(old_text: "one\rtwo\n", new_text: "one\rtoo\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1 +1 @@\n-one\rtwo\n+one\rtoo\n",
+    )
+}
+
+test "the tie-break shows in the diff" {
+    assert(
+        diff(old_text: "a\nb\n", new_text: "b\na\n", context: 3) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n b\n+a\n",
+    )
+    assert(
+        diff(old_text: "x\nend\n", new_text: "end\ny\nend\n", context: 0) ==
+            "--- a\n+++ b\n@@ -1 +1,2 @@\n-x\n+end\n+y\n",
+    )
+    assert(
+        diff(old_text: "a\nb\na\n", new_text: "b\nc\na\nb\n", context: 0) ==
+            "--- a\n+++ b\n@@ -0,0 +1,2 @@\n+b\n+c\n@@ -3 +4,0 @@ b\n-a\n",
+    )
+}
+
+test "unified prefers fewer hunks" {
+    // diff_lines gives [ins("b"), keep("a"), keep("a"), keep("a"), ins("a"), ins("b")]: two changes 3 keeps apart.
+    let old = "a\na\na\n"
+    let new = "b\na\na\na\na\nb\n"
+    assert(
+        diff(old_text: old, new_text: new, context: 1) ==
+            "--- a\n+++ b\n@@ -1,3 +1,6 @@\n+b\n a\n a\n+a\n a\n+b\n",
+    )
+    assert(
+        diff(old_text: old, new_text: new, context: 0) ==
+            "--- a\n+++ b\n@@ -0,0 +1 @@\n+b\n@@ -3,0 +5,2 @@ a\n+a\n+b\n",
+    )
+    assert(
+        diff(old_text: old, new_text: new, context: 3) ==
+            "--- a\n+++ b\n@@ -1,3 +1,6 @@\n+b\n a\n a\n a\n+a\n+b\n",
+    )
+    let longer_old = "a\na\na\na\na\na\nb\n"
+    let longer_new = "b\na\na\na\na\na\n"
+    assert(
+        diff(old_text: longer_old, new_text: longer_new, context: 2) ==
+            "--- a\n+++ b\n@@ -1,7 +1,6 @@\n+b\n a\n a\n a\n a\n-a\n a\n-b\n",
+    )
+    assert(
+        diff(old_text: longer_old, new_text: longer_new, context: 1) ==
+            "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n+b\n a\n@@ -6,2 +6 @@ a\n a\n-b\n",
+    )
+}
+
+test "a realistic diff" {
+    let two = unified(
+        old_name: "a/hello.py",
+        new_name: "b/hello.py",
+        old_text: hello_old(),
+        new_text: hello_new(),
+        context: 2,
+    )
+    let expected_two = joined(
+        [
+            "--- a/hello.py",
+            "+++ b/hello.py",
+            "@@ -1,12 +1,14 @@",
+            "-def greet(name):",
+            "-    print(\"hello\", name)",
+            "+import sys",
+            "+",
+            "+",
+            "+def greet(name, punctuation=\"!\"):",
+            "+    print(\"hello\", name + punctuation)",
+            " ",
+            " ",
+            " def main():",
+            "     greet(\"ada\")",
+            "-    greet(\"bob\")",
+            "     return 0",
+            " ",
+            " ",
+            " if __name__ == \"__main__\":",
+            "-    main()",
+            "+    sys.exit(main())",
+        ],
+    )
+    assert(two == expected_two)
+    let one = unified(
+        old_name: "a/hello.py",
+        new_name: "b/hello.py",
+        old_text: hello_old(),
+        new_text: hello_new(),
+        context: 1,
+    )
+    let expected_one = joined(
+        [
+            "--- a/hello.py",
+            "+++ b/hello.py",
+            "@@ -1,8 +1,10 @@",
+            "-def greet(name):",
+            "-    print(\"hello\", name)",
+            "+import sys",
+            " ",
+            " ",
+            "+def greet(name, punctuation=\"!\"):",
+            "+    print(\"hello\", name + punctuation)",
+            "+",
+            "+",
+            " def main():",
+            "     greet(\"ada\")",
+            "-    greet(\"bob\")",
+            "     return 0",
+            "@@ -11,2 +13,2 @@ def main():",
+            " if __name__ == \"__main__\":",
+            "-    main()",
+            "+    sys.exit(main())",
+        ],
+    )
+    assert(one == expected_one)
+}
+
+test "hunk headings come from lines before the hunk" {
+    let new = shapes().replace(old: "return w * h", new: "return w * h / 2")
+    assert(
+        diff(old_text: shapes(), new_text: new, context: 1) ==
+            "--- a\n+++ b\n@@ -6,2 +6,2 @@ def area(s):\n     h = s.h\n-    return w * h\n" +
+                "+    return w * h / 2\n",
+    )
+    assert(
+        diff(old_text: shapes(), new_text: new, context: 3) ==
+            "--- a\n+++ b\n@@ -4,4 +4,4 @@ class Shape:\n def area(s):\n     w = s.w\n     h = s.h\n" +
+                "-    return w * h\n+    return w * h / 2\n",
+    )
+    assert(
+        diff(old_text: shapes(), new_text: new, context: 4)
+            .starts_with("--- a\n+++ b\n@@ -3,5 +3,5 @@ class Shape:\n \n"),
+    )
+    assert(
+        diff(old_text: shapes(), new_text: new, context: 10)
+            .starts_with("--- a\n+++ b\n@@ -1,7 +1,7 @@\n class Shape:\n"),
+    )
+    let inner = new.replace(old: "    w = s.w\n", new: "    w = s.w\ndef inner():\n")
+    assert(
+        diff(old_text: shapes(), new_text: inner, context: 0) ==
+            "--- a\n+++ b\n@@ -5,0 +6 @@ def area(s):\n+def inner():\n" +
+                "@@ -7 +8 @@ def area(s):\n-    return w * h\n+    return w * h / 2\n",
+    )
+    assert(
+        diff(
+            old_text: "1\nname\n2\n3\n4\n5\n6\n",
+            new_text: "1\nName\n2\n3\n4\n5\nsix\n",
+            context: 0,
+        ) ==
+            "--- a\n+++ b\n@@ -2 +2 @@\n-name\n+Name\n@@ -7 +7 @@ name\n-6\n+six\n",
+    )
+}
+
+test "which lines are headings" {
+    assert(header_after("1\n2\n") == "@@ -3 +3 @@")
+    assert(header_after("alpha\nbeta\n gamma\n") == "@@ -4 +4 @@ beta")
+    assert(header_after("_private = 1\n") == "@@ -2 +2 @@ _private = 1")
+    assert(header_after("\$var\n") == "@@ -2 +2 @@ \$var")
+    assert(header_after("Zed\n#comment\n\n\tdef tab():\n") == "@@ -5 +5 @@ Zed")
+    assert(header_after("élan\n") == "@@ -2 +2 @@")
+    assert(header_after("Zed\r\n") == "@@ -2 +2 @@ Zed\r")
+    let long_line = "def a_function_with_a_long_name(first_argument, second_argument):"
+    assert(header_after(long_line + "\n") == "@@ -2 +2 @@ def a_function_with_a_long_name(first_ar")
+    assert(header_after("ab".repeat(20) + "\n") == "@@ -2 +2 @@ " + "ab".repeat(20))
+}
+
+// apply_patch
+
+test "apply simple patches" {
+    let patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three\n"
+    assert(patched(text: "one\ntwo\nthree\n", patch: patch) == Ok("one\n2\nthree\n"))
+    let moved = patch.replace(old: "-1,3 +1,3 @@", new: "-2,3 +2,3 @@ zero")
+    assert(
+        patched(text: "zero\none\ntwo\nthree\nfour\n", patch: moved) == Ok("zero\none\n2\nthree\nfour\n"),
+    )
+    assert(apply_patch(files: ["b": "abc\n"], patch: "") == Ok(["b": "abc\n"]))
+    let none: Map[String, String] = [:]
+    assert(apply_patch(files: none, patch: "") == Ok(none))
+    let two = ["x": "no newline", "y": ""]
+    assert(apply_patch(files: two, patch: "") == Ok(two))
+}
+
+test "apply several hunks" {
+    let patch = "--- old\n+++ new\n" +
+        "@@ -1,2 +1,4 @@\n a\n+a1\n+a2\n b\n" +
+        "@@ -5,3 +7,2 @@ d\n e\n-f\n g\n" +
+        "@@ -9,0 +11 @@\n+j\n"
+    let text = "a\nb\nc\nd\ne\nf\ng\nh\ni\n"
+    assert(
+        apply_patch(files: ["new": text], patch: patch) ==
+            Ok(["new": "a\na1\na2\nb\nc\nd\ne\ng\nh\ni\nj\n"]),
+    )
+}
+
+test "apply to and from empty texts" {
+    assert(patched(text: "", patch: "--- a\n+++ b\n@@ -0,0 +1,2 @@\n+x\n+y\n") == Ok("x\ny\n"))
+    assert(patched(text: "x\ny\n", patch: "--- a\n+++ b\n@@ -1,2 +0,0 @@\n-x\n-y\n") == Ok(""))
+    assert(patched(text: "", patch: "--- a\n+++ b\n@@ -0,0 +1 @@\n+x\n" + MARKER) == Ok("x"))
+}
+
+test "apply handles missing newlines" {
+    assert(
+        patched(text: "a\nb", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n" + MARKER + "+b\n") ==
+            Ok("a\nb\n"),
+    )
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+b\n" + MARKER) ==
+            Ok("a\nb"),
+    )
+    assert(
+        patched(text: "x\nend", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-x\n+y\n end\n" + MARKER) ==
+            Ok("y\nend"),
+    )
+    let german = "\\ Kein Zeilenumbruch am Dateiende.\n"
+    assert(
+        patched(text: "a", patch: "--- a\n+++ b\n@@ -1 +1,2 @@\n-a\n" + german + "+a\n+b\n") ==
+            Ok("a\nb\n"),
+    )
+}
+
+test "body lines may look like headers" {
+    let text = "body\n-- \nsig\n"
+    let patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n body\n--- \n+++ x\n sig\n"
+    assert(patched(text: text, patch: patch) == Ok("body\n++ x\nsig\n"))
+    let old = "--- a\n+++ b\n@@ -1 +1 @@\n"
+    let new = "--- a\n+++ c\n@@ -1 +1 @@\n"
+    assert(patched(text: old, patch: diff(old_text: old, new_text: new, context: 3)) == Ok(new))
+}
+
+test "patch lines keep carriage returns" {
+    let text = "a\r\nb\r\n"
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\r\n+A\r\n b\r") == Ok("A\r\nb\r\n"),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n+A\n b\n") ==
+            Err(PatchError.Mismatch(hunk: 1, line: 1)),
+    )
+}
+
+test "header errors" {
+    let hunk = "@@ -1 +1 @@\n-a\n+b\n"
+    assert(
+        patched(text: "a\n", patch: "+++ b\n--- a\n" + hunk) == Err(PatchError.BadHeader(line: 1)),
+    )
+    assert(
+        patched(text: "a\n", patch: "---a\n+++ b\n" + hunk) == Err(PatchError.BadHeader(line: 1)),
+    )
+    assert(
+        patched(text: "a\n", patch: "--- a\n++++b\n" + hunk) == Err(PatchError.BadHeader(line: 2)),
+    )
+    assert(patched(text: "a\n", patch: "--- a\n") == Err(PatchError.BadHeader(line: 2)))
+    assert(patched(text: "a\n", patch: "--- a\n+++ b\n") == Err(PatchError.BadHeader(line: 3)))
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n-a\n+b\n") == Err(PatchError.BadHeader(line: 3)),
+    )
+    assert(patched(text: "a\n", patch: "\n") == Err(PatchError.BadHeader(line: 1)))
+}
+
+test "malformed hunk headers" {
+    let bad = [
+        "@@ -1 +1 @@section",
+        "@@ -1 +1 @@@",
+        "@@ -1 +1",
+        "@@ -1,+1 +1 @@",
+        "@@ -+1 +1 @@",
+        "@@ -1, +1 @@",
+        "@@ -1,1,1 +1 @@",
+        "@@ 1 +1 @@",
+        "@@  -1 +1 @@",
+        "@@ -1  +1 @@",
+        "@@ -a +1 @@",
+        "@@ -1 -1 @@",
+        " @@ -1 +1 @@",
+    ]
+    for header in bad {
+        assert(
+            patched(text: "a\n", patch: "--- a\n+++ b\n${header}\n-a\n+b\n") ==
+                Err(PatchError.BadHeader(line: 3)),
+        )
+    }
+    for header in ["@@ -1 +1 @@ ", "@@ -1 +1 @@ any text @@ at all", "@@ -01 +1,01 @@"] {
+        assert(patched(text: "a\n", patch: "--- a\n+++ b\n${header}\n-a\n+b\n") == Ok("b\n"))
+    }
+    let second = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -3 +3 @@x\n-c\n+d\n"
+    assert(patched(text: "a\nb\nc\n", patch: second) == Err(PatchError.BadHeader(line: 6)))
+}
+
+test "body line errors" {
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n\n-b\n+c\n") ==
+            Err(PatchError.BadLine(line: 5)),
+    )
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n@@ -1 +1 @@\n*a\n+b\n") ==
+            Err(PatchError.BadLine(line: 4)),
+    )
+    assert(
+        patched(text: "a", patch: "--- a\n+++ b\n@@ -1 +1 @@\n" + MARKER + "-a\n+b\n") ==
+            Err(PatchError.BadLine(line: 4)),
+    )
+    assert(
+        patched(text: "a", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-a\n" + MARKER + MARKER + "+b\n") ==
+            Err(PatchError.BadLine(line: 6)),
+    )
+}
+
+test "count errors" {
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n") ==
+            Err(PatchError.BadCount(hunk: 1)),
+    )
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-a\n-b\n+c\n") ==
+            Err(PatchError.BadCount(hunk: 1)),
+    )
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1,2 +1 @@\n+x\n a\n-b\n") ==
+            Err(PatchError.BadCount(hunk: 1)),
+    )
+    assert(
+        patched(text: "a\nb\n", patch: "--- a\n+++ b\n@@ -1 +1,2 @@\n-a\n--- b\n+c\n") ==
+            Err(PatchError.BadCount(hunk: 1)),
+    )
+    let two = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+A\n@@ -3,2 +3,3 @@\n c\n-d\n+D\n"
+    assert(patched(text: "a\nb\nc\nd\n", patch: two) == Err(PatchError.BadCount(hunk: 2)))
+}
+
+test "a body longer than its counts" {
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n@@ -1,1 +1,1 @@\n a\n-a\n+a\n") ==
+            Err(PatchError.BadHeader(line: 5)),
+    )
+    let two = "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+A\n@@ -3,2 +3,2 @@\n c\n-d\n+D\n+E\n"
+    assert(patched(text: "a\nb\nc\nd\n", patch: two) == Err(PatchError.BadHeader(line: 10)))
+    assert(
+        patched(text: "a", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n" + MARKER + MARKER) ==
+            Err(PatchError.BadHeader(line: 7)),
+    )
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\n") ==
+            Err(PatchError.BadHeader(line: 6)),
+    )
+}
+
+test "the first patch error wins" {
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n?\n") ==
+            Err(PatchError.BadLine(line: 5)),
+    )
+    assert(
+        patched(text: "a\n", patch: "--- a\n+++ b\n@@ -1,3 +1 @@\n-a\n@@ -9 +9 @@x\n") ==
+            Err(PatchError.BadCount(hunk: 1)),
+    )
+}
+
+test "the patch is read before any hunk is applied" {
+    let patch = "--- a\n+++ b\n@@ -1 +1 @@\n-zzz\n+b\n@@ -2 +2 @@\n-b\n!b\n"
+    assert(patched(text: "a\nb\n", patch: patch) == Err(PatchError.BadLine(line: 8)))
+    let counted = "--- a\n+++ b\n@@ -5 +5 @@\n-e\n+E\n@@ -9 +9 @@\n-i\n"
+    assert(patched(text: "a\n", patch: counted) == Err(PatchError.BadCount(hunk: 2)))
+}
+
+test "mismatch errors and final newlines" {
+    let text = "1\n2\n3\n4\n5\n6\n"
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -2,3 +2,3 @@\n 2\n-3\n+three\n 5\n") ==
+            Err(PatchError.Mismatch(hunk: 1, line: 4)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -2,3 +2,3 @@\n 2\n-4\n+four\n 4\n") ==
+            Err(PatchError.Mismatch(hunk: 1, line: 3)),
+    )
+    let patch = "--- a\n+++ b\n@@ -1 +1 @@\n-1\n+one\n@@ -5,2 +5 @@\n 5\n-7\n"
+    assert(patched(text: text, patch: patch) == Err(PatchError.Mismatch(hunk: 2, line: 6)))
+    let unmarked = "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n"
+    assert(patched(text: "a\nb", patch: unmarked) == Err(PatchError.Mismatch(hunk: 1, line: 2)))
+    let marked = "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n" + MARKER + "+c\n"
+    assert(patched(text: "a\nb\n", patch: marked) == Err(PatchError.Mismatch(hunk: 1, line: 2)))
+    assert(patched(text: "a\nb", patch: marked) == Ok("a\nc\n"))
+}
+
+test "range errors and new starts" {
+    let text = "1\n2\n3\n4\n5\n"
+    let overlap = "--- a\n+++ b\n@@ -1,2 +1,2 @@\n 1\n-2\n+B\n@@ -2,2 +2,2 @@\n-2\n+X\n 3\n"
+    assert(patched(text: text, patch: overlap) == Err(PatchError.BadRange(hunk: 2)))
+    let backwards = "--- a\n+++ b\n@@ -4 +4 @@\n-4\n+D\n@@ -1 +1 @@\n-1\n+A\n"
+    assert(patched(text: text, patch: backwards) == Err(PatchError.BadRange(hunk: 2)))
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -5,2 +5,2 @@\n 5\n-6\n+F\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -6,0 +7 @@\n+7\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -5,0 +6 @@\n+6\n") == Ok("1\n2\n3\n4\n5\n6\n"),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -0 +1 @@\n-1\n+A\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -2 +3 @@\n-2\n+B\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -2,0 +2 @@\n+x\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -2,0 +3 @@\n+x\n") == Ok("1\n2\nx\n3\n4\n5\n"),
+    )
+    assert(
+        patched(text: text, patch: "--- a\n+++ b\n@@ -3 +3,0 @@\n-3\n") ==
+            Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(patched(text: text, patch: "--- a\n+++ b\n@@ -3 +2,0 @@\n-3\n") == Ok("1\n2\n4\n5\n"))
+    let shifted = "--- a\n+++ b\n@@ -1 +1,3 @@\n 1\n+x\n+y\n@@ -4 +4 @@\n-4\n+D\n"
+    assert(patched(text: text, patch: shifted) == Err(PatchError.BadRange(hunk: 2)))
+    let fixed = shifted.replace(old: "@@ -4 +4 @@", new: "@@ -4 +6 @@")
+    assert(patched(text: text, patch: fixed) == Ok("1\nx\ny\n2\n3\nD\n5\n"))
+}
+
+test "hunks are checked in order, ranges first" {
+    let late = "--- a\n+++ b\n@@ -1 +1 @@\n-1\n+A\n@@ -3 +2 @@\n-x\n+C\n"
+    assert(patched(text: "1\n2\n3\n", patch: late) == Err(PatchError.BadRange(hunk: 2)))
+    let early = "--- a\n+++ b\n@@ -1 +1 @@\n-x\n+A\n@@ -1 +1 @@\n-1\n+B\n"
+    assert(patched(text: "1\n2\n3\n", patch: early) == Err(PatchError.Mismatch(hunk: 1, line: 1)))
+}
+
+// several files
+
+test "a patch for several files" {
+    let files = ["notes.txt": "a\nb\n", "todo.txt": "x\n", "keep.txt": "same\n"]
+    let patch = "--- notes.txt\n+++ notes.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n" +
+        "--- todo.txt\n+++ todo.txt\n@@ -1 +1,2 @@\n x\n+y\n"
+    assert(
+        apply_patch(files: files, patch: patch) ==
+            Ok(["notes.txt": "a\nB\n", "todo.txt": "x\ny\n", "keep.txt": "same\n"]),
+    )
+    let none: Map[String, String] = [:]
+    assert(
+        apply_patch(files: none, patch: "--- /dev/null\n+++ new.txt\n@@ -0,0 +1 @@\n+hello\n") ==
+            Ok(["new.txt": "hello\n"]),
+    )
+    let renamed = "--- old.txt\n+++ new.txt\n@@ -1 +1 @@\n-x\n+y\n"
+    assert(
+        apply_patch(files: ["old.txt": "x\n", "new.txt": "x\n"], patch: renamed) ==
+            Ok(["old.txt": "x\n", "new.txt": "y\n"]),
+    )
+    assert(
+        apply_patch(files: ["old.txt": "x\n"], patch: renamed) == Err(PatchError.BadRange(hunk: 1)),
+    )
+    assert(
+        apply_patch(files: ["f": "x\n"], patch: "--- f\n+++ f\n@@ -1 +0,0 @@\n-x\n") == Ok(["f": ""]),
+    )
+}
+
+test "a dash line after a complete hunk starts the next file" {
+    let files = ["mail.txt": "hi\n-- \nme\n", "sig.txt": "-- old\n"]
+    let patch = "--- mail.txt\n+++ mail.txt\n@@ -1,3 +1,2 @@\n hi\n--- \n me\n" +
+        "--- sig.txt\n+++ sig.txt\n@@ -1 +1 @@\n--- old\n+++ new\n"
+    assert(
+        apply_patch(files: files, patch: patch) == Ok(["mail.txt": "hi\nme\n", "sig.txt": "++ new\n"]),
+    )
+}
+
+test "sections for the same file apply in turn" {
+    let patch = "--- f\n+++ f\n@@ -1 +1,2 @@\n a\n+b\n--- f\n+++ f\n@@ -2 +2 @@ a\n-b\n+B\n"
+    assert(apply_patch(files: ["f": "a\n"], patch: patch) == Ok(["f": "a\nB\n"]))
+}
+
+test "hunks are numbered across the patch" {
+    let files = ["x": "1\n2\n3\n", "y": "a\nb\n"]
+    let patch = "--- x\n+++ x\n@@ -1 +1 @@\n-1\n+one\n@@ -3 +3 @@\n-3\n+three\n" +
+        "--- y\n+++ y\n@@ -1 +1 @@\n-a\n+A\n@@ -2 +2 @@\n-c\n+C\n"
+    assert(apply_patch(files: files, patch: patch) == Err(PatchError.Mismatch(hunk: 4, line: 2)))
+    let short = "--- x\n+++ x\n@@ -1 +1 @@\n-1\n+one\n--- y\n+++ y\n@@ -1,2 +1,2 @@\n-a\n+A\n"
+    assert(apply_patch(files: files, patch: short) == Err(PatchError.BadCount(hunk: 2)))
+}
+
+test "file header errors" {
+    let start = "--- f\n+++ f\n@@ -1 +1 @@\n-a\n+b\n"
+    let files = ["f": "a\n"]
+    assert(apply_patch(files: files, patch: start + "---x\n") == Err(PatchError.BadHeader(line: 6)))
+    assert(
+        apply_patch(files: files, patch: start + "--- g\n") == Err(PatchError.BadHeader(line: 7)),
+    )
+    assert(
+        apply_patch(files: files, patch: start + "--- g\n--- g\n") == Err(PatchError.BadHeader(line: 7)),
+    )
+    assert(
+        apply_patch(files: files, patch: start + "--- g\n+++ g\n") == Err(PatchError.BadHeader(line: 8)),
+    )
+    assert(
+        apply_patch(files: files, patch: start + "--- g\n+++ g\n-a\n") ==
+            Err(PatchError.BadHeader(line: 8)),
+    )
+}
+
+// diffstat
+
+test "diffstat of simple patches" {
+    assert(diffstat("", width: 80) == Ok(""))
+    let hello = unified(
+        old_name: "a/hello.py",
+        new_name: "b/hello.py",
+        old_text: hello_old(),
+        new_text: hello_new(),
+        context: 2,
+    )
+    assert(
+        diffstat(hello, width: 80) ==
+            Ok(" b/hello.py | 10 ++++++----\n 1 file changed, 6 insertions(+), 4 deletions(-)\n"),
+    )
+    // Only reading: a patch that wouldn't apply anywhere is fine.
+    assert(
+        diffstat("--- f\n+++ f\n@@ -5 +9 @@\n-a\n+b\n", width: 80) ==
+            Ok(" f | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n"),
+    )
+    assert(diffstat("--- a\n+++ b\n@@ -1 +1 @@\n", width: 80) == Err(PatchError.BadCount(hunk: 1)))
+    assert(
+        diffstat("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n\n", width: 80) == Err(PatchError.BadHeader(line: 6)),
+    )
+}
+
+test "diffstat pads names and counts and combines sections" {
+    let longer = ["1", "two"] + (3..13).to_list().map(fn(i) => "${i}")
+    let patch = unified(
+        old_name: "a/x",
+        new_name: "x",
+        old_text: "1\n2\n3\n",
+        new_text: "1\ntwo\n3\n",
+        context: 1,
+    ) +
+        unified(
+            old_name: "README.md",
+            new_name: "README.md",
+            old_text: "",
+            new_text: "hello\n",
+            context: 0,
+        ) +
+        unified(
+            old_name: "x",
+            new_name: "x",
+            old_text: "1\ntwo\n3\n",
+            new_text: joined(longer),
+            context: 0,
+        )
+    let expected = joined(
+        [
+            " x         | 11 ++++++++++-",
+            " README.md |  1 +",
+            " 2 files changed, 11 insertions(+), 1 deletion(-)",
+        ],
+    )
+    assert(diffstat(patch, width: 80) == Ok(expected))
+}
+
+test "diffstat scales long bars" {
+    let hello = unified(
+        old_name: "a/hello.py",
+        new_name: "b/hello.py",
+        old_text: hello_old(),
+        new_text: hello_new(),
+        context: 2,
+    )
+    assert(
+        diffstat(hello, width: 10) ==
+            Ok(" b/hello.py | 10 ++++++----\n 1 file changed, 6 insertions(+), 4 deletions(-)\n"),
+    )
+    assert(
+        diffstat(hello, width: 9) ==
+            Ok(" b/hello.py | 10 +++++----\n 1 file changed, 6 insertions(+), 4 deletions(-)\n"),
+    )
+    let big = unified(
+        old_name: "big",
+        new_name: "big",
+        old_text: "a\nb\nc\nd\ne\n",
+        new_text: "1\n2\n3\n4\n5\n",
+        context: 0,
+    ) +
+        unified(old_name: "small", new_name: "small", old_text: "x\n", new_text: "", context: 0)
+    let expected = joined(
+        [" big   | 10 +++---", " small |  1 -", " 2 files changed, 5 insertions(+), 6 deletions(-)"],
+    )
+    assert(diffstat(big, width: 5) == Ok(expected))
+    let skewed = unified(
+        old_name: "s",
+        new_name: "s",
+        old_text: (0..19).to_list().map(fn(i) => "${i}\n").join(""),
+        new_text: "new\n",
+        context: 0,
+    )
+    assert(
+        diffstat(skewed, width: 5) ==
+            Ok(" s | 20 +-----\n 1 file changed, 1 insertion(+), 19 deletions(-)\n"),
+    )
+}
+
+test "diffstat summary lines" {
+    let added = unified(old_name: "n", new_name: "n", old_text: "", new_text: "a\n", context: 0)
+    assert(diffstat(added, width: 80) == Ok(" n | 1 +\n 1 file changed, 1 insertion(+)\n"))
+    let removed = unified(
+        old_name: "n",
+        new_name: "n",
+        old_text: "a\nb\n",
+        new_text: "",
+        context: 0,
+    )
+    assert(diffstat(removed, width: 80) == Ok(" n | 2 --\n 1 file changed, 2 deletions(-)\n"))
+    assert(
+        diffstat("--- z\n+++ z\n@@ -1 +1 @@\n a\n", width: 80) ==
+            Ok(" z | 0\n 1 file changed, 0 insertions(+), 0 deletions(-)\n"),
+    )
+}
+
+// properties
+
+test "unified shows the fewest hunks" for seed: Int in 0..1_000_000 {
+    let (a, after_a) = random_letters(state: seed, alphabet: "aab", longest: 8)
+    let (b, _) = random_letters(state: after_a, alphabet: "aab", longest: 8)
+    for context in 0..3 {
+        let patch = diff(old_text: joined(a), new_text: joined(b), context: context)
+        let lines = patch.split("\n")
+        assert(
+            lines.filter(fn(line) => line.starts_with("@@")).len() ==
+                fewest_hunks(a: a, b: b, context: context),
+        )
+        let removed = lines.skip(2).filter(fn(line) => line.starts_with("-")).len()
+        assert(removed == a.len() - lcs_length(a: a, b: b))
+    }
+}
+
+test "patches round trip" for seed: Int in 0..1_000_000 {
+    let fixed = [("", ""), ("", "a"), ("a", ""), ("a", "a\n"), ("a\n", "a"), ("a\r\n", "a\n")]
+    var pairs = if seed == 0 { fixed } else { [] }
+    var state = seed
+    for _ in 0..3 {
+        let (old, after_old) = random_text(state)
+        let (new, after_new) = random_text(after_old)
+        state = after_new
+        pairs.push((old, new))
+    }
+    for pair in pairs {
+        for context in 0..4 {
+            let patch = diff(old_text: pair.0, new_text: pair.1, context: context)
+            assert((patch == "") == (pair.0 == pair.1))
+            assert(patched(text: pair.0, patch: patch) == Ok(pair.1))
+        }
+    }
+    var old_files: Map[String, String] = [:]
+    var new_files: Map[String, String] = [:]
+    var patch = ""
+    for name in ["f0", "f1", "f2"] {
+        let (old, after_old) = random_text(state)
+        let (new, after_new) = random_text(after_old)
+        state = next_state(after_new)
+        if old != "" || pick(state: state, below: 2) == 0 {
+            old_files[name] = old
+        }
+        if old_files.contains_key(name) || new != "" {
+            new_files[name] = new
+        }
+        state = next_state(state)
+        let context = pick(state: state, below: 4)
+        patch = patch +
+            unified(old_name: name, new_name: name, old_text: old, new_text: new, context: context)
+    }
+    assert(apply_patch(files: old_files, patch: patch) == Ok(new_files))
+}
+
+test "diff_lines follows the rules on random lists" for seed: Int in 0..1_000_000 {
+    let (a, after_a) = random_letters(state: seed, alphabet: "abc", longest: 10)
+    let (b, _) = random_letters(state: after_a, alphabet: "abc", longest: 10)
+    let edits = diff_lines(a: a, b: b)
+    assert(edits.filter(fn(e) => kind(e) != "insert").map(text_of) == a)
+    assert(edits.filter(fn(e) => kind(e) != "delete").map(text_of) == b)
+    assert(edits.filter(fn(e) => kind(e) == "keep").len() == lcs_length(a: a, b: b))
+    for i in 1..edits.len() {
+        assert(!(kind(edits[i - 1]) == "insert" && kind(edits[i]) == "delete"))
+    }
+    let (small_a, after_small) = random_letters(state: seed, alphabet: "abcd", longest: 7)
+    let (small_b, _) = random_letters(state: after_small, alphabet: "abcd", longest: 7)
+    assert(diff_lines(a: small_a, b: small_b) == best_script(a: small_a, b: small_b))
+}

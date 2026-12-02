@@ -1,0 +1,159 @@
+use allocation.{parcels, plan}
+use catalog.{Product}
+use commands.{Command}
+use dates.{Date}
+use errors.{FulfillmentError}
+use events.{Event}
+use inventory.{Warehouse}
+use invoices.{invoice_number, make_invoice}
+use orders.{Order, OrderLine, OrderStatus, Shipment, shipment_id}
+use store.{State}
+
+/// Applies one command and returns the new state with the events it caused, in order. `state`
+/// itself is not changed, and nothing changes when the command fails.
+///
+/// - AddProduct: DuplicateProduct when the SKU exists. Adds the product (not discontinued):
+///   one ProductAdded event.
+/// - AddWarehouse: DuplicateWarehouse when the code exists, then DuplicatePriority (naming the
+///   warehouse that has it) when the priority is taken. One WarehouseAdded event.
+/// - Restock: UnknownWarehouse, then UnknownProduct, then Discontinued. Adds the quantity at
+///   the warehouse: one Restocked event.
+/// - PlaceOrder: see `place`.
+/// - Discontinue: UnknownProduct, then Discontinued when it already is. Marks the product
+///   discontinued: one ProductDiscontinued event.
+pub fn apply(state: State, command: Command) -> Result[(State, List[Event]), FulfillmentError] {
+    var next = state
+    var events: List[Event] = []
+    match command {
+        Command.AddProduct(sku, name, price, tax) => {
+            if state.products.contains_key(sku) {
+                return Err(FulfillmentError.DuplicateProduct(sku: sku))
+            }
+            next.products[sku] = Product { sku, name, price, tax, discontinued: false }
+            events.push(Event.ProductAdded(sku: sku, name: name))
+        },
+        Command.AddWarehouse(code, priority) => {
+            if state.inventory.has_warehouse(code) {
+                return Err(FulfillmentError.DuplicateWarehouse(code: code))
+            }
+            match state.inventory.priority_owner(priority) {
+                Some(owner) => {
+                    return Err(FulfillmentError.DuplicatePriority(priority: priority, code: owner))
+                },
+                None => {},
+            }
+            next.inventory.add_warehouse(Warehouse { code, priority })
+            events.push(Event.WarehouseAdded(code: code, priority: priority))
+        },
+        Command.Restock(date, warehouse, sku, qty) => {
+            if !state.inventory.has_warehouse(warehouse) {
+                return Err(FulfillmentError.UnknownWarehouse(code: warehouse))
+            }
+            let product = state.products.get(sku).ok_or(FulfillmentError.UnknownProduct(sku: sku))?
+            if product.discontinued {
+                return Err(FulfillmentError.Discontinued(sku: sku))
+            }
+            next.inventory.put(code: warehouse, sku: sku, qty: qty)
+            events.push(Event.Restocked(date: date, warehouse: warehouse, sku: sku, qty: qty))
+        },
+        Command.PlaceOrder(date, order, customer, lines) => {
+            return place(state, date: date, id: order, customer: customer, lines: lines)
+        },
+        Command.Discontinue(date, sku) => {
+            let product = state.products.get(sku).ok_or(FulfillmentError.UnknownProduct(sku: sku))?
+            if product.discontinued {
+                return Err(FulfillmentError.Discontinued(sku: sku))
+            }
+            next.products[sku] = Product {
+                sku,
+                name: product.name,
+                price: product.price,
+                tax: product.tax,
+                discontinued: true,
+            }
+            events.push(Event.ProductDiscontinued(date: date, sku: sku))
+        },
+    }
+    Ok((next, events))
+}
+
+/// Places an order. DuplicateOrder when the id exists, then UnknownProduct for the first line,
+/// in line order, whose SKU isn't in the catalog.
+///
+/// When `plan` reports a shortage, the order is recorded as Rejected and nothing ships: one
+/// OrderRejected event naming the short line. Otherwise the order is recorded as Shipped, the
+/// picks leave the stock, and each parcel becomes a shipment with the next shipment id, in
+/// parcel order. One invoice with the next number covers every line, with shipping for all
+/// the shipments. Events: OrderPlaced, one Shipped per shipment, then Invoiced.
+fn place(
+    state: State,
+    date: Date,
+    id: String,
+    customer: String,
+    lines: List[OrderLine],
+) -> Result[(State, List[Event]), FulfillmentError] {
+    if state.orders.contains_key(id) {
+        return Err(FulfillmentError.DuplicateOrder(order: id))
+    }
+    for line in lines {
+        if !state.products.contains_key(line.sku) {
+            return Err(FulfillmentError.UnknownProduct(sku: line.sku))
+        }
+    }
+    var next = state
+    let picks = match plan(state.inventory, lines: lines) {
+        Ok(picks) => picks,
+        Err(shortage) => {
+            let rejected = Order { id, date, customer, lines, status: OrderStatus.Rejected }
+            next.orders[id] = rejected
+            let event = Event.OrderRejected(
+                date: date,
+                order: id,
+                sku: shortage.sku,
+                short: shortage.short,
+            )
+            return Ok((next, [event]))
+        },
+    }
+    let order = Order { id, date, customer, lines, status: OrderStatus.Shipped }
+    next.orders[id] = order
+    var events = [
+        Event.OrderPlaced(date: date, order: id, customer: customer, units: order.units()),
+    ]
+    for pick in picks {
+        next.inventory.take(code: pick.warehouse, sku: pick.sku, qty: pick.qty)
+    }
+    let boxes = parcels(state.inventory, picks: picks)
+    for parcel in boxes {
+        let shipment = Shipment {
+            id: shipment_id(next.shipments.len() + 1),
+            order: id,
+            warehouse: parcel.warehouse,
+            date,
+            items: parcel.items,
+        }
+        next.shipments.push(shipment)
+        events.push(
+            Event.Shipped(
+                date: date,
+                shipment: shipment.id,
+                order: id,
+                warehouse: parcel.warehouse,
+                units: shipment.units(),
+            ),
+        )
+    }
+    let invoice = make_invoice(
+        invoice_number(next.invoices.len() + 1),
+        order: order,
+        date: date,
+        items: lines,
+        products: state.products,
+        shipments: boxes.len(),
+    )
+    next.invoices.push(invoice)
+    events.push(
+        Event.Invoiced(date: date, invoice: invoice.number, order: id, total: invoice.total()),
+    )
+    Ok((next, events))
+}

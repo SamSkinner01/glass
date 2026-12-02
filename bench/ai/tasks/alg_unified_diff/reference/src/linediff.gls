@@ -1,0 +1,548 @@
+const NO_NEWLINE: String = "\\ No newline at end of file"
+
+/// One step of an edit script.
+pub enum Edit {
+    Keep(line: String),
+    Delete(line: String),
+    Insert(line: String),
+}
+
+/// Why a patch couldn't be applied. Hunks and lines are numbered from 1.
+pub enum PatchError {
+    BadHeader(line: Int),
+    BadLine(line: Int),
+    BadCount(hunk: Int),
+    BadRange(hunk: Int),
+    Mismatch(hunk: Int, line: Int),
+}
+
+/// A parsed hunk: its number in the patch, its header numbers, the old and new lines of its
+/// body, with their newlines, and how many of them are context lines (in both lists).
+struct Hunk {
+    number: Int,
+    old_start: Int,
+    old_count: Int,
+    new_start: Int,
+    new_count: Int,
+    old_lines: List[String],
+    new_lines: List[String],
+    context: Int,
+}
+
+/// The hunks of a patch for one file, named by its `+++` line.
+struct Section {
+    name: String,
+    hunks: List[Hunk],
+}
+
+/// An edit script that turns `a` into `b`: the common prefix and suffix are kept, and the rest is
+/// the first script, in Keep < Delete < Insert order, among those that keep the most lines and,
+/// of those, have the fewest changes.
+pub fn diff_lines(a: List[String], b: List[String]) -> List[Edit] {
+    chosen_script(a: a, b: b, context: None)
+}
+
+/// The common prefix and suffix kept, then the best middle script. With a context (for
+/// `unified`), fewer hunks come right after more keeps.
+fn chosen_script(a: List[String], b: List[String], context: Option[Int]) -> List[Edit] {
+    let n = a.len()
+    let m = b.len()
+    var prefix = 0
+    while prefix < n && prefix < m && a[prefix] == b[prefix] {
+        prefix += 1
+    }
+    var suffix = 0
+    while suffix < n - prefix && suffix < m - prefix && a[n - 1 - suffix] == b[m - 1 - suffix] {
+        suffix += 1
+    }
+    let head = a.take(prefix).map(fn(line) => Edit.Keep(line: line))
+    let body = diff_middle(
+        a: a.slice(start: prefix, end: n - suffix),
+        b: b.slice(start: prefix, end: m - suffix),
+        context: context,
+    )
+    let tail = a.skip(n - suffix).map(fn(line) => Edit.Keep(line: line))
+    head + body + tail
+}
+
+/// The state after a Keep in `state`: see `diff_middle`.
+fn after_keep(state: Int, cap: Int) -> Int {
+    if state == 0 { 0 } else { (state + 1).min(1 + cap) }
+}
+
+/// What a Delete or an Insert in `state` costs: `unit` if it starts a hunk (only counted when
+/// there is a `merge` limit) and 1 if it starts a change.
+fn change_cost(state: Int, merge: Option[Int], unit: Int) -> Int {
+    if state == 1 {
+        return 0
+    }
+    let new_hunk = match merge {
+        Some(limit) => state == 0 || state - 1 > limit,
+        None => false,
+    }
+    if new_hunk { unit + 1 } else { 1 }
+}
+
+/// The middle part. A script's score is keeps * unit * unit - hunks * unit - changes, so more
+/// keeps always win, then fewer hunks (counted only with a context), then fewer changes. Each
+/// edit is then the smallest kind that still allows the best score.
+fn diff_middle(a: List[String], b: List[String], context: Option[Int]) -> List[Edit] {
+    let n = a.len()
+    let m = b.len()
+    let width = m + 1
+    let size = (n + 1) * width
+    let unit = n + m + 2
+    let unreachable = 0 - unit * unit * unit
+    // Two changes are in one hunk when at most `merge` keeps separate them.
+    let merge = context.map(fn(c) => 2 * c)
+    // States: 0 before any change, 1 right after a Delete or an Insert, and 1 + g after g keeps
+    // that follow a change, with g capped at `cap` (which then means "more than the merge limit").
+    let cap = match context {
+        Some(c) => (2 * c + 1).min(n.min(m) + 1),
+        None => 1,
+    }
+    let states = 2 + cap
+    // best[state * size + i * width + j] is the best score for a[i..] and b[j..] in `state`.
+    var best = (0..states * size).to_list().map(fn(_) => 0)
+    var i = n
+    while i >= 0 {
+        var j = m
+        while j >= 0 {
+            if i < n || j < m {
+                let at = i * width + j
+                for state in 0..states {
+                    let keep = if i < n && j < m && a[i] == b[j] {
+                        best[after_keep(state: state, cap: cap) * size + at + width + 1] + unit * unit
+                    } else {
+                        unreachable
+                    }
+                    let cost = change_cost(state: state, merge: merge, unit: unit)
+                    let delete = if i < n { best[size + at + width] - cost } else { unreachable }
+                    let insert = if j < m { best[size + at + 1] - cost } else { unreachable }
+                    best[state * size + at] = keep.max(delete).max(insert)
+                }
+            }
+            j -= 1
+        }
+        i -= 1
+    }
+    var edits: List[Edit] = []
+    var x = 0
+    var y = 0
+    var state = 0
+    while x < n || y < m {
+        let at = x * width + y
+        let target = best[state * size + at]
+        let next = after_keep(state: state, cap: cap)
+        let cost = change_cost(state: state, merge: merge, unit: unit)
+        if x < n &&
+            y < m &&
+            a[x] == b[y] &&
+            best[next * size + at + width + 1] + unit * unit == target {
+            edits.push(Edit.Keep(line: a[x]))
+            x += 1
+            y += 1
+            state = next
+        } else if x < n && best[size + at + width] - cost == target {
+            edits.push(Edit.Delete(line: a[x]))
+            x += 1
+            state = 1
+        } else {
+            edits.push(Edit.Insert(line: b[y]))
+            y += 1
+            state = 1
+        }
+    }
+    edits
+}
+
+/// The lines of `text`, each with its "\n"; the last one has none if the text doesn't end with one.
+fn split_lines(text: String) -> List[String] {
+    let pieces = text.split("\n")
+    var lines: List[String] = []
+    for (i, piece) in pieces.enumerate() {
+        if i < pieces.len() - 1 {
+            lines.push(piece + "\n")
+        } else if !piece.is_empty() {
+            lines.push(piece)
+        }
+    }
+    lines
+}
+
+fn drop_newline(line: String) -> String {
+    if line.ends_with("\n") { line.slice(start: 0, end: line.len() - 1) } else { line }
+}
+
+fn is_keep(edit: Edit) -> Bool {
+    match edit {
+        Edit.Keep(..) => true,
+        Edit.Delete(..) | Edit.Insert(..) => false,
+    }
+}
+
+/// A header range: `before` is the number of lines before the range.
+fn format_range(before: Int, count: Int) -> String {
+    let start = if count > 0 { before + 1 } else { before }
+    if count == 1 { "${start}" } else { "${start},${count}" }
+}
+
+/// Whether a line starts with an ASCII letter, `_` or `$`.
+fn is_heading(line: String) -> Bool {
+    match line.chars().first() {
+        Some(c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$',
+        None => false,
+    }
+}
+
+/// " " and the last heading line among the first `before` old lines (cut to 40 characters), or "".
+fn heading(old_lines: List[String], before: Int) -> String {
+    var i = before - 1
+    while i >= 0 {
+        if is_heading(old_lines[i]) {
+            let text = drop_newline(old_lines[i])
+            return " " + text.slice(start: 0, end: text.len().min(40))
+        }
+        i -= 1
+    }
+    ""
+}
+
+/// A unified diff from `old_text` to `new_text`, or "" if they are equal.
+pub fn unified(
+    old_name: String,
+    new_name: String,
+    old_text: String,
+    new_text: String,
+    context: Int,
+) -> String
+    requires context >= 0
+{
+    let old_lines = split_lines(old_text)
+    let edits = chosen_script(a: old_lines, b: split_lines(new_text), context: Some(context))
+    // Maximal runs of edits that aren't Keep, as [start, end) index ranges.
+    var changes: List[(Int, Int)] = []
+    var k = 0
+    while k < edits.len() {
+        if is_keep(edits[k]) {
+            k += 1
+        } else {
+            let start = k
+            while k < edits.len() && !is_keep(edits[k]) {
+                k += 1
+            }
+            changes.push((start, k))
+        }
+    }
+    if changes.is_empty() {
+        return ""
+    }
+    var groups: List[(Int, Int)] = [changes[0]]
+    for change in changes.skip(1) {
+        let last = groups.len() - 1
+        if change.0 - groups[last].1 <= 2 * context {
+            groups[last] = (groups[last].0, change.1)
+        } else {
+            groups.push(change)
+        }
+    }
+    // old_before[i] and new_before[i]: old and new lines before edit i.
+    var old_before = [0]
+    var new_before = [0]
+    for edit in edits {
+        let (old_step, new_step) = match edit {
+            Edit.Keep(..) => (1, 1),
+            Edit.Delete(..) => (1, 0),
+            Edit.Insert(..) => (0, 1),
+        }
+        old_before.push(old_before[old_before.len() - 1] + old_step)
+        new_before.push(new_before[new_before.len() - 1] + new_step)
+    }
+    var out = ["--- ${old_name}\n", "+++ ${new_name}\n"]
+    for group in groups {
+        let lo = (group.0 - context).max(0)
+        let hi = (group.1 + context).min(edits.len())
+        let old_range = format_range(before: old_before[lo], count: old_before[hi] - old_before[lo])
+        let new_range = format_range(before: new_before[lo], count: new_before[hi] - new_before[lo])
+        let title = heading(old_lines, before: old_before[lo])
+        out.push("@@ -${old_range} +${new_range} @@${title}\n")
+        for edit in edits.slice(start: lo, end: hi) {
+            let (mark, line) = match edit {
+                Edit.Keep(line) => (" ", line),
+                Edit.Delete(line) => ("-", line),
+                Edit.Insert(line) => ("+", line),
+            }
+            if line.ends_with("\n") {
+                out.push(mark + line)
+            } else {
+                out.push(mark + line + "\n" + NO_NEWLINE + "\n")
+            }
+        }
+    }
+    out.join("")
+}
+
+fn is_digits(text: String) -> Bool {
+    !text.is_empty() && text.chars().all(fn(c) => c.is_digit())
+}
+
+/// `start,count` or `start` (count 1), digits only.
+fn parse_range(text: String) -> Option[(Int, Int)] {
+    let parts = text.split(",")
+    if parts.len() > 2 || !parts.all(is_digits) {
+        return None
+    }
+    let start = parts[0].parse_int()?
+    let count = if parts.len() == 2 { parts[1].parse_int()? } else { 1 }
+    Some((start, count))
+}
+
+/// `@@ -S[,C] +S[,C] @@`, then nothing or a space and a heading, as
+/// (old start, old count, new start, new count).
+fn parse_hunk_header(line: String) -> Option[(Int, Int, Int, Int)] {
+    if !line.starts_with("@@ -") {
+        return None
+    }
+    let rest = line.slice(start: 4, end: line.len())
+    let close = rest.index_of(" @@")?
+    let after = rest.slice(start: close + 3, end: rest.len())
+    if !after.is_empty() && !after.starts_with(" ") {
+        return None
+    }
+    let pieces = rest.slice(start: 0, end: close).split(" +")
+    if pieces.len() != 2 {
+        return None
+    }
+    let (old_start, old_count) = parse_range(pieces[0])?
+    let (new_start, new_count) = parse_range(pieces[1])?
+    Some((old_start, old_count, new_start, new_count))
+}
+
+/// Takes the "\n" off the last old line, the last new line, or both (`last` is 1, 2 or 3).
+fn mark_no_newline(hunk: Hunk, last: Int) -> Hunk {
+    var hunk = hunk
+    if last != 2 {
+        let i = hunk.old_lines.len() - 1
+        hunk.old_lines[i] = drop_newline(hunk.old_lines[i])
+    }
+    if last != 1 {
+        let i = hunk.new_lines.len() - 1
+        hunk.new_lines[i] = drop_newline(hunk.new_lines[i])
+    }
+    hunk
+}
+
+/// Reads a hunk's body from line index `start` until its counts are reached, then one `\` line if
+/// there is one. Returns the hunk and the index of the line after its body.
+fn read_body(lines: List[String], start: Int, hunk: Hunk) -> Result[(Hunk, Int), PatchError] {
+    var hunk = hunk
+    var k = start
+    // Where the previous body line went: 0 nowhere (or a marker), 1 old, 2 new, 3 both.
+    var last = 0
+    while hunk.old_lines.len() < hunk.old_count || hunk.new_lines.len() < hunk.new_count {
+        if k >= lines.len() || lines[k].starts_with("@@") {
+            return Err(PatchError.BadCount(hunk: hunk.number))
+        }
+        let line = lines[k]
+        let content = line.slice(start: 1.min(line.len()), end: line.len()) + "\n"
+        let old_full = hunk.old_lines.len() == hunk.old_count
+        let new_full = hunk.new_lines.len() == hunk.new_count
+        if line.starts_with(" ") {
+            if old_full || new_full {
+                return Err(PatchError.BadCount(hunk: hunk.number))
+            }
+            hunk.old_lines.push(content)
+            hunk.new_lines.push(content)
+            hunk.context += 1
+            last = 3
+        } else if line.starts_with("-") {
+            if old_full {
+                return Err(PatchError.BadCount(hunk: hunk.number))
+            }
+            hunk.old_lines.push(content)
+            last = 1
+        } else if line.starts_with("+") {
+            if new_full {
+                return Err(PatchError.BadCount(hunk: hunk.number))
+            }
+            hunk.new_lines.push(content)
+            last = 2
+        } else if line.starts_with("\\") && last != 0 {
+            hunk = mark_no_newline(hunk, last)
+            last = 0
+        } else {
+            return Err(PatchError.BadLine(line: k + 1))
+        }
+        k += 1
+    }
+    if k < lines.len() && lines[k].starts_with("\\") {
+        if last == 0 {
+            return Err(PatchError.BadLine(line: k + 1))
+        }
+        hunk = mark_no_newline(hunk, last)
+        k += 1
+    }
+    Ok((hunk, k))
+}
+
+/// Reads every file section of the patch (whose lines have no "\n"), checking only the patch itself.
+fn read_patch(lines: List[String]) -> Result[List[Section], PatchError] {
+    var sections: List[Section] = []
+    var k = 0
+    var number = 0
+    var done = false
+    while !done {
+        if k >= lines.len() || !lines[k].starts_with("--- ") {
+            return Err(PatchError.BadHeader(line: k + 1))
+        }
+        if k + 1 >= lines.len() || !lines[k + 1].starts_with("+++ ") {
+            return Err(PatchError.BadHeader(line: k + 2))
+        }
+        let name = lines[k + 1].slice(start: 4, end: lines[k + 1].len())
+        k += 2
+        var hunks: List[Hunk] = []
+        var in_section = true
+        while in_section {
+            let header = if k < lines.len() { parse_hunk_header(lines[k]) } else { None }
+            let (old_start, old_count, new_start, new_count) = match header {
+                Some(numbers) => numbers,
+                None => return Err(PatchError.BadHeader(line: k + 1)),
+            }
+            number += 1
+            let empty = Hunk {
+                number,
+                old_start,
+                old_count,
+                new_start,
+                new_count,
+                old_lines: [],
+                new_lines: [],
+                context: 0,
+            }
+            let (hunk, next) = read_body(lines, start: k + 1, hunk: empty)?
+            hunks.push(hunk)
+            k = next
+            if k >= lines.len() {
+                in_section = false
+                done = true
+            } else if lines[k].starts_with("--- ") {
+                in_section = false
+            } else if !lines[k].starts_with("@@") {
+                return Err(PatchError.BadHeader(line: k + 1))
+            }
+        }
+        sections.push(Section { name, hunks })
+    }
+    Ok(sections)
+}
+
+/// Applies one file's hunks to its text.
+fn apply_hunks(text: String, hunks: List[Hunk]) -> Result[String, PatchError] {
+    let original = split_lines(text)
+    var out: List[String] = []
+    // The first original line (1-based) not copied or replaced yet.
+    var next = 1
+    var shift = 0
+    for hunk in hunks {
+        let first = if hunk.old_count > 0 { hunk.old_start } else { hunk.old_start + 1 }
+        let landing = first + shift
+        let expected_new = if hunk.new_count > 0 { landing } else { landing - 1 }
+        if first < next ||
+            first + hunk.old_count - 1 > original.len() ||
+            hunk.new_start != expected_new {
+            return Err(PatchError.BadRange(hunk: hunk.number))
+        }
+        for (offset, line) in hunk.old_lines.enumerate() {
+            if original[first - 1 + offset] != line {
+                return Err(PatchError.Mismatch(hunk: hunk.number, line: first + offset))
+            }
+        }
+        out = out + original.slice(start: next - 1, end: first - 1) + hunk.new_lines
+        next = first + hunk.old_count
+        shift += hunk.new_count - hunk.old_count
+    }
+    out = out + original.skip(next - 1)
+    Ok(out.join(""))
+}
+
+/// Applies a unified diff, which may change several files, to `files`. A file the patch names
+/// that isn't in `files` starts out empty.
+pub fn apply_patch(
+    files: Map[String, String],
+    patch: String,
+) -> Result[Map[String, String], PatchError] {
+    if patch.is_empty() {
+        return Ok(files)
+    }
+    let sections = read_patch(split_lines(patch).map(drop_newline))?
+    var result = files
+    for section in sections {
+        let text = result.get(section.name).unwrap_or("")
+        result[section.name] = apply_hunks(text, hunks: section.hunks)?
+    }
+    Ok(result)
+}
+
+/// `count` and `word`, with an "s" unless `count` is 1.
+fn plural(count: Int, word: String) -> String {
+    if count == 1 { "1 ${word}" } else { "${count} ${word}s" }
+}
+
+/// `count` scaled for a bar: unchanged when `most` fits in `width`, otherwise
+/// `count * width / most`, rounded half up, but at least 1 (and 0 stays 0).
+fn scaled(count: Int, most: Int, width: Int) -> Int {
+    if most <= width || count == 0 { count } else { ((2 * count * width + most) / (2 * most)).max(1) }
+}
+
+/// A line per file of `patch`, with its number of changed lines and a bar of `+` and `-`, then
+/// a total line.
+pub fn diffstat(patch: String, width: Int) -> Result[String, PatchError]
+    requires width >= 1
+{
+    if patch.is_empty() {
+        return Ok("")
+    }
+    let sections = read_patch(split_lines(patch).map(drop_newline))?
+    // The files in order of appearance, with their insertions and deletions.
+    var names: List[String] = []
+    var insertions: Map[String, Int] = [:]
+    var deletions: Map[String, Int] = [:]
+    for section in sections {
+        if !insertions.contains_key(section.name) {
+            names.push(section.name)
+            insertions[section.name] = 0
+            deletions[section.name] = 0
+        }
+        for hunk in section.hunks {
+            insertions[section.name] = insertions[section.name] + hunk.new_count - hunk.context
+            deletions[section.name] = deletions[section.name] + hunk.old_count - hunk.context
+        }
+    }
+    var longest = 0
+    var most = 0
+    var all_insertions = 0
+    var all_deletions = 0
+    for name in names {
+        longest = longest.max(name.len())
+        most = most.max(insertions[name] + deletions[name])
+        all_insertions += insertions[name]
+        all_deletions += deletions[name]
+    }
+    let digits = "${most}".len()
+    var out = ""
+    for name in names {
+        let total = "${insertions[name] + deletions[name]}"
+        let bar = "+".repeat(scaled(count: insertions[name], most: most, width: width)) +
+            "-".repeat(scaled(count: deletions[name], most: most, width: width))
+        out += " ${name.pad_right(longest)} | ${total.pad_left(digits)}"
+        out += if bar.is_empty() { "\n" } else { " ${bar}\n" }
+    }
+    out += " ${plural(names.len(), word: "file")} changed"
+    if all_insertions > 0 || all_deletions == 0 {
+        out += ", ${plural(all_insertions, word: "insertion")}(+)"
+    }
+    if all_deletions > 0 || all_insertions == 0 {
+        out += ", ${plural(all_deletions, word: "deletion")}(-)"
+    }
+    Ok(out + "\n")
+}

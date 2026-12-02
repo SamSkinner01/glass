@@ -1,0 +1,35 @@
+/// A place in a program's source. Lines and columns count from 1.
+pub struct Pos {
+    line: Int,
+    column: Int,
+}
+
+/// Columns from one tab stop to the next.
+const TAB_WIDTH: Int = 4
+
+/// Where a program's first character is.
+pub fn start() -> Pos {
+    Pos { line: 1, column: 1 }
+}
+
+/// Where the next character is after reading `c` at `pos`: a newline starts the next line at
+/// column 1, a tab moves to the next tab stop (columns 1, 5, 9, 13, ...), and every other
+/// character moves one column to the right.
+pub fn step(pos: Pos, c: Char) -> Pos {
+    if c == '\n' {
+        Pos { line: pos.line + 1, column: 1 }
+    } else if c == '\t' {
+        Pos { line: pos.line, column: ((pos.column - 1) / TAB_WIDTH + 1) * TAB_WIDTH + 1 }
+    } else {
+        Pos { line: pos.line, column: pos.column + 1 }
+    }
+}
+
+/// Where the next character is after reading all of `chars` from `pos`.
+pub fn advance(pos: Pos, chars: List[Char]) -> Pos {
+    var p = pos
+    for c in chars {
+        p = step(p, c: c)
+    }
+    p
+}

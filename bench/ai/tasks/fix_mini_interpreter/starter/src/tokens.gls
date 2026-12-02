@@ -1,0 +1,69 @@
+use position.{Pos}
+
+/// What kind of token a token is.
+pub enum Kind {
+    /// An integer literal.
+    Int(value: Int),
+    /// A string literal, with its escapes decoded.
+    Str(value: String),
+    /// A name that isn't a keyword.
+    Name(name: String),
+    Keyword(word: String),
+    /// An operator or punctuation: `(`, `**`, `;`, ...
+    Symbol(text: String),
+    /// The end of the source.
+    End,
+}
+
+/// A token, its text as written in the source, and where its first character is.
+pub struct Token {
+    kind: Kind,
+    text: String,
+    pos: Pos,
+}
+
+/// The words that can't be names.
+const KEYWORDS: List[String] = [
+    "and", "else", "false", "fn", "for", "if", "in", "let", "nil", "not", "or", "return", "true",
+    "while",
+]
+
+/// Whether `word` is a keyword.
+pub fn is_keyword(word: String) -> Bool {
+    KEYWORDS.contains(word)
+}
+
+/// Whether `token` is the symbol or keyword written `text`.
+pub fn token_is(token: Token, text: String) -> Bool {
+    match token.kind {
+        Kind.Symbol(text: t) => t == text,
+        Kind.Keyword(word) => word == text,
+        Kind.Int(..) | Kind.Str(..) | Kind.Name(..) | Kind.End => false,
+    }
+}
+
+/// How an error message names a token: `end of input`, `a string`, or its text in backticks.
+pub fn describe_token(token: Token) -> String {
+    match token.kind {
+        Kind.End => "end of input",
+        Kind.Str(..) => "a string",
+        Kind.Int(..) | Kind.Name(..) | Kind.Keyword(..) | Kind.Symbol(..) => "`${token.text}`",
+    }
+}
+
+/// A string literal that reads back as `text`: in double quotes, with `\`, `"`, newline and tab
+/// written as `\\`, `\"`, `\n` and `\t`.
+pub fn quote(text: String) -> String {
+    var out = "\""
+    for c in text.chars() {
+        out = out +
+            match c {
+                '\\' => "\\\\",
+                '"' => "\\\"",
+                '\n' => "\\n",
+                '\t' => "\\t",
+                other => "${other}",
+            }
+    }
+    out + "\""
+}

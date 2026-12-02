@@ -1,0 +1,317 @@
+use errors.{Diagnostic, fail}
+use prec.{Assoc, LEVEL_NEG, LEVEL_NOT, assoc, binop_of, is_comparison, level}
+use syntax.{BinOp, Expr, Param, Stmt, UnOp}
+use tokens.{Kind, Token, describe_token, token_is}
+
+/// The level that admits every expression.
+const LOWEST: Int = 1
+
+/// Builds the syntax tree of a program from its tokens, which end with an `End` token.
+pub fn parse_program(tokens: List[Token]) -> Result[List[Stmt], Diagnostic] {
+    var p = Parser { tokens: tokens, at: 0 }
+    var out: List[Stmt] = []
+    while !p.at_end() {
+        out.push(p.statement()?)
+    }
+    Ok(out)
+}
+
+/// The level of the right operand of `op`: one above the operator's own level, except for the
+/// right-associative `**`, whose right operand is read like the operand of a prefix `-`.
+fn right_level(op: BinOp) -> Int {
+    match assoc(op) {
+        Assoc.Left | Assoc.NonAssoc => level(op) + 1,
+        Assoc.Right => LEVEL_NEG,
+    }
+}
+
+/// The binary operator a token stands for, if any.
+fn binop_token(t: Token) -> Option[BinOp] {
+    match t.kind {
+        Kind.Symbol(..) | Kind.Keyword(..) => binop_of(t.text),
+        Kind.Int(..) | Kind.Str(..) | Kind.Name(..) | Kind.End => None,
+    }
+}
+
+fn is_name(t: Token) -> Bool {
+    match t.kind {
+        Kind.Name(..) => true,
+        Kind.Int(..) | Kind.Str(..) | Kind.Keyword(..) | Kind.Symbol(..) | Kind.End => false,
+    }
+}
+
+/// Reads tokens from left to right.
+struct Parser {
+    tokens: List[Token],
+    at: Int,
+}
+
+impl Parser {
+    fn peek(self) -> Token {
+        self.tokens[self.at]
+    }
+
+    /// The token after the next one (the `End` token if there is none).
+    fn peek_second(self) -> Token {
+        self.tokens[(self.at + 1).min(self.tokens.len() - 1)]
+    }
+
+    fn at_end(self) -> Bool {
+        match self.peek().kind {
+            Kind.End => true,
+            Kind.Int(..) | Kind.Str(..) | Kind.Name(..) | Kind.Keyword(..) | Kind.Symbol(..) => false,
+        }
+    }
+
+    /// Whether the next token is the symbol or keyword `text`.
+    fn check(self, text: String) -> Bool {
+        token_is(self.peek(), text: text)
+    }
+
+    /// Takes the next token. The `End` token is never passed.
+    fn bump(var self) -> Token {
+        let t = self.tokens[self.at]
+        if self.at < self.tokens.len() - 1 {
+            self.at += 1
+        }
+        t
+    }
+
+    /// "expected WHAT, found TOKEN", at the next token.
+    fn unexpected(self, what: String) -> Diagnostic {
+        let t = self.peek()
+        Diagnostic { pos: t.pos, message: "expected ${what}, found ${describe_token(t)}" }
+    }
+
+    /// Takes the symbol or keyword `text`.
+    fn expect(var self, text: String) -> Result[Token, Diagnostic] {
+        if self.check(text) { Ok(self.bump()) } else { Err(self.unexpected("`${text}`")) }
+    }
+
+    /// Takes a name.
+    fn name(var self) -> Result[Param, Diagnostic] {
+        let t = self.peek()
+        match t.kind {
+            Kind.Name(name) => {
+                let _ = self.bump()
+                Ok(Param { name: name, pos: t.pos })
+            },
+            Kind.Int(..) | Kind.Str(..) | Kind.Keyword(..) | Kind.Symbol(..) | Kind.End => {
+                Err(self.unexpected("a name"))
+            },
+        }
+    }
+
+    fn statement(var self) -> Result[Stmt, Diagnostic] {
+        let t = self.peek()
+        if self.check("let") {
+            let _ = self.bump()
+            let name = self.name()?
+            let _ = self.expect("=")?
+            let value = self.expression(LOWEST)?
+            let _ = self.expect(";")?
+            return Ok(Stmt.Let(name: name.name, value: value, pos: name.pos))
+        }
+        if self.check("fn") && is_name(self.peek_second()) {
+            let _ = self.bump()
+            let name = self.name()?
+            let params = self.params()?
+            let body = self.block()?
+            return Ok(Stmt.FnDecl(name: name.name, params: params, body: body, pos: name.pos))
+        }
+        if self.check("if") {
+            return self.if_statement()
+        }
+        if self.check("while") {
+            let _ = self.bump()
+            let cond = self.expression(LOWEST)?
+            let body = self.block()?
+            return Ok(Stmt.While(cond: cond, body: body, pos: t.pos))
+        }
+        if self.check("for") {
+            let _ = self.bump()
+            let name = self.name()?
+            let _ = self.expect("in")?
+            let items = self.expression(LOWEST)?
+            let body = self.block()?
+            return Ok(Stmt.For(name: name.name, items: items, body: body, pos: t.pos))
+        }
+        if self.check("return") {
+            let _ = self.bump()
+            if self.check(";") {
+                let _ = self.bump()
+                return Ok(Stmt.Return(value: None, pos: t.pos))
+            }
+            let value = self.expression(LOWEST)?
+            let _ = self.expect(";")?
+            return Ok(Stmt.Return(value: Some(value), pos: t.pos))
+        }
+        if self.check("{") {
+            return Ok(Stmt.Block(body: self.block()?))
+        }
+        if is_name(t) && token_is(self.peek_second(), text: "=") {
+            let name = self.name()?
+            let _ = self.bump()
+            let value = self.expression(LOWEST)?
+            let _ = self.expect(";")?
+            return Ok(Stmt.Assign(name: name.name, value: value, pos: name.pos))
+        }
+        let e = self.expression(LOWEST)?
+        let _ = self.expect(";")?
+        Ok(Stmt.Eval(expr: e))
+    }
+
+    fn if_statement(var self) -> Result[Stmt, Diagnostic] {
+        let t = self.bump()
+        let cond = self.expression(LOWEST)?
+        let then_body = self.block()?
+        var else_body: Option[List[Stmt]] = None
+        if self.check("else") {
+            let _ = self.bump()
+            if self.check("if") {
+                else_body = Some([self.if_statement()?])
+            } else {
+                else_body = Some(self.block()?)
+            }
+        }
+        Ok(Stmt.If(cond: cond, then_body: then_body, else_body: else_body, pos: t.pos))
+    }
+
+    /// `{`, statements, `}`.
+    fn block(var self) -> Result[List[Stmt], Diagnostic] {
+        let _ = self.expect("{")?
+        var body: List[Stmt] = []
+        while !self.check("}") {
+            if self.at_end() {
+                return Err(self.unexpected("`}`"))
+            }
+            body.push(self.statement()?)
+        }
+        let _ = self.bump()
+        Ok(body)
+    }
+
+    /// `(`, names separated by commas, `)`.
+    fn params(var self) -> Result[List[Param], Diagnostic] {
+        let _ = self.expect("(")?
+        var out: List[Param] = []
+        if self.check(")") {
+            let _ = self.bump()
+            return Ok(out)
+        }
+        out.push(self.name()?)
+        while self.check(",") {
+            let _ = self.bump()
+            out.push(self.name()?)
+        }
+        let _ = self.expect(")")?
+        Ok(out)
+    }
+
+    /// Expressions separated by commas, then `close`.
+    fn expressions(var self, close: String) -> Result[List[Expr], Diagnostic] {
+        var out: List[Expr] = []
+        if self.check(close) {
+            let _ = self.bump()
+            return Ok(out)
+        }
+        out.push(self.expression(LOWEST)?)
+        while self.check(",") {
+            let _ = self.bump()
+            out.push(self.expression(LOWEST)?)
+        }
+        let _ = self.expect(close)?
+        Ok(out)
+    }
+
+    /// An expression whose binary operators outside parentheses all have a level of at least
+    /// `min`. Operators of one level group as `assoc` says, and a comparison can't follow another
+    /// comparison of the same chain.
+    fn expression(var self, min: Int) -> Result[Expr, Diagnostic] {
+        var left = self.prefix()?
+        var after_comparison = false
+        while true {
+            let t = self.peek()
+            let op = match binop_token(t) {
+                Some(op) => op,
+                None => break,
+            }
+            if level(op) < min {
+                break
+            }
+            if is_comparison(op) && after_comparison {
+                return fail(t.pos, message: "comparison operators cannot be chained")
+            }
+            let _ = self.bump()
+            let right = self.expression(right_level(op))?
+            left = Expr.Binary(op: op, left: left, right: right, pos: t.pos)
+            after_comparison = is_comparison(op)
+        }
+        Ok(left)
+    }
+
+    /// A prefix operator and its operand, or a primary expression and its calls and indexing.
+    fn prefix(var self) -> Result[Expr, Diagnostic] {
+        let t = self.peek()
+        if self.check("-") {
+            let _ = self.bump()
+            let operand = self.expression(LEVEL_NEG)?
+            return Ok(Expr.Unary(op: UnOp.Neg, operand: operand, pos: t.pos))
+        }
+        if self.check("not") {
+            let _ = self.bump()
+            let operand = self.expression(LEVEL_NOT)?
+            return Ok(Expr.Unary(op: UnOp.Not, operand: operand, pos: t.pos))
+        }
+        let e = self.primary()?
+        self.postfix(e)
+    }
+
+    fn primary(var self) -> Result[Expr, Diagnostic] {
+        let t = self.bump()
+        let pos = t.pos
+        match t.kind {
+            Kind.Int(value) => Ok(Expr.Int(value: value, pos: pos)),
+            Kind.Str(value) => Ok(Expr.Str(value: value, pos: pos)),
+            Kind.Name(name) => Ok(Expr.Name(name: name, pos: pos)),
+            Kind.Keyword(word: "true") => Ok(Expr.Bool(value: true, pos: pos)),
+            Kind.Keyword(word: "false") => Ok(Expr.Bool(value: false, pos: pos)),
+            Kind.Keyword(word: "nil") => Ok(Expr.Nil(pos: pos)),
+            Kind.Keyword(word: "fn") => {
+                let params = self.params()?
+                Ok(Expr.Func(params: params, body: self.block()?, pos: pos))
+            },
+            Kind.Symbol(text: "(") => {
+                let inner = self.expression(LOWEST)?
+                let _ = self.expect(")")?
+                Ok(inner)
+            },
+            Kind.Symbol(text: "[") => Ok(Expr.ListLit(items: self.expressions("]")?, pos: pos)),
+            Kind.Keyword(..) | Kind.Symbol(..) | Kind.End => {
+                Err(
+                    Diagnostic {
+                        pos: pos,
+                        message: "expected an expression, found ${describe_token(t)}",
+                    },
+                )
+            },
+        }
+    }
+
+    /// Calls `f(a, b)` and indexing `xs[i]` after `e`, any number of them.
+    fn postfix(var self, e: Expr) -> Result[Expr, Diagnostic] {
+        var out = e
+        while self.check("(") || self.check("[") {
+            let t = self.bump()
+            if t.text == "(" {
+                let args = self.expressions(")")?
+                out = Expr.Call(callee: out, args: args, pos: t.pos)
+            } else {
+                let index = self.expression(LOWEST)?
+                let _ = self.expect("]")?
+                out = Expr.Index(target: out, index: index, pos: t.pos)
+            }
+        }
+        Ok(out)
+    }
+}

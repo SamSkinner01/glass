@@ -406,6 +406,21 @@ fn round(s: Shape) -> Bool {
     }
 }
 "#;
+    e0013_named_argument_shorthand: "E0013", true, r#"fn bar(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area(width: Int, height: Int) -> Int {
+    bar(width:, height:)
+}
+"#;
+    e0404_rest_in_builtin_variant: "E0404", true, r#"fn value(r: Result[Int, String]) -> Int {
+    match r {
+        Ok(n) => n,
+        Err(..) => 0,
+    }
+}
+"#;
     e0405_positional_payload: "E0405", true, r#"enum Shape {
     Rect(width: Float, height: Float),
     Empty,

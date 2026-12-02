@@ -1,0 +1,50 @@
+// Every amount of money is a whole number of cents in an `Int`.
+
+/// Writes an amount with a comma between thousands and two decimals: 123456 is "1,234.56",
+/// 5 is "0.05" and -150000 is "-1,500.00".
+pub fn format_cents(cents: Int) -> String {
+    let sign = if cents < 0 { "-" } else { "" }
+    let n = cents.abs()
+    let digits = "${n / 100}".chars()
+    var units = ""
+    for (i, c) in digits.enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            units = units + ","
+        }
+        units = units + "${c}"
+    }
+    let fraction = "${n % 100}".pad_left(2, fill: '0')
+    "${sign}${units}.${fraction}"
+}
+
+/// Parses a price as commands write it: 1 to 7 digits, a point and exactly two digits, at
+/// least 0.01. "12.50" is 1250; "12.5", "1,250.00", "-1.00" and "0.00" are None.
+pub fn parse_price(text: String) -> Option[Int] {
+    let dot = text.index_of(".")?
+    let units = text.slice(start: 0, end: dot)
+    let cents = text.slice(start: dot + 1, end: text.len())
+    if units.is_empty() || units.len() > 7 || cents.len() != 2 {
+        return None
+    }
+    if !all_digits(units) || !all_digits(cents) {
+        return None
+    }
+    let value = units.parse_int()? * 100 + cents.parse_int()?
+    if value < 1 {
+        return None
+    }
+    Some(value)
+}
+
+/// `percent` percent of `cents`, rounded to the nearest cent with halves rounded up:
+/// percent_of(cents: 250, percent: 5) is 13 (12.5 rounds up), percent_of(cents: 249,
+/// percent: 5) is 12.
+pub fn percent_of(cents: Int, percent: Int) -> Int
+    requires cents >= 0, percent >= 0
+{
+    (cents * percent + 50) / 100
+}
+
+fn all_digits(text: String) -> Bool {
+    text.chars().all(fn(c) => c.is_digit())
+}

@@ -1,0 +1,10 @@
+{
+  "id": "alg_recurrence",
+  "category": "algorithms",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/recurrence.gls"],
+  "python_files": ["recurrence.py"],
+  "summary": "Expand RRULE-style date recurrences: per-period BY-part filters, ISO/WKST week numbers, BYSETPOS, ordinal weekdays, RDATE/EXDATE, exactly ordered parse errors and end rules."
+}

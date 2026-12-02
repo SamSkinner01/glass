@@ -1,0 +1,70 @@
+/// The largest quantity one order line, restock or saved record may name.
+pub const MAX_QTY: Int = 10000
+
+/// A SKU is 2 to 12 characters: an uppercase ASCII letter, then uppercase ASCII letters, digits
+/// and `-`.
+pub fn valid_sku(text: String) -> Bool {
+    let cs = text.chars()
+    if cs.len() < 2 || cs.len() > 12 || !is_upper(cs[0]) {
+        return false
+    }
+    cs.all(fn(c) => is_upper(c) || c.is_digit() || c == '-')
+}
+
+/// A warehouse code is 2 to 6 uppercase ASCII letters.
+pub fn valid_code(text: String) -> Bool {
+    let cs = text.chars()
+    cs.len() >= 2 && cs.len() <= 6 && cs.all(is_upper)
+}
+
+/// An order id is 2 to 10 characters: an uppercase ASCII letter, then uppercase ASCII letters,
+/// digits and `-`. Order ids compare as strings, so `O-10` comes before `O-9`.
+pub fn valid_order_id(text: String) -> Bool {
+    let cs = text.chars()
+    if cs.len() < 2 || cs.len() > 10 || !is_upper(cs[0]) {
+        return false
+    }
+    cs.all(fn(c) => is_upper(c) || c.is_digit() || c == '-')
+}
+
+/// A customer is 1 to 16 characters, each an ASCII letter, a digit or `_`.
+pub fn valid_customer(text: String) -> Bool {
+    let cs = text.chars()
+    !cs.is_empty() &&
+        cs.len() <= 16 &&
+        cs.all(fn(c) => is_upper(c) || is_lower(c) || c.is_digit() || c == '_')
+}
+
+/// Parses 1 to 9 ASCII digits with no sign: "007" is 7. Anything else is None.
+pub fn parse_digits(text: String) -> Option[Int] {
+    if text.is_empty() || text.len() > 9 || !text.chars().all(fn(c) => c.is_digit()) {
+        return None
+    }
+    text.parse_int()
+}
+
+/// Parses a quantity: digits only, from 1 to MAX_QTY.
+pub fn parse_quantity(text: String) -> Option[Int] {
+    let n = parse_digits(text)?
+    if n < 1 || n > MAX_QTY {
+        return None
+    }
+    Some(n)
+}
+
+/// Parses a warehouse priority: digits only, from 1 to 99.
+pub fn parse_priority(text: String) -> Option[Int] {
+    let n = parse_digits(text)?
+    if n < 1 || n > 99 {
+        return None
+    }
+    Some(n)
+}
+
+fn is_upper(c: Char) -> Bool {
+    c >= 'A' && c <= 'Z'
+}
+
+fn is_lower(c: Char) -> Bool {
+    c >= 'a' && c <= 'z'
+}
