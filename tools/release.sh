@@ -56,7 +56,8 @@ cd /src
 export LLVM_CONFIG=/usr/lib/llvm-22/bin/llvm-config GLASS_LLVM_STATIC=1 CARGO_TARGET_DIR=/target
 cargo fetch --locked -q
 cargo build --release --locked -q -p glass_cli
-rt=$(ls /target/release/build/glass_codegen-*/out/rt/release/libglass_rt_native.a | head -1)
+# The runtime glass_codegen's build script built (newest first; Cargo's layout varies by version).
+rt=$(ls -t $(find /target/release/build -path '*/out/rt/release/libglass_rt_native.a') | head -1)
 mkdir -p /out/pkg/bin /out/pkg/lib/glass
 cp /target/release/glass /out/pkg/bin/
 strip /out/pkg/bin/glass
