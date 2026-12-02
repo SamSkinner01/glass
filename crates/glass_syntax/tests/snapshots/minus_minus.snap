@@ -1,0 +1,56 @@
+--- source
+fn f() -> Int {
+    var n = 10
+    n--
+    n
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " -= 1",
+            "span": {
+              "end": {
+                "col": 8,
+                "line": 3
+              },
+              "start": {
+                "col": 6,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "write `-= 1`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no `--`; use `-= 1`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    n--",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 3
+      },
+      "start": {
+        "col": 6,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Int {
+    var n = 10
+    n -= 1
+    n
+}

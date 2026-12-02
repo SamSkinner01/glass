@@ -1,0 +1,11 @@
+[package]
+name = "glass_syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_diag = { path = "../glass_diag" }
+
+[dev-dependencies]
+serde_json = { workspace = true }

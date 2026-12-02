@@ -1,0 +1,14 @@
+use std.io
+use session.{process}
+
+/// Reads commands from standard input, one per line, and prints the history and the final stock.
+fn main() -> Result[(), String] uses io {
+    let result = process(io.read_all().lines())?
+    for entry in result.history {
+        print(entry)
+    }
+    for e in result.stock.entries() {
+        print("${e.key}: ${e.value}")
+    }
+    Ok(())
+}

@@ -1,0 +1,60 @@
+--- source
+fn double(x: i32) -> Int {
+    x * 2
+}
+--- diagnostics
+[
+  {
+    "code": "E0106",
+    "explain": "glass explain E0106",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "Int",
+            "span": {
+              "end": {
+                "col": 17,
+                "line": 1
+              },
+              "start": {
+                "col": 14,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "write `Int`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown type `i32`: Glass writes `Int`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn double(x: i32) -> Int {",
+    "span": {
+      "end": {
+        "col": 17,
+        "line": 1
+      },
+      "start": {
+        "col": 14,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0106]: unknown type `i32`: Glass writes `Int`
+ --> case.gls:1:14
+  |
+1 | fn double(x: i32) -> Int {
+  |              ^^^
+  |
+  = fix: write `Int`
+--- after certain fixes
+fn double(x: Int) -> Int {
+    x * 2
+}

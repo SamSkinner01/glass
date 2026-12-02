@@ -1,0 +1,38 @@
+--- source
+fn main(count: Int) {}
+--- diagnostics
+[
+  {
+    "code": "E0118",
+    "explain": "glass explain E0118",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`main` must be `fn main()` or `fn main(args: List[String])`, returning `()` or `Result[(), E]`",
+    "notes": [
+      "`args` excludes the program name; an `Err(e)` prints `error: e` and exits with status 1"
+    ],
+    "severity": "error",
+    "snippet": "fn main(count: Int) {}",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 1
+      },
+      "start": {
+        "col": 4,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0118]: `main` must be `fn main()` or `fn main(args: List[String])`, returning `()` or `Result[(), E]`
+ --> case.gls:1:4
+  |
+1 | fn main(count: Int) {}
+  |    ^^^^^^^^^^^^^^^^
+  |
+  = note: `args` excludes the program name; an `Err(e)` prints `error: e` and exits with status 1
+--- after certain fixes
+fn main(count: Int) {}

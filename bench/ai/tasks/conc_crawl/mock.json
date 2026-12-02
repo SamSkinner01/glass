@@ -1,0 +1,546 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/home",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "home",
+        "title": "Home",
+        "links": [
+          "about",
+          "blog",
+          "about"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/about",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "about",
+        "title": "About us",
+        "links": [
+          "team",
+          "home"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/blog",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "blog",
+        "title": "Blog",
+        "links": [
+          "post-1",
+          "post-2",
+          "missing",
+          "blog"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/team",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "team",
+        "title": "The team",
+        "links": [],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/post-1",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "post-1",
+        "title": "First post",
+        "links": [
+          "post-2",
+          "blog"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/post-2",
+      "group": "tree",
+      "delay_ms": 60,
+      "json": {
+        "id": "post-2",
+        "title": "Second post",
+        "links": [
+          "home",
+          "team"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/tree/pages/missing",
+      "group": "tree",
+      "delay_ms": 20,
+      "status": 404,
+      "json": {
+        "error": "status 404"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/solo/pages/only",
+      "group": "solo",
+      "delay_ms": 60,
+      "json": {
+        "id": "only",
+        "title": "Only page",
+        "links": [],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/ghost/pages/nowhere",
+      "group": "ghost",
+      "delay_ms": 20,
+      "status": 404,
+      "json": {
+        "error": "status 404"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/hub",
+      "group": "wide",
+      "delay_ms": 60,
+      "json": {
+        "id": "hub",
+        "title": "Hub",
+        "links": [
+          "leaf-07",
+          "leaf-03",
+          "leaf-12",
+          "leaf-01",
+          "leaf-10",
+          "leaf-05",
+          "leaf-08",
+          "leaf-02",
+          "leaf-11",
+          "leaf-04",
+          "leaf-09",
+          "leaf-06",
+          "hub"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-01",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-01",
+        "title": "Leaf 01",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-02",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-02",
+        "title": "Leaf 02",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-03",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-03",
+        "title": "Leaf 03",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-04",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-04",
+        "title": "Leaf 04",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-05",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-05",
+        "title": "Leaf 05",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-06",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-06",
+        "title": "Leaf 06",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-07",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-07",
+        "title": "Leaf 07",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-08",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-08",
+        "title": "Leaf 08",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-09",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-09",
+        "title": "Leaf 09",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-10",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-10",
+        "title": "Leaf 10",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-11",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-11",
+        "title": "Leaf 11",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/leaf-12",
+      "group": "wide",
+      "delay_ms": 80,
+      "json": {
+        "id": "leaf-12",
+        "title": "Leaf 12",
+        "links": [
+          "hub",
+          "leaf-01",
+          "leaf-12",
+          "gone"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/wide/pages/gone",
+      "group": "wide",
+      "delay_ms": 20,
+      "status": 404,
+      "json": {
+        "error": "status 404"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/deep/pages/a",
+      "group": "deep",
+      "delay_ms": 60,
+      "json": {
+        "id": "a",
+        "title": "A",
+        "links": [
+          "b"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/deep/pages/b",
+      "group": "deep",
+      "delay_ms": 60,
+      "json": {
+        "id": "b",
+        "title": "B",
+        "links": [
+          "c"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/deep/pages/c",
+      "group": "deep",
+      "delay_ms": 60,
+      "json": {
+        "id": "c",
+        "title": "C",
+        "links": [
+          "d"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/deep/pages/d",
+      "group": "deep",
+      "delay_ms": 60,
+      "json": {
+        "id": "d",
+        "title": "D",
+        "links": [
+          "a"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/dupes/pages/x",
+      "group": "dupes",
+      "delay_ms": 60,
+      "json": {
+        "id": "x",
+        "title": "X",
+        "links": [
+          "y",
+          "y",
+          "z",
+          "x"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/dupes/pages/y",
+      "group": "dupes",
+      "delay_ms": 60,
+      "json": {
+        "id": "y",
+        "title": "Y",
+        "links": [
+          "z"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/dupes/pages/z",
+      "group": "dupes",
+      "delay_ms": 60,
+      "json": {
+        "id": "z",
+        "title": "Z",
+        "links": [
+          "y"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/flaky/pages/home",
+      "group": "flaky",
+      "delay_ms": 60,
+      "json": {
+        "id": "home",
+        "title": "Home",
+        "links": [
+          "c",
+          "b",
+          "a"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/flaky/pages/a",
+      "group": "flaky",
+      "delay_ms": 60,
+      "json": {
+        "id": "a",
+        "title": "A",
+        "links": [],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/flaky/pages/b",
+      "group": "flaky",
+      "delay_ms": 20,
+      "status": 500,
+      "json": {
+        "error": "status 500"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/flaky/pages/c",
+      "group": "flaky",
+      "delay_ms": 20,
+      "status": 503,
+      "json": {
+        "error": "status 503"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/badjson/pages/home",
+      "group": "badjson",
+      "text": "{\"id\": \"home\", \"title\": "
+    },
+    {
+      "method": "GET",
+      "path": "/sites/badjson2/pages/home",
+      "group": "badjson2",
+      "delay_ms": 60,
+      "json": {
+        "id": "home",
+        "title": "Home",
+        "links": [
+          "next"
+        ],
+        "updated": "2026-11-30"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sites/badjson2/pages/next",
+      "group": "badjson2",
+      "json": {
+        "id": "next",
+        "links": [
+          "home"
+        ]
+      }
+    }
+  ]
+}

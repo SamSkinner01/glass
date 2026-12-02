@@ -1,0 +1,11 @@
+fn check(n: Int) -> Int {
+    if n > 2 {
+        panic("n is too big: ${n}")
+    }
+    n
+}
+
+fn main() uses io {
+    print(check(1))
+    print(check(3))
+}

@@ -1,0 +1,70 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = [] }
+tk2 = { git = "https://github.com/example/textkit.git", rev = "1111111111111111111111111111111111111111", effects = [] }
+--- human
+error[E0905]: `tk2` and `textkit` pin different commits of https://github.com/example/textkit
+ --> glass.toml:7:1
+  |
+6 | textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = [] }
+  | ------- `textkit` pins 9fceb02d0ae5
+7 | tk2 = { git = "https://github.com/example/textkit.git", rev = "1111111111111111111111111111111111111111", effects = [] }
+  | ^^^
+  |
+  = note: `tk2` pins 1111111111111111111111111111111111111111
+  = note: `textkit` pins 9fceb02d0ae598e95dc970b74767f19372d61af8
+  = note: each repository resolves to exactly one commit per build; keep one entry
+--- json
+[
+  {
+    "code": "E0905",
+    "explain": "glass explain E0905",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 8,
+            "line": 6
+          },
+          "start": {
+            "col": 1,
+            "line": 6
+          }
+        },
+        "text": "`textkit` pins 9fceb02d0ae5"
+      }
+    ],
+    "message": "`tk2` and `textkit` pin different commits of https://github.com/example/textkit",
+    "notes": [
+      "`tk2` pins 1111111111111111111111111111111111111111",
+      "`textkit` pins 9fceb02d0ae598e95dc970b74767f19372d61af8",
+      "each repository resolves to exactly one commit per build; keep one entry"
+    ],
+    "severity": "error",
+    "snippet": "tk2 = { git = \"https://github.com/example/textkit.git\", rev = \"1111111111111111111111111111111111111111\", effects = [] }",
+    "span": {
+      "end": {
+        "col": 4,
+        "line": 7
+      },
+      "start": {
+        "col": 1,
+        "line": 7
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = [] }
+tk2 = { git = "https://github.com/example/textkit.git", rev = "1111111111111111111111111111111111111111", effects = [] }

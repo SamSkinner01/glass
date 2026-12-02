@@ -1,0 +1,46 @@
+--- source
+impl Int {
+    fn double(self) -> Int {
+        self * 2
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0119",
+    "explain": "glass explain E0119",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "can't add methods to the built-in type `Int`",
+    "notes": [
+      "write a free function that takes the value instead"
+    ],
+    "severity": "error",
+    "snippet": "impl Int {",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 1
+      },
+      "start": {
+        "col": 6,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0119]: can't add methods to the built-in type `Int`
+ --> case.gls:1:6
+  |
+1 | impl Int {
+  |      ^^^
+  |
+  = note: write a free function that takes the value instead
+--- after certain fixes
+impl Int {
+    fn double(self) -> Int {
+        self * 2
+    }
+}

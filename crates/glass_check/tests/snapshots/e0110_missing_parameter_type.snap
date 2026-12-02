@@ -1,0 +1,44 @@
+--- source
+/// Adds two numbers.
+pub fn add(a, b: Int) -> Int {
+    a + b
+}
+--- diagnostics
+[
+  {
+    "code": "E0110",
+    "explain": "glass explain E0110",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "parameter `a` needs a type: write `a: Type`",
+    "notes": [
+      "parameter types are never inferred; only `let` bindings are"
+    ],
+    "severity": "error",
+    "snippet": "pub fn add(a, b: Int) -> Int {",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0110]: parameter `a` needs a type: write `a: Type`
+ --> case.gls:2:12
+  |
+2 | pub fn add(a, b: Int) -> Int {
+  |            ^
+  |
+  = note: parameter types are never inferred; only `let` bindings are
+--- after certain fixes
+/// Adds two numbers.
+pub fn add(a, b: Int) -> Int {
+    a + b
+}

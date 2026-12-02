@@ -1,0 +1,10 @@
+{
+  "id": "dt_inverted_index",
+  "category": "data_transformation",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Build a word -> document-ids index with ASCII tokenizing and first-seen key order; AND search."
+}

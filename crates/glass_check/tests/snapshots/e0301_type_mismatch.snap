@@ -1,0 +1,41 @@
+--- source
+fn parse() -> Int {
+    let n: Int = "3"
+    n
+}
+--- diagnostics
+[
+  {
+    "code": "E0301",
+    "explain": "glass explain E0301",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected `Int` because of the type annotation at line 2, found `String`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    let n: Int = \"3\"",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 2
+      },
+      "start": {
+        "col": 18,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0301]: expected `Int` because of the type annotation at line 2, found `String`
+ --> case.gls:2:18
+  |
+2 |     let n: Int = "3"
+  |                  ^^^
+  |
+--- after certain fixes
+fn parse() -> Int {
+    let n: Int = "3"
+    n
+}

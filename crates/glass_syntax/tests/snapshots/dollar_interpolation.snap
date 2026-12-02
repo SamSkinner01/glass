@@ -1,0 +1,55 @@
+--- source
+fn greet(name: String) -> String {
+    "hello $name"
+}
+--- diagnostics
+[
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "${name}",
+            "span": {
+              "end": {
+                "col": 17,
+                "line": 2
+              },
+              "start": {
+                "col": 12,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `${name}`"
+      }
+    ],
+    "labels": [],
+    "message": "`$name` prints literally; interpolation in Glass is `${name}`",
+    "notes": [
+      "`name` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the dollar sign, escape it: `\\$name`"
+    ],
+    "severity": "error",
+    "snippet": "    \"hello $name\"",
+    "span": {
+      "end": {
+        "col": 17,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn greet(name: String) -> String {
+    "hello ${name}"
+}

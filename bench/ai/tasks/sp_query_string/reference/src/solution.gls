@@ -1,0 +1,102 @@
+/// Why a query string couldn't be parsed.
+pub enum QueryError {
+    BadEscape(position: Int),
+    BadUtf8(position: Int),
+}
+
+/// Parses `text` into (key, value) pairs, in the order they appear.
+pub fn parse_query(text: String) -> Result[List[(String, String)], QueryError] {
+    let chars = text.chars()
+    var pairs: List[(String, String)] = []
+    var start = 0
+    while start <= chars.len() {
+        var end = start
+        while end < chars.len() && chars[end] != '&' {
+            end += 1
+        }
+        if end > start {
+            var eq = start
+            while eq < end && chars[eq] != '=' {
+                eq += 1
+            }
+            let key = decode_part(chars, start: start, end: eq)?
+            let value = if eq < end { decode_part(chars, start: eq + 1, end: end)? } else { "" }
+            pairs.push((key, value))
+        }
+        start = end + 1
+    }
+    Ok(pairs)
+}
+
+/// Encodes pairs as `key=value`, joined by `&`.
+pub fn encode_query(pairs: List[(String, String)]) -> String {
+    pairs.map(fn(p) => "${encode_part(p.0)}=${encode_part(p.1)}").join("&")
+}
+
+fn decode_part(chars: List[Char], start: Int, end: Int) -> Result[String, QueryError] {
+    var bytes: List[Int] = []
+    var i = start
+    while i < end {
+        let c = chars[i]
+        if c == '+' {
+            bytes.push(32)
+            i += 1
+        } else if c == '%' {
+            if i + 2 >= end {
+                return Err(QueryError.BadEscape(position: i))
+            }
+            match (hex_value(chars[i + 1]), hex_value(chars[i + 2])) {
+                (Some(high), Some(low)) => bytes.push(high * 16 + low),
+                _ => return Err(QueryError.BadEscape(position: i)),
+            }
+            i += 3
+        } else {
+            for b in "${c}".bytes().to_list() {
+                bytes.push(b)
+            }
+            i += 1
+        }
+    }
+    match Bytes.from(bytes).decode_utf8() {
+        Some(s) => Ok(s),
+        None => Err(QueryError.BadUtf8(position: start)),
+    }
+}
+
+fn hex_value(c: Char) -> Option[Int] {
+    let code = c.code()
+    if code >= 48 && code <= 57 {
+        Some(code - 48)
+    } else if code >= 97 && code <= 102 {
+        Some(code - 87)
+    } else if code >= 65 && code <= 70 {
+        Some(code - 55)
+    } else {
+        None
+    }
+}
+
+fn encode_part(text: String) -> String {
+    let digits = "0123456789ABCDEF".chars()
+    var out = ""
+    for c in text.chars() {
+        let code = c.code()
+        let unreserved = (code >= 65 && code <= 90) ||
+            (code >= 97 && code <= 122) ||
+            (code >= 48 && code <= 57) ||
+            c == '-' ||
+            c == '.' ||
+            c == '_' ||
+            c == '~'
+        if unreserved {
+            out = out + "${c}"
+        } else if c == ' ' {
+            out = out + "+"
+        } else {
+            for b in "${c}".bytes().to_list() {
+                out = out + "%${digits[b / 16]}${digits[b % 16]}"
+            }
+        }
+    }
+    out
+}

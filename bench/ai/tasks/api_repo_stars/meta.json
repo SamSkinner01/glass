@@ -1,0 +1,10 @@
+{
+  "id": "api_repo_stars",
+  "category": "json_api",
+  "difficulty": "easy",
+  "allow": ["env=BENCH_MOCK_URL", "net=127.0.0.1:{port}"],
+  "mock_server": true,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "GET a user's repositories, drop forks, sort by stars; map HTTP failures to an error enum."
+}

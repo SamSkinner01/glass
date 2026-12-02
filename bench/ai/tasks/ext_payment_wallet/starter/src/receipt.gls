@@ -1,0 +1,30 @@
+use display.{label}
+use fees.{fee_cents}
+use methods.{PaymentMethod}
+
+/// One payment to put on a receipt.
+pub struct Charge {
+    amount_cents: Int,
+    paid_with: PaymentMethod,
+}
+
+/// Formats cents (at least 0) with two decimals: 1234 is "12.34", 5 is "0.05".
+pub fn dollars(cents: Int) -> String {
+    let rest = "${cents % 100}".pad_left(2, fill: '0')
+    "${cents / 100}.${rest}"
+}
+
+/// One receipt line: "VISA ****4242: 12.34 + fee 0.66 = 13.00".
+pub fn receipt_line(charge: Charge) -> String {
+    let fee = fee_cents(charge.paid_with, amount_cents: charge.amount_cents)
+    let total = dollars(charge.amount_cents + fee)
+    "${label(charge.paid_with)}: ${dollars(charge.amount_cents)} + fee ${dollars(fee)} = ${total}"
+}
+
+/// Every receipt line, then "total fees: X", joined with newlines.
+pub fn receipt(charges: List[Charge]) -> String {
+    var lines = charges.map(fn(c) => receipt_line(c))
+    let total = charges.map(fn(c) => fee_cents(c.paid_with, amount_cents: c.amount_cents)).sum()
+    lines.push("total fees: ${dollars(total)}")
+    lines.join("\n")
+}

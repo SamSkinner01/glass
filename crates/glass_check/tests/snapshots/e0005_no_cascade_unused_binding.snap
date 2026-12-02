@@ -1,0 +1,115 @@
+--- source
+fn invoice_total(prices: List[Int], counts: List[Int]) -> Int {
+    var total = 0
+    var i = 0
+    while i < prices.len() {
+        let count = counts[i]
+        total += prices[i] count
+        i += 1
+    }
+    total
+}
+
+fn shipping(weight: Int) -> Int {
+    let unused = weight * 2
+    weight + 5
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected the end of the statement (a new line or `;`), found `count`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        total += prices[i] count",
+    "span": {
+      "end": {
+        "col": 33,
+        "line": 6
+      },
+      "start": {
+        "col": 28,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0504",
+    "explain": "glass explain E0504",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "_unused",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 13
+              },
+              "start": {
+                "col": 9,
+                "line": 13
+              }
+            }
+          }
+        ],
+        "title": "prefix it with `_`"
+      }
+    ],
+    "labels": [],
+    "message": "`unused` is never used",
+    "notes": [
+      "remove it, or start its name with `_` to keep it"
+    ],
+    "severity": "error",
+    "snippet": "    let unused = weight * 2",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 13
+      },
+      "start": {
+        "col": 9,
+        "line": 13
+      }
+    }
+  }
+]
+--- human
+error[E0005]: expected the end of the statement (a new line or `;`), found `count`
+ --> case.gls:6:28
+  |
+6 |         total += prices[i] count
+  |                            ^^^^^
+  |
+
+error[E0504]: `unused` is never used
+  --> case.gls:13:9
+   |
+13 |     let unused = weight * 2
+   |         ^^^^^^
+   |
+  = note: remove it, or start its name with `_` to keep it
+  = fix: prefix it with `_`: `_unused`
+--- after certain fixes
+fn invoice_total(prices: List[Int], counts: List[Int]) -> Int {
+    var total = 0
+    var i = 0
+    while i < prices.len() {
+        let count = counts[i]
+        total += prices[i] count
+        i += 1
+    }
+    total
+}
+
+fn shipping(weight: Int) -> Int {
+    let _unused = weight * 2
+    weight + 5
+}

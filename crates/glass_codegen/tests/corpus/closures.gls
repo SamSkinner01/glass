@@ -1,0 +1,35 @@
+// Function values: top-level functions, lambdas with captures, closures returned.
+
+fn twice(f: fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn adder(n: Int) -> fn(Int) -> Int {
+    fn(x) => x + n
+}
+
+fn inc(x: Int) -> Int {
+    x + 1
+}
+
+fn compose(f: fn(Int) -> Int, g: fn(Int) -> Int) -> fn(Int) -> Int {
+    fn(x) => g(f(x))
+}
+
+fn main() uses io {
+    print(twice(inc, 5))
+    let add10 = adder(10)
+    print(add10(1))
+    print(twice(add10, 0))
+    let prefix = "item-"
+    let label = fn(i: Int) => "${prefix}${i}"
+    print([1, 2, 3].map(label))
+    let both = compose(inc, adder(100))
+    print(both(1))
+    let fs = [inc, adder(2), fn(x: Int) => x * x]
+    print(fs.map(fn(f) => f(7)))
+    let names = ["ann", "bob"]
+    let greet = fn(i: Int) => "hi ${names[i]}"
+    print(greet(1))
+    print(label(9))
+}

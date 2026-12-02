@@ -1,0 +1,135 @@
+// json.decode: shapes the native fast path builds directly, and texts it hands back to the
+// reference decoder (errors, escapes, duplicate keys, integral floats, other types).
+
+use std.json
+
+struct Item {
+    sku: String,
+    qty: Int,
+    price: Float as "unit_price",
+}
+
+struct Order {
+    id: Int,
+    tags: List[String],
+    items: List[Item],
+    note: Option[String],
+    maybe: Option[Option[Int]],
+    ok: Bool,
+}
+
+struct Pos
+    requires x >= 0
+{
+    x: Int,
+    y: Int,
+}
+
+struct WithDefault {
+    name: String,
+    level: Int = 3,
+}
+
+/// JSON written with `'` for `"`.
+fn j(s: String) -> String {
+    s.replace(old: "'", new: "\"")
+}
+
+fn order(text: String) uses io {
+    let r: Result[Order, json.JsonError] = json.decode(text)
+    match r {
+        Ok(o) => print("ok ${o}"),
+        Err(e) => print("err ${e}"),
+    }
+}
+
+fn ints(text: String) uses io {
+    let r: Result[List[Int], json.JsonError] = json.decode(text)
+    match r {
+        Ok(xs) => print("ok ${xs}"),
+        Err(e) => print("err ${e}"),
+    }
+}
+
+fn floats(text: String) uses io {
+    let r: Result[List[Float], json.JsonError] = json.decode(text)
+    match r {
+        Ok(xs) => print("ok ${xs}"),
+        Err(e) => print("err ${e}"),
+    }
+}
+
+fn strs(text: String) uses io {
+    let r: Result[List[String], json.JsonError] = json.decode(text)
+    match r {
+        Ok(xs) => print("ok ${xs} ${xs.map(fn(s) => s.len())}"),
+        Err(e) => print("err ${e}"),
+    }
+}
+
+fn nested(text: String) uses io {
+    let r: Result[List[List[Option[Bool]]], json.JsonError] = json.decode(text)
+    match r {
+        Ok(xs) => print("ok ${xs}"),
+        Err(e) => print("err ${e}"),
+    }
+}
+
+fn main() uses io {
+    order(j("{'id': 7, 'tags': ['a', 'b'], 'items': [{'sku': 'X1', 'qty': 2, 'unit_price': 1.5}], 'note': 'hi', 'maybe': 4, 'ok': true}"))
+    order(j("{'ok':false,'maybe':null,'items':[],'tags':[],'id':-3}"))
+    order(j("{'id': 1, 'extra': {'deep': [1, 2, {'x': null}], 's': 'q\\'z'}, 'tags': [], 'items': [], 'ok': true}"))
+    order(j("{'id': 1, 'tags': [], 'items': [{'sku': 's', 'qty': 1, 'unit_price': 3}], 'ok': true, 'note': null}"))
+    order(j("{'id': 2.0, 'tags': [], 'items': [], 'ok': true}"))
+    order(j("{'id': 2.5, 'tags': [], 'items': [], 'ok': true}"))
+    order(j("{'id': 1, 'id': 2, 'tags': [], 'items': [], 'ok': true}"))
+    order(j("{'id': 1, 'tags': [], 'items': [], 'ok': true,}"))
+    order(j("{'id': 1, 'tags': [], 'items': []}"))
+    order(j("{'id': 1, 'tags': [3], 'items': [], 'ok': true}"))
+    order(j("{'i\\u0064': 5, 'tags': [], 'items': [], 'ok': true}"))
+    order(j("{'id': 1, 'tags': [], 'items': [], 'ok': true} x"))
+    order(j("  {'id': 1, 'tags': [], 'items': [], 'ok': true}  "))
+    order(j("{'id': 99999999999999999999, 'tags': [], 'items': [], 'ok': true}"))
+    order("")
+    order("[")
+    ints("[1, -2, 0, 9223372036854775807, -9223372036854775808]")
+    ints("[]")
+    ints("[ ]")
+    ints("[1, 2,]")
+    ints("[01]")
+    ints("[-0]")
+    ints("[1e2]")
+    ints("[9223372036854775808]")
+    ints("[1 2]")
+    floats("[1, 2.5, -0, -0.0, 1e3, 1E-2, 0.1, 123456789012345678901234567890]")
+    floats("[1e400]")
+    floats("[.5]")
+    floats("[NaN]")
+    strs(j("['plain', '', 'esc \\' \\\\ \\/ \\b \\f \\n \\r \\t', '\\u00e9\\u4e2d', '\\ud83d\\ude00', 'héllo wörld', 'a very long string that is not inline at all']"))
+    strs(j("['\\ud800']"))
+    strs(j("['\\udc00']"))
+    strs(j("['\\x']"))
+    strs(j("['\\u12G4']"))
+    strs("[\"tab\there\"]")
+    strs(j("['unterminated]"))
+    strs(j("['single']"))
+    nested("[[true, null, false], [], [null]]")
+    nested("[[tru]]")
+    let deep = "[".repeat(300) + "]".repeat(300)
+    let r1: Result[json.Value, json.JsonError] = json.decode(deep)
+    print(r1.is_ok())
+    let r2: Result[List[Int], json.JsonError] = json.decode("[" + "[".repeat(1200) + "]".repeat(1200) + "]")
+    print(r2)
+    let p: Result[List[Pos], json.JsonError] = json.decode(j("[{'x': 1, 'y': 2}, {'x': -1, 'y': 0}]"))
+    print(p)
+    let d: Result[List[WithDefault], json.JsonError] = json.decode(j("[{'name': 'a'}, {'name': 'b', 'level': 9}]"))
+    print(d)
+    let m: Result[Map[String, Int], json.JsonError] = json.decode(j("{'b': 2, 'a': 1}"))
+    print(m)
+    let big = "[" + (0..2000).to_list().map(fn(i) => "{\"sku\": \"s${i}\", \"qty\": ${i}, \"unit_price\": ${i}.25}").join(", ") + "]"
+    let items: Result[List[Item], json.JsonError] = json.decode(big)
+    match items {
+        Ok(xs) => print("${xs.len()} ${xs.fold(0, fn(s, it) => s + it.qty)} ${xs[1999]}"),
+        Err(e) => print("err ${e}"),
+    }
+}

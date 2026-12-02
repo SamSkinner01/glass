@@ -1,0 +1,123 @@
+// JSON: decode a large array of orders from stdin into typed structs, aggregate revenue by
+// country, status and customer, and encode the report back to JSON.
+use std.io
+use std.json
+
+struct Customer {
+    id: Int,
+    name: String,
+    country: String,
+    vip: Bool,
+}
+
+struct Item {
+    sku: String,
+    qty: Int,
+    unit_price: Float,
+}
+
+struct Order {
+    id: Int,
+    created_at: String,
+    status: String,
+    customer: Customer,
+    items: List[Item],
+    tags: List[String],
+    note: Option[String],
+    coupon: Option[String],
+}
+
+struct StatusCount {
+    status: String,
+    orders: Int,
+}
+
+struct CountryTotal {
+    country: String,
+    orders: Int,
+    revenue_cents: Int,
+}
+
+struct CustomerTotal {
+    id: Int,
+    name: String,
+    revenue_cents: Int,
+}
+
+struct Report {
+    orders: Int,
+    items: Int,
+    with_coupon: Int,
+    with_note: Int,
+    by_status: List[StatusCount],
+    countries: List[CountryTotal],
+    top_customers: List[CustomerTotal],
+}
+
+fn order_cents(order: Order) -> Int {
+    order.items.fold(
+        0,
+        fn(sum, item) => sum + item.qty * (item.unit_price * 100.0).round().to_int(),
+    )
+}
+
+fn main() -> Result[(), String] uses io {
+    let orders: List[Order] = json.decode(io.read_all()).map_err(fn(e) => "${e}")?
+    var items = 0
+    var with_coupon = 0
+    var with_note = 0
+    var by_status: Map[String, Int] = [:]
+    var country_orders: Map[String, Int] = [:]
+    var country_cents: Map[String, Int] = [:]
+    var customer_cents: Map[Int, Int] = [:]
+    var customer_names: Map[Int, String] = [:]
+    for order in orders {
+        items += order.items.fold(0, fn(sum, item) => sum + item.qty)
+        if order.coupon.is_some() {
+            with_coupon += 1
+        }
+        if order.note.is_some() {
+            with_note += 1
+        }
+        by_status[order.status] = by_status.get(order.status).unwrap_or(0) + 1
+        if order.status != "cancelled" && order.status != "refunded" {
+            let cents = order_cents(order)
+            let country = order.customer.country
+            country_orders[country] = country_orders.get(country).unwrap_or(0) + 1
+            country_cents[country] = country_cents.get(country).unwrap_or(0) + cents
+            let id = order.customer.id
+            customer_cents[id] = customer_cents.get(id).unwrap_or(0) + cents
+            customer_names[id] = order.customer.name
+        }
+    }
+    let report = Report {
+        orders: orders.len(),
+        items: items,
+        with_coupon: with_coupon,
+        with_note: with_note,
+        by_status: by_status.entries()
+            .map(fn(e) => StatusCount { status: e.key, orders: e.value })
+            .sorted_by(fn(s) => s.status),
+        countries: country_orders.entries()
+            .map(
+                fn(e) => CountryTotal {
+                    country: e.key,
+                    orders: e.value,
+                    revenue_cents: country_cents[e.key],
+                },
+            )
+            .sorted_by(fn(c) => c.country),
+        top_customers: customer_cents.entries()
+            .sorted_by(fn(e) => (-e.value, e.key))
+            .take(5)
+            .map(
+                fn(e) => CustomerTotal {
+                    id: e.key,
+                    name: customer_names[e.key],
+                    revenue_cents: e.value,
+                },
+            ),
+    }
+    print(json.encode(report))
+    Ok(())
+}

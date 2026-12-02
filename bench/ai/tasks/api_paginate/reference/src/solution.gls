@@ -1,0 +1,82 @@
+use std.http
+use std.json
+
+/// What can be bought from a catalog.
+pub struct CatalogSummary {
+    count: Int,
+    total_cents: Int,
+    skus: List[String],
+    on_sale: Int,
+}
+
+/// Why reading the catalog failed.
+pub enum CatalogError {
+    Status(code: Int, page: Int),
+    Network(detail: String),
+    BadJson(page: Int, detail: String),
+    BadPaging(page: Int),
+}
+
+/// A price in cents.
+struct Price {
+    amount: Int,
+}
+
+/// One product as the API returns it.
+struct Item {
+    sku: String,
+    price: Option[Price],
+    in_stock: Bool as "inStock" = false,
+    tags: List[String] = [],
+}
+
+/// One page of the catalog.
+struct Page {
+    items: List[Item],
+    next_page: Option[Int] as "nextPage",
+}
+
+/// Reads every page of `catalog` and summarizes its in-stock, priced products.
+pub fn summarize_catalog(
+    base_url: String,
+    catalog: String,
+) -> Result[CatalogSummary, CatalogError] uses net {
+    var skus: List[String] = []
+    var total = 0
+    var on_sale = 0
+    var page = 1
+    while true {
+        let current = page
+        let resp = http.get("${base_url}/catalogs/${catalog}/products?page=${current}")
+            .map_err(fn(e) => CatalogError.Network(detail: "${e}"))?
+        if resp.status != 200 {
+            return Err(CatalogError.Status(code: resp.status, page: current))
+        }
+        let body: Page = json.decode(resp.body)
+            .map_err(fn(e) => CatalogError.BadJson(page: current, detail: "${e}"))?
+        for item in body.items {
+            match item.price {
+                Some(price) => {
+                    if item.in_stock {
+                        skus.push(item.sku)
+                        total += price.amount
+                        if item.tags.contains("sale") {
+                            on_sale += 1
+                        }
+                    }
+                },
+                None => {},
+            }
+        }
+        match body.next_page {
+            None => break,
+            Some(next) => {
+                if next <= current || next > 50 {
+                    return Err(CatalogError.BadPaging(page: current))
+                }
+                page = next
+            },
+        }
+    }
+    Ok(CatalogSummary { count: skus.len(), total_cents: total, skus, on_sale })
+}

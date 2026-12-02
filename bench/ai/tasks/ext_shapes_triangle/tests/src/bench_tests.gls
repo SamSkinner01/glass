@@ -1,0 +1,73 @@
+use geometry.{area, perimeter, scale}
+use render.{label, report}
+use shapes.{Shape, kind, parse_shape}
+
+fn close(got: Float, want: Float) -> Bool {
+    (got - want).abs() <= 0.000001 * want.abs().max(1.0)
+}
+
+test "existing shapes still work" {
+    assert(parse_shape("circle 2.0") == Ok(Shape.Circle(radius: 2.0)))
+    assert(parse_shape("rect 3.0 4.5") == Ok(Shape.Rect(width: 3.0, height: 4.5)))
+    assert(parse_shape("hexagon 1.0") == Err("unknown shape `hexagon`"))
+    assert(kind(Shape.Rect(width: 1.0, height: 2.0)) == "rect")
+    assert(label(Shape.Circle(radius: 2.0)) == "circle r=2.00")
+    assert(close(got: area(Shape.Rect(width: 3.0, height: 4.5)), want: 13.5))
+}
+
+test "parses a triangle" {
+    assert(parse_shape("triangle 3.0 4.0 5.0") == Ok(Shape.Triangle(a: 3.0, b: 4.0, c: 5.0)))
+    assert(parse_shape("  triangle   5.0 3.0   4.0 ") == Ok(Shape.Triangle(a: 5.0, b: 3.0, c: 4.0)))
+}
+
+test "triangle errors, in order" {
+    assert(parse_shape("triangle 1.0 2.0") == Err("triangle takes 3 numbers, got 2"))
+    assert(parse_shape("triangle 1.0 2.0 3.0 4.0") == Err("triangle takes 3 numbers, got 4"))
+    assert(parse_shape("triangle") == Err("triangle takes 3 numbers, got 0"))
+    assert(parse_shape("triangle 1.0 x 1.0") == Err("not a number: `x`"))
+    assert(parse_shape("triangle 1.0 -2.0 2.0") == Err("triangle sides must be positive"))
+    assert(parse_shape("triangle 0.0 1.0 1.0") == Err("triangle sides must be positive"))
+    assert(parse_shape("triangle 1.0 2.0 3.0") == Err("not a triangle"))
+    assert(parse_shape("triangle 10.0 2.0 3.0") == Err("not a triangle"))
+}
+
+test "kind and label" {
+    let t = Shape.Triangle(a: 3.0, b: 4.0, c: 5.0)
+    assert(kind(t) == "triangle")
+    assert(label(t) == "triangle 3.00/4.00/5.00")
+    assert(label(Shape.Triangle(a: 1.5, b: 2.25, c: 3.0)) == "triangle 1.50/2.25/3.00")
+}
+
+test "area and perimeter" {
+    let right = Shape.Triangle(a: 3.0, b: 4.0, c: 5.0)
+    assert(close(got: area(right), want: 6.0))
+    assert(close(got: perimeter(right), want: 12.0))
+    let equilateral = Shape.Triangle(a: 2.0, b: 2.0, c: 2.0)
+    assert(close(got: area(equilateral), want: 1.7320508075688772))
+    assert(close(got: perimeter(equilateral), want: 6.0))
+}
+
+test "scaling a triangle" {
+    let t = Shape.Triangle(a: 3.0, b: 4.0, c: 5.0)
+    assert(scale(t, factor: 2.0) == Shape.Triangle(a: 6.0, b: 8.0, c: 10.0))
+}
+
+test "the report includes triangles" {
+    let shapes = [Shape.Triangle(a: 3.0, b: 4.0, c: 5.0), Shape.Rect(width: 1.0, height: 2.0)]
+    let expected = [
+        "triangle 3.00/4.00/5.00 area=6.00 perimeter=12.00",
+        "rect 1.00x2.00       area=2.00 perimeter=6.00",
+        "total area=8.00",
+    ]
+    assert(report(shapes) == expected.join("\n"))
+}
+
+test "scaling multiplies the area by the square of the factor" for a: Float in 1.0..10.0, b: Float in 1.0..10.0, c: Float in 1.0..10.0, k: Float in 0.5..3.0 requires a +
+    b >
+    c + 0.5 &&
+    a + c > b + 0.5 &&
+    b + c > a + 0.5 {
+    let t = Shape.Triangle(a: a, b: b, c: c)
+    assert(close(got: area(scale(t, factor: k)), want: area(t) * k * k))
+    assert(close(got: perimeter(scale(t, factor: k)), want: (a + b + c) * k))
+}

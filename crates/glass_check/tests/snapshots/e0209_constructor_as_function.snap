@@ -1,0 +1,60 @@
+--- source
+fn wrap(xs: List[Int]) -> List[Option[Int]] {
+    xs.map(Some)
+}
+--- diagnostics
+[
+  {
+    "code": "E0209",
+    "explain": "glass explain E0209",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "fn(x) => Some(x)",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 2
+              },
+              "start": {
+                "col": 12,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "wrap it in a lambda"
+      }
+    ],
+    "labels": [],
+    "message": "`Some` is a constructor, not a function value",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    xs.map(Some)",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0209]: `Some` is a constructor, not a function value
+ --> case.gls:2:12
+  |
+2 |     xs.map(Some)
+  |            ^^^^
+  |
+  = fix: wrap it in a lambda: `fn(x) => Some(x)`
+--- after certain fixes
+fn wrap(xs: List[Int]) -> List[Option[Int]] {
+    xs.map(fn(x) => Some(x))
+}

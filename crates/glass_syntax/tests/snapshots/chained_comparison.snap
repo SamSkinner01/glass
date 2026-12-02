@@ -1,0 +1,54 @@
+--- source
+fn f(i: Int, n: Int) -> Bool {
+    0 <= i < n
+}
+--- diagnostics
+[
+  {
+    "code": "E0016",
+    "explain": "glass explain E0016",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "&& i ",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 2
+              },
+              "start": {
+                "col": 12,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "compare twice with `&&`"
+      }
+    ],
+    "labels": [],
+    "message": "comparisons can't be chained",
+    "notes": [
+      "Python and C give `a < b < c` different meanings, so Glass rejects it"
+    ],
+    "severity": "error",
+    "snippet": "    0 <= i < n",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(i: Int, n: Int) -> Bool {
+    0 <= i < n
+}

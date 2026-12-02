@@ -1,0 +1,54 @@
+/// A shape read from the input.
+pub enum Shape {
+    Circle(radius: Float),
+    Rect(width: Float, height: Float),
+}
+
+/// The shape's kind as written in the input: "circle" or "rect".
+pub fn kind(shape: Shape) -> String {
+    match shape {
+        Shape.Circle(..) => "circle",
+        Shape.Rect(..) => "rect",
+    }
+}
+
+/// Parses one line such as "circle 2.0" or "rect 3.0 4.5".
+pub fn parse_shape(line: String) -> Result[Shape, String] {
+    let words = line.split_whitespace()
+    if words.is_empty() {
+        return Err("empty line")
+    }
+    let nums = parse_numbers(words.skip(1))?
+    match words[0] {
+        "circle" => {
+            if nums.len() != 1 {
+                return Err("circle takes 1 number, got ${nums.len()}")
+            }
+            if nums[0] <= 0.0 {
+                return Err("circle radius must be positive")
+            }
+            Ok(Shape.Circle(radius: nums[0]))
+        },
+        "rect" => {
+            if nums.len() != 2 {
+                return Err("rect takes 2 numbers, got ${nums.len()}")
+            }
+            if nums[0] <= 0.0 || nums[1] <= 0.0 {
+                return Err("rect sides must be positive")
+            }
+            Ok(Shape.Rect(width: nums[0], height: nums[1]))
+        },
+        other => Err("unknown shape `${other}`"),
+    }
+}
+
+fn parse_numbers(words: List[String]) -> Result[List[Float], String] {
+    var out: List[Float] = []
+    for w in words {
+        match w.parse_float() {
+            Some(x) => out.push(x),
+            None => return Err("not a number: `${w}`"),
+        }
+    }
+    Ok(out)
+}

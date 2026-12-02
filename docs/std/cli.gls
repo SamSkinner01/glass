@@ -1,0 +1,35 @@
+// std.cli. Fields become flags in kebab-case (skip_blank is --skip-blank), Bool fields are switches,
+// and fields with defaults or Option types are optional. A List[String] field named `rest` collects
+// positional arguments. --help prints help built from the `///` docs and exits with status 0.
+/// Why the arguments were rejected: an `Unknown` flag, a `Missing` required flag, or an `Invalid` value (with a detail).
+///
+/// ```
+/// struct Args {
+///     count: Int,
+/// }
+///
+/// test "missing flag" {
+///     let r: Result[Args, cli.CliError] = cli.parse([])
+///     assert(r == Err(cli.CliError.Missing(flag: "--count")))
+/// }
+/// ```
+enum CliError { Unknown(flag: String), Missing(flag: String), Invalid(flag: String, detail: String) }
+/// Parses command-line `args` into a struct. Fields become flags in kebab-case (`skip_blank` is `--skip-blank`), `Bool` fields are switches, fields with defaults or `Option` types are optional, and a `List[String]` field named `rest` collects positional arguments. `--help` prints help built from the `///` docs of the struct's fields and exits with status 0.
+///
+/// ```
+/// struct Args {
+///     name: String,
+///     verbose: Bool,
+///     times: Int = 1,
+///     rest: List[String],
+/// }
+///
+/// test "parse flags" {
+///     let a: Args = cli.parse(["--name", "ada", "--verbose", "x", "y"]).expect("valid args")
+///     assert(a.name == "ada")
+///     assert(a.verbose)
+///     assert(a.times == 1)
+///     assert(a.rest == ["x", "y"])
+/// }
+/// ```
+fn parse[T: Json](args: List[String]) -> Result[T, CliError] uses io

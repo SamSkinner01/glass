@@ -1,0 +1,60 @@
+--- source
+[package]
+name = "My-App"
+language = "0.1"
+--- human
+error[E0910]: invalid package name `My-App`: names start with a lowercase ASCII letter
+ --> glass.toml:2:8
+  |
+2 | name = "My-App"
+  |        ^^^^^^^^
+  |
+  = maybe: use `my_app`: `"my_app"`
+--- json
+[
+  {
+    "code": "E0910",
+    "explain": "glass explain E0910",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "\"my_app\"",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 2
+              },
+              "start": {
+                "col": 8,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use `my_app`"
+      }
+    ],
+    "labels": [],
+    "message": "invalid package name `My-App`: names start with a lowercase ASCII letter",
+    "notes": [],
+    "severity": "error",
+    "snippet": "name = \"My-App\"",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 2
+      },
+      "start": {
+        "col": 8,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "My-App"
+language = "0.1"

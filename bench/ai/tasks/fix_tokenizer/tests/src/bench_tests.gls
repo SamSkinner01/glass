@@ -1,0 +1,174 @@
+use lexer.{LexError, Token, tokenize}
+use printer.{render}
+
+test "numbers and identifiers" {
+    assert(
+        tokenize("x1 + 42 * total_2") ==
+            Ok(
+                [
+                    Token.Ident(name: "x1"),
+                    Token.Op(symbol: "+"),
+                    Token.Number(text: "42"),
+                    Token.Op(symbol: "*"),
+                    Token.Ident(name: "total_2"),
+                ],
+            ),
+    )
+    assert(
+        tokenize("3.14 / 2") ==
+            Ok([Token.Number(text: "3.14"), Token.Op(symbol: "/"), Token.Number(text: "2")]),
+    )
+    assert(tokenize("0.5") == Ok([Token.Number(text: "0.5")]))
+    assert(tokenize("_tmp") == Ok([Token.Ident(name: "_tmp")]))
+    assert(tokenize("007") == Ok([Token.Number(text: "007")]))
+}
+
+test "operators" {
+    assert(
+        tokenize("a <= b && c != d") ==
+            Ok(
+                [
+                    Token.Ident(name: "a"),
+                    Token.Op(symbol: "<="),
+                    Token.Ident(name: "b"),
+                    Token.Op(symbol: "&&"),
+                    Token.Ident(name: "c"),
+                    Token.Op(symbol: "!="),
+                    Token.Ident(name: "d"),
+                ],
+            ),
+    )
+    assert(
+        tokenize("== != <= >= && || + - * / % = ! < >") ==
+            Ok(
+                [
+                    Token.Op(symbol: "=="),
+                    Token.Op(symbol: "!="),
+                    Token.Op(symbol: "<="),
+                    Token.Op(symbol: ">="),
+                    Token.Op(symbol: "&&"),
+                    Token.Op(symbol: "||"),
+                    Token.Op(symbol: "+"),
+                    Token.Op(symbol: "-"),
+                    Token.Op(symbol: "*"),
+                    Token.Op(symbol: "/"),
+                    Token.Op(symbol: "%"),
+                    Token.Op(symbol: "="),
+                    Token.Op(symbol: "!"),
+                    Token.Op(symbol: "<"),
+                    Token.Op(symbol: ">"),
+                ],
+            ),
+    )
+    assert(
+        tokenize("a<=b") == Ok([Token.Ident(name: "a"), Token.Op(symbol: "<="), Token.Ident(name: "b")]),
+    )
+    assert(
+        tokenize("x==-1") ==
+            Ok(
+                [Token.Ident(name: "x"), Token.Op(symbol: "=="), Token.Op(symbol: "-"), Token.Number(text: "1")],
+            ),
+    )
+    assert(tokenize("!done") == Ok([Token.Op(symbol: "!"), Token.Ident(name: "done")]))
+    assert(
+        tokenize("a=!b") ==
+            Ok(
+                [Token.Ident(name: "a"), Token.Op(symbol: "="), Token.Op(symbol: "!"), Token.Ident(name: "b")],
+            ),
+    )
+}
+
+test "parentheses, whitespace and comments" {
+    let none: List[Token] = []
+    assert(
+        tokenize("(a + 1) # add one\n* b") ==
+            Ok(
+                [
+                    Token.LParen,
+                    Token.Ident(name: "a"),
+                    Token.Op(symbol: "+"),
+                    Token.Number(text: "1"),
+                    Token.RParen,
+                    Token.Op(symbol: "*"),
+                    Token.Ident(name: "b"),
+                ],
+            ),
+    )
+    assert(tokenize("# only a comment") == Ok(none))
+    assert(tokenize("") == Ok(none))
+    assert(tokenize("x # trailing") == Ok([Token.Ident(name: "x")]))
+    assert(tokenize("  \t\n  y\r\n") == Ok([Token.Ident(name: "y")]))
+}
+
+test "strings and escapes" {
+    assert(
+        tokenize("print(\"a \\\"quoted\\\" word\" + \"back\\\\slash\")") ==
+            Ok(
+                [
+                    Token.Ident(name: "print"),
+                    Token.LParen,
+                    Token.Str(value: "a \"quoted\" word"),
+                    Token.Op(symbol: "+"),
+                    Token.Str(value: "back\\slash"),
+                    Token.RParen,
+                ],
+            ),
+    )
+    assert(tokenize("\"tab\\tline\\n\"") == Ok([Token.Str(value: "tab\tline\n")]))
+    assert(tokenize("\"\"") == Ok([Token.Str(value: "")]))
+    assert(
+        tokenize("f(\"# not a comment\")") ==
+            Ok(
+                [Token.Ident(name: "f"), Token.LParen, Token.Str(value: "# not a comment"), Token.RParen],
+            ),
+    )
+}
+
+test "errors report the first problem and its position" {
+    assert(tokenize("a & b") == Err(LexError.UnexpectedChar(ch: '&', position: 2)))
+    assert(tokenize("a | b") == Err(LexError.UnexpectedChar(ch: '|', position: 2)))
+    assert(tokenize("1.2.3") == Err(LexError.UnexpectedChar(ch: '.', position: 3)))
+    assert(tokenize("x = 12abc") == Err(LexError.UnexpectedChar(ch: 'a', position: 6)))
+    assert(tokenize("1.") == Err(LexError.UnexpectedChar(ch: '.', position: 1)))
+    assert(tokenize(".5") == Err(LexError.UnexpectedChar(ch: '.', position: 0)))
+    assert(tokenize("a.b") == Err(LexError.UnexpectedChar(ch: '.', position: 1)))
+    assert(tokenize("x = \"open") == Err(LexError.UnterminatedString(position: 4)))
+    assert(tokenize("\"bad \\q\"") == Err(LexError.BadEscape(position: 5)))
+    assert(tokenize("€") == Err(LexError.UnexpectedChar(ch: '€', position: 0)))
+    assert(tokenize("say(\"abc\\") == Err(LexError.UnterminatedString(position: 4)))
+    assert(tokenize("ok + \"fine\" + 3x") == Err(LexError.UnexpectedChar(ch: 'x', position: 15)))
+}
+
+test "render writes tokens back as source" {
+    let tokens = [
+        Token.Ident(name: "a"),
+        Token.Op(symbol: "<="),
+        Token.Str(value: "x\"y\\z\n"),
+        Token.Number(text: "3.5"),
+        Token.LParen,
+        Token.RParen,
+    ]
+    assert(render(tokens) == "a <= \"x\\\"y\\\\z\\n\" 3.5 ( )")
+    assert(render([]) == "")
+}
+
+fn token_for(x: Int, i: Int) -> Token {
+    let ops = ["+", "<=", "==", "!", "&&", "-", ">=", "||", "%"]
+    let names = ["a", "total", "x_1", "_tmp", "B2"]
+    let texts = ["", "hi", "say \"hi\"", "back\\slash", "tab\there", "two\nlines"]
+    let n = (x % 1000 + 1000) % 1000
+    match (x % 7 + 7) % 7 {
+        0 => Token.Ident(name: names[i % names.len()]),
+        1 => Token.Number(text: "${n}"),
+        2 => Token.Number(text: "${n % 100}.5"),
+        3 => Token.Op(symbol: ops[i % ops.len()]),
+        4 => Token.Str(value: texts[i % texts.len()]),
+        5 => Token.LParen,
+        _ => Token.RParen,
+    }
+}
+
+test "rendered tokens tokenize back to the same tokens" for xs: List[Int] {
+    let tokens = xs.enumerate().map(fn(p) => token_for(x: p.1, i: p.0))
+    assert(tokenize(render(tokens)) == Ok(tokens))
+}

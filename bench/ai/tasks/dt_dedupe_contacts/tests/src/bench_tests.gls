@@ -1,0 +1,93 @@
+use solution.{Contact, Deduped, dedupe}
+
+fn sample() -> List[Contact] {
+    [
+        Contact { name: "Ada Lovelace", email: " Ada@Example.com ", tags: ["math", "vip"] },
+        Contact { name: "", email: "grace@navy.mil", tags: ["navy"] },
+        Contact { name: "A. Lovelace", email: "ada@example.com", tags: ["vip", " poetry ", ""] },
+        Contact { name: "  Grace Hopper ", email: "GRACE@NAVY.MIL", tags: ["cobol", "navy"] },
+        Contact { name: "Bad", email: "no-at-sign", tags: ["x"] },
+        Contact { name: "Worse", email: "two@@signs.com", tags: [] },
+        Contact { name: "Edge", email: "@example.com", tags: [] },
+        Contact { name: "Edge2", email: "user@", tags: [] },
+        Contact { name: "Alan", email: "alan@bletchley.uk", tags: [] },
+    ]
+}
+
+/// Deterministic pseudo-random contacts for property tests.
+fn contacts_from_seed(seed: Int, count: Int) -> List[Contact] {
+    let names = ["", " ", "Ada", "Grace ", "alan"]
+    let emails = ["a@x.org", " A@X.ORG", "b@y.com", "B@y.com ", "nope", "c@@z", "@q", "d@w"]
+    let tags = ["t1", " t2", "", "T1", "t3 "]
+    var state = seed
+    var out: List[Contact] = []
+    while out.len() < count {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let r = (state >> 20) & 0xFFFFFFF
+        let picked = [tags[r % 5], tags[r / 5 % 5], tags[r / 25 % 5]].take(r / 125 % 4)
+        out.push(Contact { name: names[r / 500 % 5], email: emails[r / 2500 % 8], tags: picked })
+    }
+    out
+}
+
+test "merges by normalized email" {
+    let got = dedupe(sample())
+    let expected = [
+        Contact { name: "Ada Lovelace", email: "ada@example.com", tags: ["math", "vip", "poetry"] },
+        Contact { name: "Grace Hopper", email: "grace@navy.mil", tags: ["navy", "cobol"] },
+        Contact { name: "Alan", email: "alan@bletchley.uk", tags: [] },
+    ]
+    assert(got.contacts == expected)
+}
+
+test "invalid emails are set aside unchanged" {
+    let got = dedupe(sample())
+    let expected = [
+        Contact { name: "Bad", email: "no-at-sign", tags: ["x"] },
+        Contact { name: "Worse", email: "two@@signs.com", tags: [] },
+        Contact { name: "Edge", email: "@example.com", tags: [] },
+        Contact { name: "Edge2", email: "user@", tags: [] },
+    ]
+    assert(got.invalid == expected)
+}
+
+test "first non-empty name, case-sensitive tags" {
+    let input = [
+        Contact { name: "", email: "x@y", tags: ["A", "a", "A "] },
+        Contact { name: "   ", email: "X@Y", tags: [] },
+        Contact { name: "Zed", email: "x@y", tags: ["b"] },
+    ]
+    let none: List[Contact] = []
+    let expected = Deduped {
+        contacts: [Contact { name: "Zed", email: "x@y", tags: ["A", "a", "b"] }],
+        invalid: none,
+    }
+    assert(dedupe(input) == expected)
+}
+
+test "empty input and a blank email" {
+    let none: List[Contact] = []
+    assert(dedupe(none) == Deduped { contacts: none, invalid: none })
+    let blank = Contact { name: "  ", email: " ", tags: [] }
+    assert(dedupe([blank]) == Deduped { contacts: none, invalid: [blank] })
+}
+
+test "every valid address appears once, normalized" for seed: Int in 0..1_000_000, count: Int in 0..30 {
+    let input = contacts_from_seed(seed: seed, count: count)
+    let got = dedupe(input)
+    let emails = got.contacts.map(fn(c) => c.email)
+    assert(emails.unique() == emails)
+    assert(got.contacts.len() + got.invalid.len() <= input.len())
+    for c in got.contacts {
+        assert(c.email == c.email.trim().to_lower())
+        assert(c.name == c.name.trim())
+        assert(c.tags.unique() == c.tags)
+        assert(c.tags.all(fn(t) => !t.is_empty() && t == t.trim()))
+    }
+    for c in input {
+        let email = c.email.trim().to_lower()
+        let listed = emails.contains(email)
+        let rejected = got.invalid.contains(c)
+        assert(listed != rejected)
+    }
+}

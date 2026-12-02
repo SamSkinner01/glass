@@ -1,0 +1,52 @@
+--- source
+enum Shape {
+    Circle(radius: Float),
+    Empty,
+}
+
+fn none() -> Shape {
+    Shape.Nothing
+}
+--- diagnostics
+[
+  {
+    "code": "E0107",
+    "explain": "glass explain E0107",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`Shape` has no variant or member `Nothing`",
+    "notes": [
+      "available: Circle, Empty"
+    ],
+    "severity": "error",
+    "snippet": "    Shape.Nothing",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 7
+      },
+      "start": {
+        "col": 11,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0107]: `Shape` has no variant or member `Nothing`
+ --> case.gls:7:11
+  |
+7 |     Shape.Nothing
+  |           ^^^^^^^
+  |
+  = note: available: Circle, Empty
+--- after certain fixes
+enum Shape {
+    Circle(radius: Float),
+    Empty,
+}
+
+fn none() -> Shape {
+    Shape.Nothing
+}

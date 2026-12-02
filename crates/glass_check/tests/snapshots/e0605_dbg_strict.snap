@@ -1,0 +1,63 @@
+--- source
+fn score(word: String) -> Int {
+    dbg(word.len()) * 10
+}
+--- diagnostics
+[
+  {
+    "code": "E0605",
+    "explain": "glass explain E0605",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "word.len()",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "remove the `dbg` call"
+      }
+    ],
+    "labels": [],
+    "message": "`dbg` isn't allowed in `--strict`",
+    "notes": [
+      "remove the `dbg` call"
+    ],
+    "severity": "error",
+    "snippet": "    dbg(word.len()) * 10",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0605]: `dbg` isn't allowed in `--strict`
+ --> case.gls:2:5
+  |
+2 |     dbg(word.len()) * 10
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: remove the `dbg` call
+  = maybe: remove the `dbg` call: `word.len()`
+--- after certain fixes
+fn score(word: String) -> Int {
+    dbg(word.len()) * 10
+}

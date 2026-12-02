@@ -1,0 +1,62 @@
+--- source
+enum Light {
+    Red,
+    Yellow,
+    Green,
+}
+
+fn go(l: Light) -> Bool {
+    match l {
+        Light.Green => true,
+        _ => false,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "W0103",
+    "explain": "glass explain W0103",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`_` arm on `Light`, an enum defined in this package",
+    "notes": [
+      "when a variant is added, the compiler can't point here; list the remaining variants instead",
+      "variants: Red, Yellow, Green"
+    ],
+    "severity": "warning",
+    "snippet": "        _ => false,",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 10
+      },
+      "start": {
+        "col": 9,
+        "line": 10
+      }
+    }
+  }
+]
+--- human
+warning[W0103]: `_` arm on `Light`, an enum defined in this package
+  --> case.gls:10:9
+   |
+10 |         _ => false,
+   |         ^
+   |
+  = note: when a variant is added, the compiler can't point here; list the remaining variants instead
+  = note: variants: Red, Yellow, Green
+--- after certain fixes
+enum Light {
+    Red,
+    Yellow,
+    Green,
+}
+
+fn go(l: Light) -> Bool {
+    match l {
+        Light.Green => true,
+        _ => false,
+    }
+}

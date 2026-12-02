@@ -1,0 +1,344 @@
+/*
+ * Glass: the normative grammar.
+ *
+ * The parser in crates/glass_syntax implements exactly this grammar; every
+ * difference is a bug in one of them. The parser also recognizes common
+ * foreign forms (`if let`, `|x| e`, `Vec<T>`, `a::b`, `x++`, `c ? a : b`,
+ * `null`, ...) in order to report them with fixes. Those forms are errors
+ * and are not part of this grammar.
+ *
+ * Notation (W3C EBNF, as in the XML specification):
+ *   A ::= ...      defines A
+ *   'x'            the literal text x
+ *   A B            A followed by B
+ *   A | B          A or B
+ *   A?  A*  A+     optional, zero or more, one or more
+ *   [a-z]  [^x]    a character from / not from a set
+ *   A - B          an A that is not a B
+ * Comments run from slash-star to star-slash and don't nest.
+ *
+ * Part 1 is the lexical grammar, over characters. Part 2 is the newline
+ * rule, which turns some line breaks into NL tokens. Part 3 is the
+ * syntactic grammar, over tokens: between any two tokens there may be
+ * whitespace, comments and line breaks; a line break matters only where
+ * Part 2 makes it an NL token.
+ */
+
+
+/* ======================================================================
+ * Part 1. Lexical grammar
+ * ====================================================================== */
+
+Whitespace   ::= ( ' ' | #x09 | #x0D | #x0A )+
+LineComment  ::= '//' [^#x0A]*
+DocComment   ::= '///' ( [^/#x0A] [^#x0A]* )?
+  /* A doc comment is `///` not followed by a fourth `/`. Doc comments
+     right before an item, field or variant document it. There are no
+     block comments: `/*` is an error (E0008). */
+
+Ident        ::= IdentStart IdentChar* - Keyword
+IdentStart   ::= [A-Za-z_]
+IdentChar    ::= [A-Za-z0-9_]
+  /* Identifiers are ASCII. `_` alone is the wildcard pattern. `result`
+     and `old` are keywords only inside `ensures` (see Part 3). `Self` is
+     an ordinary identifier (a type name inside `impl`). */
+
+Keyword      ::= 'fn' | 'let' | 'var' | 'const' | 'if' | 'else' | 'match' | 'for'
+               | 'in' | 'while' | 'break' | 'continue' | 'return' | 'struct'
+               | 'enum' | 'impl' | 'pub' | 'use' | 'as' | 'test' | 'requires'
+               | 'ensures' | 'uses' | 'scope' | 'spawn' | 'self' | 'true' | 'false'
+
+Int          ::= Digits
+               | '0' [xX] HexDigit ( HexDigit | '_' )*
+               | '0' [oO] [0-7] ( [0-7] | '_' )*
+               | '0' [bB] [01] ( [01] | '_' )*
+Digits       ::= [0-9] ( [0-9] | '_' )*
+HexDigit     ::= [0-9a-fA-F]
+Float        ::= Digits '.' Digits Exponent?
+               | Digits Exponent
+Exponent     ::= [eE] [+-]? Digits
+  /* A float needs digits on both sides of `.`, so `1.max(2)` is a method
+     call on 1. A number may not be followed directly by a letter or `_`
+     (no suffixes). Directly after a `.` token, a number is lexed as Digits
+     only, so `pair.0.1` is two tuple-field accesses. An Int must fit in 64
+     bits; values above Int.MAX are reported by the type checker. */
+
+Char         ::= "'" ( [^'\#x0A] | Escape ) "'"
+Escape       ::= '\' ( 'n' | 'r' | 't' | '\' | '"' | "'" | '$' | '{' )
+               | '\u{' HexDigit HexDigit? HexDigit? HexDigit? HexDigit? HexDigit? '}'
+  /* The same escapes work in strings and chars; any other is E0003.
+     A \u{...} escape must name a Unicode scalar value. */
+
+String       ::= PlainString | RawString | MultiString
+PlainString  ::= '"' ( StrChar | Escape | Interpolation )* '"'
+StrChar      ::= [^"\#x0A] - ( '$' '{' )
+Interpolation ::= '${' Expr '}'
+  /* The expression inside `${...}` is lexed as ordinary tokens up to the
+     matching `}`, so it may contain braces and strings of its own. In a
+     single-line string it can't contain a line break. `$` not followed by
+     `{` is plain text, and so is `}`; a literal `${` is written `\${` or
+     `$\{`. In a non-raw string, `{name}`, `{name.field}` and `$name` are
+     errors when `name` is a binding in scope (E0007), so that a missing `$`
+     or missing braces never silently print text. */
+
+RawString    ::= 'r"' [^"#x0A]* '"'
+  /* No escapes and no interpolation. */
+
+MultiString  ::= '"""' [ #x09#x0D]* #x0A MultiLine* ClosingIndent '"""'
+MultiLine    ::= ( MultiChar | Escape | Interpolation )* #x0A
+MultiChar    ::= [^\#x0A] - ( '$' '{' ) - ( '"""' )
+ClosingIndent ::= [ #x09]*
+  /* Nothing but whitespace may follow the opening `"""` on its line
+     (E0015). The closing `"""` must be alone on its line, and its
+     indentation (ClosingIndent) is removed from every content line; a
+     non-blank content line indented less is an error (E0015), and a
+     whitespace-only line becomes empty. The value is the content lines
+     joined with line breaks, without a final line break. `"` needs no
+     escape. Interpolation works as in PlainString. */
+
+Punct        ::= '(' | ')' | '[' | ']' | '{' | '}' | ',' | '.' | '..' | '..='
+               | ':' | ';' | '?' | '->' | '=>' | '='
+               | '==' | '!=' | '<' | '<=' | '>' | '>='
+               | '+' | '-' | '*' | '/' | '%' | '&' | '&&' | '|' | '||' | '^'
+               | '<<' | '>>' | '!'
+               | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>='
+  /* The longest match wins. */
+
+
+/* ======================================================================
+ * Part 2. The newline rule (PROMPT.md §4.1)
+ * ====================================================================== */
+
+/*
+ * Newlines are significant in three places: in the statements of a block,
+ * in the body of a match arm (from `=>` to the end of the arm), and in the
+ * value of a `const`. Everywhere else (in parentheses, square brackets,
+ * struct-literal braces, `${...}` interpolations, item headers from
+ * `fn`/`struct`/`enum`/`impl`/`test` up to `{`, contract clauses, match-arm
+ * patterns and guards, and between items) line breaks are just whitespace.
+ * A block or arm body nested inside brackets is significant again.
+ *
+ * Where newlines are significant, the line break before a token T becomes
+ * an NL token unless:
+ *   (a) T is inside an unclosed `(` or `[` (or struct-literal `{`), which
+ *       makes newlines insignificant there anyway;
+ *   (b) the token before the line break is a binary operator (any of
+ *       `|| && == != < <= > >= .. ..= | ^ & << >> + - * / %`), an
+ *       assignment operator, `,`, `=>`, `->`, `(`, `[` or `{`;
+ *   (c) T is `.`, `else`, or a binary operator other than `-`.
+ * Comments and blank lines don't matter: several line breaks between two
+ * tokens give at most one NL. The postfix `?` and the prefix `-` and `!`
+ * don't continue a line: `x?` at the end of a line ends the statement, and
+ * a statement line can't start with `-` (E0009, with a fix).
+ *
+ * An NL may appear only where Part 3 shows it: between statements, between
+ * match arms, and before the `}` of a block or match. (So rule (a) is
+ * what makes `f(` + line break + `x)` one statement.) Anywhere else it ends
+ * the statement too early, which is an error. In particular, the `{` of an
+ * `if`, `else`, `for`, `while`, `match` or `scope` body must be on the same
+ * line as the end of its header; only item headers may put `{` on a line of
+ * its own (as the formatter does after contract clauses).
+ */
+
+
+/* ======================================================================
+ * Part 3. Syntactic grammar
+ * ====================================================================== */
+
+/* ----- Files ----- */
+
+File         ::= ( Item | ';' )*
+  /* Items need no separators. Two other entry modes exist for tools:
+     outline mode (`glass outline` output and ```glass-outline blocks),
+     where a function may omit its body and a constant its value; and
+     snippet mode (documentation code blocks), where statements may also
+     appear at the top level, separated by Sep as in a block. */
+
+Item         ::= 'pub'? ( FnDecl | StructDecl | EnumDecl | ConstDecl )
+               | ImplDecl | TestDecl | UseDecl
+  /* Comments are trivia here too; the `///` comments right before an
+     item, field or variant are its documentation. */
+
+/* ----- Functions ----- */
+
+FnDecl       ::= 'fn' Ident Generics? Params ( '->' RetType )? Clause* Block
+Generics     ::= '[' ( GenericParam ( ',' GenericParam )* ','? )? ']'
+GenericParam ::= Ident ( ':' Ident ( '+' Ident )* )?
+  /* Bounds are Eq, Hash, Ord, Show and Json (checked by the type checker). */
+Params       ::= '(' ( Param ( ',' Param )* ','? )? ')'
+Param        ::= 'self' | 'var' 'self' | Ident ':' Type ( '=' Expr )?
+  /* `self` / `var self` may only be the first parameter. */
+Clause       ::= 'uses' Ident ( ',' Ident )* ','?
+               | 'requires' Contracts
+               | 'ensures' Contracts
+  /* Clauses may come in any order and repeat; the formatter prints `uses`
+     on the signature line and then `requires` and `ensures` on lines of
+     their own. A `uses` list ends at a `,` not followed by an identifier. */
+Contracts    ::= Expr ( ',' Expr )* ','?
+  /* Contract expressions can't contain a struct literal at the top level
+     (a `{` starts the body; parenthesize a struct literal). Inside
+     `ensures`, `result` is the return value and `old(e)` is the value of e
+     on entry; they parse as a name and a call. */
+
+/* ----- Types ----- */
+
+Type         ::= NamedType
+               | '(' ')'                                   /* unit */
+               | '(' Type ')'
+               | '(' Type ',' ( Type ( ',' Type )* ','? )? ')'   /* tuple */
+               | 'fn' FnTypeParams ( '->' Type )? ( 'uses' Ident ( ',' Ident )* )?
+RetType      ::= NamedType
+               | '(' ')'
+               | '(' Type ')'
+               | '(' Type ',' ( Type ( ',' Type )* ','? )? ')'
+               | 'fn' FnTypeParams ( '->' RetType )?
+  /* A function type directly in return position can't take `uses` (the
+     clause belongs to the function); parenthesize it to attach one. Inside
+     a Type, `uses a, b` continues while `,` is followed by a lowercase
+     identifier that isn't followed by `:` or `=`, and it attaches to the
+     innermost function type. */
+NamedType    ::= Path ( '[' Type ( ',' Type )* ','? ']' )?
+FnTypeParams ::= '(' ( Type ( ',' Type )* ','? )? ')'
+Path         ::= Ident ( '.' Ident )*
+
+/* ----- Structs and enums ----- */
+
+StructDecl   ::= 'struct' Ident Generics? ( 'requires' Contracts )?
+                 '{' ( FieldDecl ( ',' FieldDecl )* ','? )? '}'
+FieldDecl    ::= Ident ':' Type WireName? ( '=' Expr )?
+WireName     ::= 'as' String
+  /* The wire name is a plain or raw string without interpolation. */
+
+EnumDecl     ::= 'enum' Ident Generics? '{' ( Variant ( ',' Variant )* ','? )? '}'
+Variant      ::= Ident ( '(' ( FieldDecl ( ',' FieldDecl )* ','? )? ')' )? WireName?
+
+/* ----- Other items ----- */
+
+ImplDecl     ::= 'impl' Type '{' Member* '}'
+Member       ::= 'pub'? ( FnDecl | ConstDecl ) | ';'
+
+ConstDecl    ::= 'const' Ident ( ':' Type )? '=' Expr
+  /* The value is newline-significant (Part 2). */
+
+TestDecl     ::= 'test' String ( 'for' TestInput ( ',' TestInput )* ','? )?
+                 ( 'requires' Contracts )* Block
+TestInput    ::= Ident ':' Type ( 'in' BitOrExpr ( '..' | '..=' ) BitOrExpr )?
+  /* The test name is a string without interpolation. Range bounds can't
+     contain struct literals. */
+
+UseDecl      ::= 'use' Ident ( '.' Ident )* ( '.' '{' ( UseItem ( ',' UseItem )* ','? )? '}' )?
+UseItem      ::= Ident ( 'as' Ident )?
+
+/* ----- Blocks and statements ----- */
+
+Block        ::= '{' Sep* ( Stmt ( Sep+ Stmt )* Sep* )? '}'
+Sep          ::= NL | ';'
+  /* A `;` is tolerated; the formatter removes it. A statement that starts
+     a line and isn't the first of its block can't begin with `-`: that is
+     E0009, whose fix moves the `-` to the end of the previous line. */
+
+Stmt         ::= ( 'let' | 'var' ) Pattern ( ':' Type )? '=' Expr
+               | Expr AssignOp Expr
+               | Expr
+AssignOp     ::= '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>='
+  /* The target of an assignment must be a place: a name or `self`,
+     followed by any number of `.field`, `.0` and `[index]` (E0014). */
+
+/* ----- Expressions, loosest first ----- */
+
+Expr         ::= OrExpr
+OrExpr       ::= AndExpr ( '||' AndExpr )*
+AndExpr      ::= CmpExpr ( '&&' CmpExpr )*
+CmpExpr      ::= RangeExpr ( CmpOp RangeExpr )?
+CmpOp        ::= '==' | '!=' | '<' | '<=' | '>' | '>='
+  /* Comparisons don't chain: `a < b < c` is E0016. */
+RangeExpr    ::= BitOrExpr ( ( '..' | '..=' ) BitOrExpr )?
+BitOrExpr    ::= BitXorExpr ( '|' BitXorExpr )*
+BitXorExpr   ::= BitAndExpr ( '^' BitAndExpr )*
+BitAndExpr   ::= ShiftExpr ( '&' ShiftExpr )*
+ShiftExpr    ::= AddExpr ( ( '<<' | '>>' ) AddExpr )*
+AddExpr      ::= MulExpr ( ( '+' | '-' ) MulExpr )*
+MulExpr      ::= PrefixExpr ( ( '*' | '/' | '%' ) PrefixExpr )*
+PrefixExpr   ::= ( '-' | '!' ) PrefixExpr | PostfixExpr
+  /* Postfix binds tighter than prefix: `-a.b()?` is `-((a.b())?)`. */
+PostfixExpr  ::= Primary Postfix*
+Postfix      ::= '.' Ident Args?          /* field, or method call */
+               | '.' Int                   /* tuple field (Digits only) */
+               | Args                      /* call */
+               | '[' Expr ']'              /* index */
+               | '?'                       /* propagate an error */
+Args         ::= '(' ( Arg ( ',' Arg )* ','? )? ')'
+Arg          ::= ( Ident ':' )? Expr
+
+Primary      ::= Int | Float | Char | String | 'true' | 'false' | 'self' | Ident
+               | StructLit
+               | '(' ')'                                   /* unit */
+               | '(' Expr ')'
+               | '(' Expr ',' ( Expr ( ',' Expr )* ','? )? ')'   /* tuple */
+               | ListLit | MapLit
+               | Block
+               | If | Match | For | While
+               | 'break' | 'continue' | 'return' Expr?
+               | 'scope' Block
+               | 'spawn' Expr
+               | Lambda
+  /* `return` takes a value unless an NL, `}`, `)`, `]`, `,` or `;` follows.
+     The Expr after `return`, `spawn` and a lambda's `=>` extends as far as
+     possible. */
+
+StructLit    ::= Path '{' ( FieldInit ( ',' FieldInit )* ','? )? '}'
+FieldInit    ::= Ident ( ':' Expr )?
+  /* A struct literal's path ends in a capitalized name (`Point { ... }`,
+     `geo.Point { ... }`); otherwise `{` after an expression is not a struct
+     literal. It is not allowed at the top level of the head of `if`,
+     `while`, `for` and `match`, of contract clauses, or of test ranges,
+     where `{` starts the body: parenthesize it there. */
+
+ListLit      ::= '[' ( Expr ( ',' Expr )* ','? )? ']'
+MapLit       ::= '[' ':' ']'
+               | '[' Expr ':' Expr ( ',' Expr ':' Expr )* ','? ']'
+
+If           ::= 'if' Expr Block ( 'else' ( Block | If ) )?
+Match        ::= 'match' Expr '{' ( Arm ( ArmSep Arm )* ( ',' | NL )? )? '}'
+Arm          ::= Pattern ( 'if' Expr )? '=>' ArmBody
+ArmBody      ::= Expr AssignOp Expr
+               | Expr
+  /* An assignment body (`"-v" => verbose = true`) has the value `()`, as if
+     it were written `{ verbose = true }`. Its target must be a place, as in
+     a statement (E0014). */
+ArmSep       ::= ',' | NL
+  /* NL separates two arms only when the first arm's body ends with a
+     block (a Block, If, Match, For, While or scope; an assignment body
+     doesn't count); otherwise arms are separated by `,` (E0012 has a fix).
+     The formatter puts a `,` after every arm. */
+For          ::= 'for' Pattern 'in' Expr Block
+While        ::= 'while' Expr Block
+  /* The heads of If, Match, For and While contain no top-level struct
+     literal (see StructLit). */
+
+Lambda       ::= 'fn' '(' ( LambdaParam ( ',' LambdaParam )* ','? )? ')' '=>' Expr
+LambdaParam  ::= Ident ( ':' Type )?
+  /* A lambda's return type is inferred and can't be written. */
+
+/* ----- Patterns ----- */
+
+Pattern      ::= PatAtom ( '|' PatAtom )*
+PatAtom      ::= '_'
+               | Ident                                 /* binding: lowercase first letter */
+               | Path ( '(' VariantArgs ')' )?        /* variant or constant */
+               | '-'? ( Int | Float )
+               | String | Char | 'true' | 'false'
+               | '(' ')'
+               | '(' Pattern ')'
+               | '(' Pattern ',' ( Pattern ( ',' Pattern )* ','? )? ')'
+  /* A single identifier that doesn't start with an uppercase letter binds
+     a name; a capitalized identifier or a dotted path names a variant
+     (`None`, `Shape.Circle`) or constant. String patterns can't
+     interpolate. */
+VariantArgs  ::= ( FieldPat ( ',' FieldPat )* ( ',' '..' )? ','? )?
+               | '..' ','?
+FieldPat     ::= ( Ident ':' )? Pattern
+  /* `Shape.Circle(radius)` binds the field `radius` by name;
+     `Shape.Rect(width: w, ..)` binds `width` to w and ignores the rest.
+     Unnamed payload patterns are positional only for Some, Ok and Err
+     (checked by the type checker). */

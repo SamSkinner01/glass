@@ -1,0 +1,30 @@
+/// One word and how often it appears.
+pub struct WordCount {
+    word: String,
+    count: Int,
+}
+
+/// Returns the `limit` most frequent words, most frequent first.
+/// Ties are broken alphabetically.
+pub fn top_words(text: String, limit: Int) -> List[WordCount]
+    requires limit >= 0
+    ensures result.len() <= limit
+{
+    var counts: Map[String, Int] = [:]
+    for word in text.to_lower().split_whitespace() {
+        counts[word] = counts.get(word).unwrap_or(0) + 1
+    }
+    counts.entries()
+        .map(fn(e) => WordCount { word: e.key, count: e.value })
+        .sorted_by(fn(w) => (-w.count, w.word))
+        .take(limit)
+}
+
+test "most frequent first, ties alphabetical" {
+    let got = top_words("b a b a c", limit: 2)
+    assert(got == [WordCount { word: "a", count: 2 }, WordCount { word: "b", count: 2 }])
+}
+
+test "never returns more than limit" for text: String, limit: Int in 0..100 {
+    assert(top_words(text, limit: limit).len() <= limit)
+}

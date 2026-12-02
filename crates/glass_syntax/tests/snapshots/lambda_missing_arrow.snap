@@ -1,0 +1,52 @@
+--- source
+fn f(xs: List[Int]) -> List[Int] {
+    xs.map(fn(x) { x * 2 })
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "=> ",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 18,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "insert `=>`"
+      }
+    ],
+    "labels": [],
+    "message": "a lambda's body follows `=>`: `fn(x) => { ... }`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    xs.map(fn(x) { x * 2 })",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 2
+      },
+      "start": {
+        "col": 18,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(xs: List[Int]) -> List[Int] {
+    xs.map(fn(x) => { x * 2 })
+}

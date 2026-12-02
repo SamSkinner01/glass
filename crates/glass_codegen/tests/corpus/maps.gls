@@ -1,0 +1,65 @@
+// Maps and sets: counting, grouping, in-place updates.
+
+fn word_counts(text: String) -> Map[String, Int] {
+    var counts: Map[String, Int] = [:]
+    for w in text.split_whitespace() {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    counts
+}
+
+fn main() uses io {
+    let counts = word_counts("a b a c b a d")
+    print(counts)
+    print(counts["a"])
+    print(counts.get("z"))
+    print(counts.contains_key("c"))
+    print(counts.keys())
+    print(counts.values())
+    print(counts.len())
+    var groups: Map[Int, List[String]] = [:]
+    for w in ["apple", "fig", "kiwi", "plum", "banana"] {
+        let k = w.len()
+        if !groups.contains_key(k) {
+            groups[k] = []
+        }
+        groups[k].push(w)
+    }
+    print(groups)
+    var m = ["x": 1]
+    m["x"] += 10
+    m["y"] = 5
+    m.update(key: "z", default: 0, fn(v) => v + 1)
+    m.update(key: "z", default: 0, fn(v) => v + 1)
+    print(m)
+    m.remove("x")
+    print(m)
+    let copy = m
+    m["y"] = 0
+    print(copy)
+    print(m)
+    print(m == ["y": 0, "z": 2])
+    print(["b": 2, "a": 1] == ["a": 1, "b": 2])
+    for e in counts.entries() {
+        print("${e.key}=${e.value}")
+    }
+    var s = Set.from([3, 1, 3, 2])
+    s.insert(5)
+    s.insert(1)
+    print(s)
+    print(s.contains(2))
+    s.remove(3)
+    print(s.to_list())
+    let t = Set.from([2, 5, 8])
+    print(s.union(t))
+    print(s.intersection(t))
+    print(s.difference(t))
+    let empty: Map[String, Int] = [:]
+    print(empty)
+    print(Map.from([("k", 1), ("j", 2)]))
+    var nested: Map[String, Map[String, Int]] = [:]
+    nested["a"] = [:]
+    nested["a"]["b"] = 1
+    nested["a"]["b"] += 1
+    print(nested)
+}

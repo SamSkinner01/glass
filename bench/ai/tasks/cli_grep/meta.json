@@ -1,0 +1,10 @@
+{
+  "id": "cli_grep",
+  "category": "cli_tools",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/main.gls"],
+  "python_files": ["main.py"],
+  "summary": "A grep-like tool over stdin: regex pattern, --ignore-case/--invert-match/--count/--line-number."
+}

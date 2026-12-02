@@ -1,0 +1,136 @@
+use solution.{OrderError, Step, build_order}
+
+fn next_state(state: Int) -> Int {
+    state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+}
+
+/// A pseudo-random acyclic set of steps: each step may depend on any step made before it.
+fn dag_from_seed(seed: Int, count: Int) -> List[Step] {
+    var state = seed
+    var out: List[Step] = []
+    var names: List[String] = []
+    while out.len() < count {
+        let name = "s${(out.len() * 7 + seed) % 23}"
+        var after: List[String] = []
+        for earlier in names {
+            state = next_state(state)
+            if ((state >> 40) & 3) == 0 {
+                after.push(earlier)
+            }
+        }
+        names.push(name)
+        out.push(Step { name, after })
+    }
+    out.reversed()
+}
+
+/// Whether `order` places every step, each time the smallest ready one.
+fn follows_rules(steps: List[Step], order: List[String]) -> Bool {
+    if order.len() != steps.len() {
+        return false
+    }
+    var placed: Set[String] = Set.new()
+    for name in order {
+        let ready = steps.filter(
+            fn(s) => !placed.contains(s.name) && s.after.all(fn(d) => placed.contains(d)),
+        )
+        if ready.map(fn(s) => s.name).min() != Some(name) {
+            return false
+        }
+        placed.insert(name)
+    }
+    true
+}
+
+test "dependencies first, alphabetical among ready steps" {
+    let steps = [
+        Step { name: "deploy", after: ["test", "build"] },
+        Step { name: "build", after: ["fetch"] },
+        Step { name: "test", after: ["build"] },
+        Step { name: "fetch", after: [] },
+        Step { name: "lint", after: ["fetch"] },
+        Step { name: "docs", after: [] },
+    ]
+    assert(build_order(steps) == Ok(["docs", "fetch", "build", "lint", "test", "deploy"]))
+}
+
+test "independent steps come out sorted" {
+    let steps = [
+        Step { name: "c", after: [] },
+        Step { name: "b", after: [] },
+        Step { name: "a", after: [] },
+    ]
+    assert(build_order(steps) == Ok(["a", "b", "c"]))
+}
+
+test "a chain overrides alphabetical order" {
+    let steps = [
+        Step { name: "z", after: [] },
+        Step { name: "y", after: ["z"] },
+        Step { name: "a", after: ["y"] },
+    ]
+    assert(build_order(steps) == Ok(["z", "y", "a"]))
+}
+
+test "empty input and repeated dependencies" {
+    let none: List[Step] = []
+    let nothing: List[String] = []
+    assert(build_order(none) == Ok(nothing))
+    let steps = [Step { name: "a", after: ["b", "b"] }, Step { name: "b", after: [] }]
+    assert(build_order(steps) == Ok(["b", "a"]))
+}
+
+test "the first unknown dependency is reported" {
+    let steps = [
+        Step { name: "a", after: ["b"] },
+        Step { name: "b", after: ["ghost"] },
+        Step { name: "c", after: ["phantom"] },
+    ]
+    assert(build_order(steps) == Err(OrderError.UnknownDependency(step: "b", dependency: "ghost")))
+}
+
+test "unknown dependencies are checked before cycles" {
+    let steps = [
+        Step { name: "a", after: ["b"] },
+        Step { name: "b", after: ["a"] },
+        Step { name: "c", after: ["nope"] },
+    ]
+    assert(build_order(steps) == Err(OrderError.UnknownDependency(step: "c", dependency: "nope")))
+}
+
+test "a cycle reports every step that can't be placed" {
+    let steps = [
+        Step { name: "a", after: ["b"] },
+        Step { name: "b", after: ["c"] },
+        Step { name: "c", after: ["a"] },
+        Step { name: "d", after: [] },
+        Step { name: "e", after: ["c"] },
+    ]
+    assert(build_order(steps) == Err(OrderError.Cycle(steps: ["a", "b", "c", "e"])))
+    let own = [Step { name: "self", after: ["self"] }, Step { name: "ok", after: [] }]
+    assert(build_order(own) == Err(OrderError.Cycle(steps: ["self"])))
+}
+
+test "acyclic inputs give the smallest-ready order" for seed: Int in 0..1_000_000, count: Int in 0..20 {
+    let steps = dag_from_seed(seed: seed, count: count)
+    let got = build_order(steps)
+    let ok = match got {
+        Ok(order) => follows_rules(steps, order: order),
+        Err(_) => false,
+    }
+    assert(ok)
+}
+
+test "a cycle and its dependents are always found" for seed: Int in 0..1_000_000, count: Int in 0..15 {
+    let extra = [
+        Step { name: "x", after: ["y"] },
+        Step { name: "w", after: ["y"] },
+        Step { name: "y", after: ["x"] },
+    ]
+    let steps = dag_from_seed(seed: seed, count: count) + extra
+    let found = match build_order(steps) {
+        Err(OrderError.Cycle(steps: names)) => names == ["w", "x", "y"],
+        _ => false,
+    }
+    assert(found)
+}

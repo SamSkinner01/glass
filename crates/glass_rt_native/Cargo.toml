@@ -1,0 +1,23 @@
+[package]
+name = "glass_rt_native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The runtime linked into every native Glass executable (C ABI)."
+
+[lib]
+# Only a static library: native executables link it. It is never a Rust dependency, so its
+# `#[global_allocator]` never becomes the allocator of the `glass` compiler itself.
+crate-type = ["staticlib"]
+
+[dependencies]
+# `tls`: `http.get("https://...")` works natively as on the VM.
+glass_runtime = { path = "../glass_runtime", features = ["tls"] }
+glass_diag = { path = "../glass_diag" }
+# The VM's stdlib on values (json, csv, cli, Show) and its property-test runner, so native
+# results are the VM's (ADR-233).
+glass_vm = { path = "../glass_vm" }
+glass_ir = { path = "../glass_ir" }
+glass_sandbox = { path = "../glass_sandbox" }
+libc = { workspace = true }
+serde_json = { workspace = true }

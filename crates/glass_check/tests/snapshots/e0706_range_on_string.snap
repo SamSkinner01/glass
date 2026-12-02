@@ -1,0 +1,42 @@
+--- source
+test "ranges bound numbers" for s: String in 1..3 {
+    assert(s.len() >= 0)
+}
+--- diagnostics
+[
+  {
+    "code": "E0706",
+    "explain": "glass explain E0706",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`in a..b` bounds only Int and Float inputs, but `s` is `String`",
+    "notes": [
+      "filter other inputs with `requires`"
+    ],
+    "severity": "error",
+    "snippet": "test \"ranges bound numbers\" for s: String in 1..3 {",
+    "span": {
+      "end": {
+        "col": 50,
+        "line": 1
+      },
+      "start": {
+        "col": 46,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0706]: `in a..b` bounds only Int and Float inputs, but `s` is `String`
+ --> case.gls:1:46
+  |
+1 | test "ranges bound numbers" for s: String in 1..3 {
+  |                                              ^^^^
+  |
+  = note: filter other inputs with `requires`
+--- after certain fixes
+test "ranges bound numbers" for s: String in 1..3 {
+    assert(s.len() >= 0)
+}

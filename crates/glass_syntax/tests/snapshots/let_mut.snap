@@ -1,0 +1,56 @@
+--- source
+fn f() -> Int {
+    let mut n = 0
+    n += 1
+    n
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "var",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `var`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass spells a mutable binding `var`, not `let mut`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    let mut n = 0",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Int {
+    var n = 0
+    n += 1
+    n
+}

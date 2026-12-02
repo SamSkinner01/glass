@@ -1,0 +1,93 @@
+--- source
+fn f(xs: List<Int>, m: Map<String, List<Int>>) -> Int {
+    xs.len() + m.len()
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "List[Int]",
+            "span": {
+              "end": {
+                "col": 19,
+                "line": 1
+              },
+              "start": {
+                "col": 10,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "write `List[Int]`"
+      }
+    ],
+    "labels": [],
+    "message": "generic types use square brackets in Glass: `List[T]`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(xs: List<Int>, m: Map<String, List<Int>>) -> Int {",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 1
+      },
+      "start": {
+        "col": 10,
+        "line": 1
+      }
+    }
+  },
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "Map[String, List[Int]]",
+            "span": {
+              "end": {
+                "col": 46,
+                "line": 1
+              },
+              "start": {
+                "col": 24,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "write `Map[String, List[Int]]`"
+      }
+    ],
+    "labels": [],
+    "message": "generic types use square brackets in Glass: `List[T]`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(xs: List<Int>, m: Map<String, List<Int>>) -> Int {",
+    "span": {
+      "end": {
+        "col": 46,
+        "line": 1
+      },
+      "start": {
+        "col": 24,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(xs: List[Int], m: Map[String, List[Int]]) -> Int {
+    xs.len() + m.len()
+}

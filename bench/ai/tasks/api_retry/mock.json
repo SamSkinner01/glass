@@ -1,0 +1,311 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/jobs/j-ok",
+      "group": "j-ok",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "j-ok",
+            "state": "done",
+            "result": {
+              "rows": 42,
+              "file": "exports/j-ok.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-503",
+      "group": "j-503",
+      "responses": [
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-503",
+            "state": "done",
+            "result": {
+              "rows": 7,
+              "file": "exports/j-503.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-429",
+      "group": "j-429",
+      "responses": [
+        {
+          "status": 429,
+          "json": {
+            "error": "status 429"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-429",
+            "state": "done",
+            "result": {
+              "rows": 0,
+              "file": "exports/j-429.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-running",
+      "group": "j-running",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "j-running",
+            "state": "running",
+            "result": null
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-running",
+            "state": "running",
+            "result": null
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-running",
+            "state": "done",
+            "result": {
+              "rows": 1200,
+              "file": "exports/j-running.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-giveup",
+      "group": "j-giveup",
+      "responses": [
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 429,
+          "json": {
+            "error": "status 429"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-once",
+      "group": "j-once",
+      "responses": [
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-once",
+            "state": "done",
+            "result": {
+              "rows": 5,
+              "file": "exports/j-once.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-stillrunning",
+      "group": "j-stillrunning",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "j-stillrunning",
+            "state": "running",
+            "result": null
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-missing",
+      "group": "j-missing",
+      "responses": [
+        {
+          "status": 404,
+          "json": {
+            "error": "status 404"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-late404",
+      "group": "j-late404",
+      "responses": [
+        {
+          "status": 503,
+          "json": {
+            "error": "status 503"
+          }
+        },
+        {
+          "status": 404,
+          "json": {
+            "error": "status 404"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-forbidden",
+      "group": "j-forbidden",
+      "responses": [
+        {
+          "status": 403,
+          "json": {
+            "error": "status 403"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-forbidden",
+            "state": "done",
+            "result": {
+              "rows": 1,
+              "file": "exports/j-forbidden.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-500",
+      "group": "j-500",
+      "responses": [
+        {
+          "status": 500,
+          "json": {
+            "error": "status 500"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-500",
+            "state": "done",
+            "result": {
+              "rows": 1,
+              "file": "exports/j-500.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-garbled",
+      "group": "j-garbled",
+      "responses": [
+        {
+          "status": 200,
+          "text": "{\"id\": \"j-garbled\", \"state\": "
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-garbled",
+            "state": "done",
+            "result": {
+              "rows": 1,
+              "file": "exports/j-garbled.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/j-noresult",
+      "group": "j-noresult",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "j-noresult",
+            "state": "done",
+            "result": null
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "j-noresult",
+            "state": "done",
+            "result": {
+              "rows": 1,
+              "file": "exports/j-noresult.csv"
+            },
+            "startedAt": "2026-12-01T09:30:00Z"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+fn half(n: Int) -> Int
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn main() uses io {
+    print(half(10))
+    print(half(7))
+}

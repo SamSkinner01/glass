@@ -1,0 +1,231 @@
+================================================================================
+Named, qualified and generic types
+================================================================================
+
+fn f(a: Int, b: http.Response, c: List[Map[String, Int]], d: Result[List[http.Response], http.HttpError]) {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (scoped_type_identifier
+          path: (identifier)
+          name: (type_identifier)))
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (type_identifier)
+                (type_identifier))))))
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (scoped_type_identifier
+                  path: (identifier)
+                  name: (type_identifier))))
+            (scoped_type_identifier
+              path: (identifier)
+              name: (type_identifier))))))
+    body: (block)))
+
+================================================================================
+Tuple, unit and parenthesized types
+================================================================================
+
+fn f(a: (Int, String), b: (), c: (Int), d: Option[(Int, Int)]) -> Result[(), String] {
+    todo()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (tuple_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter
+        name: (identifier)
+        type: (unit_type))
+      (parameter
+        name: (identifier)
+        type: (parenthesized_type
+          (type_identifier)))
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (tuple_type
+              (type_identifier)
+              (type_identifier))))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (unit_type)
+        (type_identifier)))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments))))))
+
+================================================================================
+Function types
+================================================================================
+
+fn apply_twice(f: fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn each(g: fn() -> (), h: fn(A, B,) -> R) {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (function_type
+          parameters: (function_type_parameters
+            (type_identifier))
+          return_type: (type_identifier)))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (call_expression
+              function: (identifier)
+              arguments: (arguments
+                (identifier))))))))
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (function_type
+          parameters: (function_type_parameters)
+          return_type: (unit_type)))
+      (parameter
+        name: (identifier)
+        type: (function_type
+          parameters: (function_type_parameters
+            (type_identifier)
+            (type_identifier))
+          return_type: (type_identifier))))
+    body: (block)))
+
+================================================================================
+Function types with effects in fields
+================================================================================
+
+pub struct Hooks {
+    on_save: fn(String) -> () uses io,
+    on_load: fn(String) -> () uses io, fs,
+    count: Int,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (function_type
+          parameters: (function_type_parameters
+            (type_identifier))
+          return_type: (unit_type)
+          effects: (uses_clause
+            (effect))))
+      (field_declaration
+        name: (field_identifier)
+        type: (function_type
+          parameters: (function_type_parameters
+            (type_identifier))
+          return_type: (unit_type)
+          effects: (uses_clause
+            (effect)
+            (effect))))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)))))
+
+================================================================================
+Function type in a return position
+================================================================================
+
+fn logged(handler: fn(Request) -> Response) -> (fn(Request) -> Response uses io) {
+    handler
+}
+
+fn make() -> fn(Int) -> Int uses io {
+    fn(x) => x
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (function_type
+          parameters: (function_type_parameters
+            (type_identifier))
+          return_type: (type_identifier))))
+    return_type: (parenthesized_type
+      (function_type
+        parameters: (function_type_parameters
+          (type_identifier))
+        return_type: (type_identifier)
+        effects: (uses_clause
+          (effect))))
+    body: (block
+      (expression_statement
+        (identifier))))
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (function_type
+      parameters: (function_type_parameters
+        (type_identifier))
+      return_type: (type_identifier))
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (expression_statement
+        (lambda_expression
+          parameters: (lambda_parameters
+            (lambda_parameter
+              name: (identifier)))
+          body: (identifier))))))

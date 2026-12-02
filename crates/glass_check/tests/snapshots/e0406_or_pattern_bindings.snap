@@ -1,0 +1,87 @@
+--- source
+enum Event {
+    Click(x: Int),
+    Key(code: Int),
+}
+
+fn value(e: Event) -> Int {
+    match e {
+        Event.Click(x) | Event.Key(code) => x,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0406",
+    "explain": "glass explain E0406",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "this alternative doesn't bind `x`",
+    "notes": [
+      "every alternative of `p | q` must bind the same names"
+    ],
+    "severity": "error",
+    "snippet": "        Event.Click(x) | Event.Key(code) => x,",
+    "span": {
+      "end": {
+        "col": 41,
+        "line": 8
+      },
+      "start": {
+        "col": 26,
+        "line": 8
+      }
+    }
+  },
+  {
+    "code": "E0406",
+    "explain": "glass explain E0406",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`code` isn't bound by the first alternative",
+    "notes": [
+      "every alternative of `p | q` must bind the same names"
+    ],
+    "severity": "error",
+    "snippet": "        Event.Click(x) | Event.Key(code) => x,",
+    "span": {
+      "end": {
+        "col": 40,
+        "line": 8
+      },
+      "start": {
+        "col": 36,
+        "line": 8
+      }
+    }
+  }
+]
+--- human
+error[E0406]: this alternative doesn't bind `x`
+ --> case.gls:8:26
+  |
+8 |         Event.Click(x) | Event.Key(code) => x,
+  |                          ^^^^^^^^^^^^^^^
+  |
+  = note: every alternative of `p | q` must bind the same names
+
+error[E0406]: `code` isn't bound by the first alternative
+ --> case.gls:8:36
+  |
+8 |         Event.Click(x) | Event.Key(code) => x,
+  |                                    ^^^^
+  |
+  = note: every alternative of `p | q` must bind the same names
+--- after certain fixes
+enum Event {
+    Click(x: Int),
+    Key(code: Int),
+}
+
+fn value(e: Event) -> Int {
+    match e {
+        Event.Click(x) | Event.Key(code) => x,
+    }
+}

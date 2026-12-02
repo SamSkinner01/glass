@@ -1,0 +1,71 @@
+--- source
+fn resize(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area() -> Int {
+    resize(width: 3, heigth: 4)
+}
+--- diagnostics
+[
+  {
+    "code": "E0202",
+    "explain": "glass explain E0202",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "height",
+            "span": {
+              "end": {
+                "col": 28,
+                "line": 6
+              },
+              "start": {
+                "col": 22,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "use `height`"
+      }
+    ],
+    "labels": [],
+    "message": "no parameter is named `heigth`: did you mean `height`?",
+    "notes": [
+      "signature: fn resize(width: Int, height: Int) -> Int  (case.gls:1)"
+    ],
+    "severity": "error",
+    "snippet": "    resize(width: 3, heigth: 4)",
+    "span": {
+      "end": {
+        "col": 28,
+        "line": 6
+      },
+      "start": {
+        "col": 22,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0202]: no parameter is named `heigth`: did you mean `height`?
+ --> case.gls:6:22
+  |
+6 |     resize(width: 3, heigth: 4)
+  |                      ^^^^^^
+  |
+  = note: signature: fn resize(width: Int, height: Int) -> Int  (case.gls:1)
+  = maybe: use `height`
+--- after certain fixes
+fn resize(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area() -> Int {
+    resize(width: 3, heigth: 4)
+}

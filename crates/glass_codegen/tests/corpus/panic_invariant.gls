@@ -1,0 +1,16 @@
+struct Range
+    requires lo <= hi
+{
+    lo: Int,
+    hi: Int,
+}
+
+fn widen(r: Range, by: Int) -> Range {
+    Range { lo: r.lo - by, hi: r.hi + by }
+}
+
+fn main() uses io {
+    let r = Range { lo: 1, hi: 5 }
+    print(widen(r, by: 2))
+    print(widen(r, by: -3))
+}

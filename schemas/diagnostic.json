@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/diagnostic.json",
+  "title": "Glass diagnostic",
+  "description": "The one problem shape for parse errors, type errors, lints, runtime panics and test failures (PROMPT.md §5.1).",
+  "type": "object",
+  "required": ["code", "severity", "message", "file", "span", "snippet", "labels", "notes", "fixes", "explain"],
+  "additionalProperties": false,
+  "$defs": {
+    "pos": {
+      "type": "object",
+      "required": ["line", "col"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {"type": "integer", "minimum": 1},
+        "col": {"type": "integer", "minimum": 1, "description": "Counts Unicode scalar values."}
+      }
+    },
+    "span": {
+      "type": ["object", "null"],
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {"start": {"$ref": "#/$defs/pos"}, "end": {"$ref": "#/$defs/pos"}}
+    }
+  },
+  "properties": {
+    "code": {"type": "string", "pattern": "^[EWRT][0-9]{4}$"},
+    "severity": {"enum": ["error", "warning"]},
+    "message": {"type": "string"},
+    "file": {"type": ["string", "null"]},
+    "span": {"$ref": "#/$defs/span"},
+    "snippet": {"type": ["string", "null"], "description": "The full source line where the span starts."},
+    "labels": {
+      "type": "array",
+      "description": "Secondary facts tied to other places in the same file, e.g. which call introduced each effect.",
+      "items": {
+        "type": "object",
+        "required": ["span", "text"],
+        "additionalProperties": false,
+        "properties": {"span": {"$ref": "#/$defs/span"}, "text": {"type": "string"}}
+      }
+    },
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "certain", "edits"],
+        "additionalProperties": false,
+        "properties": {
+          "title": {"type": "string"},
+          "certain": {"type": "boolean", "description": "Mechanically correct; applied by --fix."},
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["span", "replacement"],
+              "additionalProperties": false,
+              "properties": {"span": {"$ref": "#/$defs/span"}, "replacement": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "explain": {"type": "string", "pattern": "^glass explain [EWRT][0-9]{4}$"}
+  }
+}

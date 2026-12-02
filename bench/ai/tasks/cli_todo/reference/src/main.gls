@@ -1,0 +1,134 @@
+use std.fs
+use std.json
+
+/// One to-do item as stored in the database file.
+struct Item {
+    id: Int,
+    text: String,
+    done: Bool,
+}
+
+/// The database file's contents.
+struct Db {
+    next_id: Int,
+    items: List[Item],
+}
+
+/// Runs one todo command against the database file at `db_path` and returns its output.
+pub fn run(args: List[String], db_path: String) -> Result[String, String] uses fs {
+    if args.is_empty() {
+        return Err("usage: todo <add|list|done|undo|remove|clear-done>")
+    }
+    let command = args[0]
+    let rest = args.skip(1)
+    if command == "add" {
+        let text = rest.join(" ").trim()
+        if text.is_empty() {
+            return Err("nothing to add")
+        }
+        var db = load(db_path)?
+        let id = db.next_id
+        db.items.push(Item { id, text, done: false })
+        db.next_id += 1
+        save(db, db_path: db_path)?
+        return Ok("added ${id}: ${text}")
+    }
+    if command == "list" {
+        return list(rest, db_path: db_path)
+    }
+    if command == "done" || command == "undo" || command == "remove" {
+        return change(command: command, rest: rest, db_path: db_path)
+    }
+    if command == "clear-done" {
+        if !rest.is_empty() {
+            return Err("usage: todo clear-done")
+        }
+        var db = load(db_path)?
+        let before = db.items.len()
+        db.items = db.items.filter(fn(item) => !item.done)
+        let cleared = before - db.items.len()
+        save(db, db_path: db_path)?
+        return Ok("cleared ${cleared}")
+    }
+    Err("unknown command: ${command}")
+}
+
+fn list(rest: List[String], db_path: String) -> Result[String, String] uses fs {
+    if rest.len() > 1 {
+        return Err("usage: todo list [--pending|--done]")
+    }
+    let want: Option[Bool] = if rest.is_empty() {
+        None
+    } else if rest[0] == "--pending" {
+        Some(false)
+    } else if rest[0] == "--done" {
+        Some(true)
+    } else {
+        return Err("unknown option: ${rest[0]}")
+    }
+    let db = load(db_path)?
+    let lines = db.items.filter(fn(item) => want.map(fn(w) => item.done == w).unwrap_or(true))
+        .map(fn(item) => "[${mark(item.done)}] ${item.id} ${item.text}")
+    if lines.is_empty() { Ok("no items") } else { Ok(lines.join("\n")) }
+}
+
+fn change(command: String, rest: List[String], db_path: String) -> Result[String, String] uses fs {
+    if rest.len() != 1 {
+        return Err("usage: todo ${command} ID")
+    }
+    let id = parse_id(rest[0])?
+    var db = load(db_path)?
+    var found: Option[Int] = None
+    for (i, item) in db.items.enumerate() {
+        if item.id == id {
+            found = Some(i)
+        }
+    }
+    let at = match found {
+        Some(i) => i,
+        None => return Err("no item ${id}"),
+    }
+    let text = db.items[at].text
+    var verb = "removed"
+    if command == "remove" {
+        db.items.remove_at(at)
+    } else if command == "done" {
+        db.items[at].done = true
+        verb = "done"
+    } else {
+        db.items[at].done = false
+        verb = "undone"
+    }
+    save(db, db_path: db_path)?
+    Ok("${verb} ${id}: ${text}")
+}
+
+fn parse_id(text: String) -> Result[Int, String] {
+    if text.is_empty() || !text.chars().all(fn(c) => c.is_digit()) {
+        return Err("not an id: ${text}")
+    }
+    text.parse_int().ok_or("not an id: ${text}")
+}
+
+fn mark(done: Bool) -> String {
+    if done { "x" } else { " " }
+}
+
+fn load(db_path: String) -> Result[Db, String] uses fs {
+    if !fs.exists(db_path) {
+        return Ok(Db { next_id: 1, items: [] })
+    }
+    let text = fs.read_text(db_path).map_err(fn(e) => "can't read the database: ${e}")?
+    json.decode(text).map_err(fn(e) => "bad database: ${e}")
+}
+
+fn save(db: Db, db_path: String) -> Result[(), String] uses fs {
+    fs.write_text(path: db_path, text: json.encode(db))
+        .map_err(fn(e) => "can't write the database: ${e}")
+}
+
+fn main(args: List[String]) -> Result[(), String] uses fs, io {
+    let output = run(args, db_path: "todo.json")?
+    print(output)
+    Ok(())
+}

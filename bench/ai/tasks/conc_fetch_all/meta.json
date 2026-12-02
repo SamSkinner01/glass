@@ -1,0 +1,10 @@
+{
+  "id": "conc_fetch_all",
+  "category": "concurrency",
+  "difficulty": "medium",
+  "allow": ["env=BENCH_MOCK_URL", "net=127.0.0.1:{port}"],
+  "mock_server": true,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Fetch many items in parallel with a concurrency limit, keeping input order and per-item errors."
+}

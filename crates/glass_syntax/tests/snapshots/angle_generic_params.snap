@@ -1,0 +1,52 @@
+--- source
+fn first<T>(xs: List[T]) -> Option[T] {
+    xs.get(0)
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "[T]",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 1
+              },
+              "start": {
+                "col": 9,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "use `[...]`"
+      }
+    ],
+    "labels": [],
+    "message": "generic parameters use square brackets in Glass",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn first<T>(xs: List[T]) -> Option[T] {",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 1
+      },
+      "start": {
+        "col": 9,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+fn first[T](xs: List[T]) -> Option[T] {
+    xs.get(0)
+}

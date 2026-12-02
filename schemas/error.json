@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/error.json",
+  "title": "Glass error object",
+  "description": "A problem that has no diagnostic code: an internal error, an unavailable feature (`--native`), an unknown `glass explain` code, or an unimplemented command. Any command can print it with --json, on stdout.",
+  "type": "object",
+  "required": [
+    "error"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string",
+      "description": "Only for `error: \"not implemented\"`: the command's name."
+    }
+  }
+}

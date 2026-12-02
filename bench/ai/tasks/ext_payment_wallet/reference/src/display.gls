@@ -1,0 +1,35 @@
+use methods.{PaymentMethod}
+
+/// Replaces every character except the first `keep_start` and the last `keep_end` with `*`.
+/// A text no longer than `keep_start + keep_end` is masked completely.
+pub fn mask(text: String, keep_start: Int, keep_end: Int) -> String {
+    let n = text.len()
+    if n <= keep_start + keep_end {
+        return "*".repeat(n)
+    }
+    let head = text.slice(start: 0, end: keep_start)
+    let tail = text.slice(start: n - keep_end, end: n)
+    head + "*".repeat(n - keep_start - keep_end) + tail
+}
+
+/// A masked description for receipts: "VISA ****4242", "bank DE89**************3000"
+/// or "paypal wallet j***@example.com".
+pub fn label(method: PaymentMethod) -> String {
+    match method {
+        PaymentMethod.Card(last4, network) => "${network.to_upper()} ****${last4}",
+        PaymentMethod.BankTransfer(iban) => "bank ${mask(iban, keep_start: 4, keep_end: 4)}",
+        PaymentMethod.Wallet(provider, account) => "${provider} wallet ${mask_account(account)}",
+    }
+}
+
+/// An email address keeps the first character of its local part and the whole domain;
+/// any other account keeps its last 4 characters.
+fn mask_account(account: String) -> String {
+    match account.index_of("@") {
+        Some(at) if at > 0 => {
+            let local = account.slice(start: 0, end: at)
+            mask(local, keep_start: 1, keep_end: 0) + account.slice(start: at, end: account.len())
+        },
+        _ => mask(account, keep_start: 0, keep_end: 4),
+    }
+}

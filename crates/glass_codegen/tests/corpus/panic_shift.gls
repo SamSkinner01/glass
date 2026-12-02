@@ -1,0 +1,5 @@
+fn main() uses io {
+    print(1 << 62)
+    let k = 64
+    print(1 << k)
+}

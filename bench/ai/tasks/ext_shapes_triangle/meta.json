@@ -1,0 +1,10 @@
+{
+  "id": "ext_shapes_triangle",
+  "category": "extension",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/shapes.gls", "src/geometry.gls", "src/render.gls"],
+  "python_files": ["shapes.py", "geometry.py", "render.py"],
+  "summary": "Add a Triangle variant to a four-module shape reporter: parser, geometry, labels."
+}

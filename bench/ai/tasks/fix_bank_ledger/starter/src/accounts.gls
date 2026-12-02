@@ -1,0 +1,78 @@
+use ledger.{LedgerError, Transaction, interest_cents}
+
+/// Applies one transaction to `balances` (account id to balance in cents).
+pub fn apply(balances: Map[String, Int], tx: Transaction) -> Result[Map[String, Int], LedgerError] {
+    match tx {
+        Transaction.Deposit(account, cents) => {
+            check_amount(cents)?
+            credit(balances, account: account, cents: cents)
+        },
+        Transaction.Withdraw(account, cents) => {
+            check_amount(cents)?
+            debit(balances, account: account, cents: cents)
+        },
+        Transaction.Transfer(source, target, cents) => {
+            check_amount(cents)?
+            let after = credit(balances, account: source, cents: cents)?
+            debit(after, account: target, cents: cents)
+        },
+        Transaction.Interest(account, basis_points) => {
+            if basis_points < 0 {
+                return Err(LedgerError.InvalidRate(basis_points: basis_points))
+            }
+            let balance = balance_of(balances, account: account)?
+            let interest = interest_cents(balance_cents: balance, basis_points: basis_points)
+            credit(balances, account: account, cents: interest)
+        },
+    }
+}
+
+/// Applies `txs` in order and stops at the first one that fails.
+pub fn apply_all(
+    balances: Map[String, Int],
+    txs: List[Transaction],
+) -> Result[Map[String, Int], LedgerError] {
+    var current = balances
+    for tx in txs {
+        current = apply(current, tx)?
+    }
+    Ok(current)
+}
+
+fn check_amount(cents: Int) -> Result[(), LedgerError] {
+    if cents <= 0 {
+        return Err(LedgerError.InvalidAmount(cents: cents))
+    }
+    Ok(())
+}
+
+fn balance_of(balances: Map[String, Int], account: String) -> Result[Int, LedgerError] {
+    balances.get(account).ok_or(LedgerError.UnknownAccount(account: account))
+}
+
+fn credit(
+    balances: Map[String, Int],
+    account: String,
+    cents: Int,
+) -> Result[Map[String, Int], LedgerError] {
+    let balance = balance_of(balances, account: account)?
+    var out = balances
+    out[account] = balance + cents
+    Ok(out)
+}
+
+fn debit(
+    balances: Map[String, Int],
+    account: String,
+    cents: Int,
+) -> Result[Map[String, Int], LedgerError] {
+    let balance = balance_of(balances, account: account)?
+    if balance < cents {
+        return Err(
+            LedgerError.Overdraft(account: account, balance_cents: balance, needed_cents: cents),
+        )
+    }
+    var out = balances
+    out[account] = balance - cents
+    Ok(out)
+}

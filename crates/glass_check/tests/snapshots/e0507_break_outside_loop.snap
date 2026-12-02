@@ -1,0 +1,42 @@
+--- source
+fn stop() {
+    break
+}
+--- diagnostics
+[
+  {
+    "code": "E0507",
+    "explain": "glass explain E0507",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`break` outside a loop",
+    "notes": [
+      "`break` and `continue` must be inside `for` or `while`"
+    ],
+    "severity": "error",
+    "snippet": "    break",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0507]: `break` outside a loop
+ --> case.gls:2:5
+  |
+2 |     break
+  |     ^^^^^
+  |
+  = note: `break` and `continue` must be inside `for` or `while`
+--- after certain fixes
+fn stop() {
+    break
+}

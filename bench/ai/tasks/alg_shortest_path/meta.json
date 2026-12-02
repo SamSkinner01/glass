@@ -1,0 +1,10 @@
+{
+  "id": "alg_shortest_path",
+  "category": "algorithms",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Dijkstra over named nodes returning the cheapest route; property-tested against a Bellman-Ford oracle."
+}

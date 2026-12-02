@@ -1,0 +1,85 @@
+--- source
+fn sort(xs: List[Int]) -> List[Int] {
+    xs.sorted()
+    xs
+}
+--- diagnostics
+[
+  {
+    "code": "E0503",
+    "explain": "glass explain E0503",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "xs = xs.sorted()",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "assign the result: `xs = ...`"
+      },
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "let _ = xs.sorted()",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "discard it on purpose"
+      }
+    ],
+    "labels": [],
+    "message": "this value of type `List[Int]` is discarded",
+    "notes": [
+      "`sorted` returns a new value and leaves `xs` unchanged"
+    ],
+    "severity": "error",
+    "snippet": "    xs.sorted()",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0503]: this value of type `List[Int]` is discarded
+ --> case.gls:2:5
+  |
+2 |     xs.sorted()
+  |     ^^^^^^^^^^^
+  |
+  = note: `sorted` returns a new value and leaves `xs` unchanged
+  = maybe: assign the result: `xs = ...`: `xs = xs.sorted()`
+  = maybe: discard it on purpose: `let _ = xs.sorted()`
+--- after certain fixes
+fn sort(xs: List[Int]) -> List[Int] {
+    xs.sorted()
+    xs
+}

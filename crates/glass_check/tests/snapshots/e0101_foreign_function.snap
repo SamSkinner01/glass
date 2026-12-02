@@ -1,0 +1,60 @@
+--- source
+fn greet(name: String) {
+    println("hello ${name}")
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "print",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "call `print`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown function `println`: write `print(...)`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    println(\"hello ${name}\")",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0101]: unknown function `println`: write `print(...)`
+ --> case.gls:2:5
+  |
+2 |     println("hello ${name}")
+  |     ^^^^^^^
+  |
+  = fix: call `print`
+--- after certain fixes
+fn greet(name: String) uses io {
+    print("hello ${name}")
+}

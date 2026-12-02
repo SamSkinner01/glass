@@ -1,0 +1,46 @@
+use main.{run}
+
+test "all three counts by default" {
+    assert(run([], input: "hello world\nsecond line\n") == Ok("2 4 24"))
+}
+
+test "flags select counts, which keep their fixed order" {
+    let text = "hello world\nsecond line\n"
+    assert(run(["--lines"], input: text) == Ok("2"))
+    assert(run(["--chars", "--words"], input: text) == Ok("4 24"))
+    assert(run(["--words", "--lines", "--chars"], input: text) == Ok("2 4 24"))
+}
+
+test "characters, not bytes" {
+    assert(run([], input: "héllo wörld") == Ok("0 2 11"))
+    assert(run(["--chars"], input: "😀\n") == Ok("2"))
+}
+
+test "lines are newline characters" {
+    assert(run([], input: "") == Ok("0 0 0"))
+    assert(run([], input: "a\nb") == Ok("1 2 3"))
+    assert(run([], input: "\n\n\n") == Ok("3 0 3"))
+    assert(run(["--lines"], input: "no newline") == Ok("0"))
+}
+
+test "words are runs of non-whitespace" {
+    assert(run(["--words"], input: "  a \t b  \n\n c ") == Ok("3"))
+}
+
+test "anything else is an error" {
+    assert(run(["--bytes"], input: "x").is_err())
+    assert(run(["-l"], input: "x").is_err())
+    assert(run(["file.txt"], input: "x").is_err())
+    assert(run(["--lines", "extra"], input: "x").is_err())
+}
+
+test "chars counts every character" for text: String {
+    assert(run(["--chars"], input: text) == Ok("${text.chars().len()}"))
+}
+
+test "a trailing newline adds one line" for text: String {
+    let before = run(["--lines"], input: text).expect("--lines is valid")
+    let after = run(["--lines"], input: text + "\n").expect("--lines is valid")
+    let n = before.parse_int().expect("a count")
+    assert(after == "${n + 1}")
+}

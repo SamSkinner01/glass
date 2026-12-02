@@ -1,0 +1,71 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dev-dependencies]
+x = { path = "../x" }
+--- human
+error[E0901]: unknown section `dev-dependencies`
+ --> glass.toml:5:2
+  |
+5 | [dev-dependencies]
+  |  ^^^^^^^^^^^^^^^^
+  |
+  = note: glass.toml has two sections: `[package]` and `[dependencies]`
+  = note: there are no dev, build or target-specific dependencies: every dependency goes in `[dependencies]`
+  = maybe: rename to `dependencies`
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "dependencies",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 5
+              },
+              "start": {
+                "col": 2,
+                "line": 5
+              }
+            }
+          }
+        ],
+        "title": "rename to `dependencies`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown section `dev-dependencies`",
+    "notes": [
+      "glass.toml has two sections: `[package]` and `[dependencies]`",
+      "there are no dev, build or target-specific dependencies: every dependency goes in `[dependencies]`"
+    ],
+    "severity": "error",
+    "snippet": "[dev-dependencies]",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 5
+      },
+      "start": {
+        "col": 2,
+        "line": 5
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dev-dependencies]
+x = { path = "../x" }

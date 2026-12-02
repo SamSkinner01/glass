@@ -1,0 +1,60 @@
+use solution.{DurationError, parse_duration}
+
+test "single units" {
+    assert(parse_duration("90s") == Ok(90))
+    assert(parse_duration("5m") == Ok(300))
+    assert(parse_duration("2h") == Ok(7200))
+    assert(parse_duration("1d") == Ok(86400))
+}
+
+test "parts written together or apart" {
+    assert(parse_duration("1h30m") == Ok(5400))
+    assert(parse_duration("1h 30m") == Ok(5400))
+    assert(parse_duration("2d 4h 0m 5s") == Ok(187205))
+    assert(parse_duration("  1d\t2s  ") == Ok(86402))
+}
+
+test "leading zeros and zero values" {
+    assert(parse_duration("007s") == Ok(7))
+    assert(parse_duration("0s") == Ok(0))
+    assert(parse_duration("0d0h0m0s") == Ok(0))
+}
+
+test "empty input" {
+    assert(parse_duration("") == Err(DurationError.Empty))
+    assert(parse_duration("   ") == Err(DurationError.Empty))
+}
+
+test "invalid characters report the character position" {
+    assert(parse_duration("h") == Err(DurationError.Invalid(position: 0)))
+    assert(parse_duration("1h30x") == Err(DurationError.Invalid(position: 4)))
+    assert(parse_duration("1h30") == Err(DurationError.Invalid(position: 4)))
+    assert(parse_duration("5 m") == Err(DurationError.Invalid(position: 1)))
+    assert(parse_duration(" 5") == Err(DurationError.Invalid(position: 2)))
+    assert(parse_duration("1h-30m") == Err(DurationError.Invalid(position: 2)))
+    assert(parse_duration("1.5h") == Err(DurationError.Invalid(position: 1)))
+    assert(parse_duration("1H") == Err(DurationError.Invalid(position: 1)))
+    assert(parse_duration("1h é") == Err(DurationError.Invalid(position: 3)))
+}
+
+test "units appear once, largest first" {
+    assert(parse_duration("1h1h") == Err(DurationError.Repeated(unit: "h")))
+    assert(parse_duration("1h30m1h") == Err(DurationError.Repeated(unit: "h")))
+    assert(parse_duration("30m1h") == Err(DurationError.OutOfOrder(unit: "h")))
+    assert(parse_duration("1s 1d") == Err(DurationError.OutOfOrder(unit: "d")))
+}
+
+test "the first problem wins" {
+    assert(parse_duration("5m5m!") == Err(DurationError.Repeated(unit: "m")))
+    assert(parse_duration("1x 1h1h") == Err(DurationError.Invalid(position: 1)))
+}
+
+test "seconds round-trip" for n: Int in 0..1_000_000 {
+    assert(parse_duration("${n}s") == Ok(n))
+}
+
+test "every unit together" for d: Int in 0..1000, h: Int in 0..24, m: Int in 0..60, s: Int in 0..60 {
+    let expected = d * 86400 + h * 3600 + m * 60 + s
+    assert(parse_duration("${d}d${h}h${m}m${s}s") == Ok(expected))
+    assert(parse_duration(" ${d}d ${h}h  ${m}m ${s}s ") == Ok(expected))
+}

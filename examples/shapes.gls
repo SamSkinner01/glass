@@ -1,0 +1,73 @@
+use std.math
+
+/// A shape to draw.
+pub enum Shape {
+    Circle(radius: Float),
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+/// A point in 2D.
+pub struct Point {
+    x: Float,
+    y: Float,
+}
+
+impl Point {
+    /// The point (0, 0).
+    pub fn origin() -> Self {
+        Point { x: 0.0, y: 0.0 }
+    }
+
+    /// The straight-line distance to `other`.
+    pub fn distance(self, other: Point) -> Float {
+        let dx = self.x - other.x
+        let dy = self.y - other.y
+        (dx * dx + dy * dy).sqrt()
+    }
+
+    /// Moves the point by `dx` and `dy`.
+    pub fn translate(var self, dx: Float, dy: Float) {
+        self.x += dx
+        self.y += dy
+    }
+}
+
+/// The area of a shape.
+pub fn area(shape: Shape) -> Float {
+    match shape {
+        Shape.Circle(radius) => math.PI * radius * radius,
+        Shape.Rect(width: w, height: h) => w * h,
+        Shape.Empty => 0.0,
+    }
+}
+
+/// Describes a shape for people.
+pub fn describe(shape: Shape) -> String {
+    let size = area(shape)
+    let label = if size == 0.0 { "nothing" } else if size < 10.0 { "small" } else { "large" }
+    match shape {
+        Shape.Circle(..) => "a ${label} circle",
+        Shape.Rect(width, height) if width == height => "a ${label} square",
+        Shape.Rect(..) => "a ${label} rectangle",
+        Shape.Empty => "an empty shape",
+    }
+}
+
+fn main() uses io {
+    let shapes = [Shape.Circle(radius: 1.0), Shape.Rect(width: 2.0, height: 2.0), Shape.Empty]
+    for (i, s) in shapes.enumerate() {
+        print("${i}: ${describe(s)} with area ${area(s).to_fixed(2)}")
+    }
+    var p = Point.origin()
+    p.translate(dx: 3.0, dy: 4.0)
+    print(p.distance(Point.origin()))
+}
+
+test "a unit square has area 1" {
+    assert(area(Shape.Rect(width: 1.0, height: 1.0)) == 1.0)
+}
+
+test "areas are never negative" for w: Float in 0.0..1000.0, h: Float in 0.0..1000.0 {
+    assert(area(Shape.Rect(width: w, height: h)) >= 0.0)
+}

@@ -1,0 +1,192 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+authors = ["me"]
+
+[dependencies]
+a = { git = "https://x.org/a", rev = "main", effects = ["io"] }
+b = { git = "https://x.org/b", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["files"] }
+c = { path = "../c", tag = "v1" }
+--- human
+error[E0901]: unknown key `authors` in `[package]`
+ --> glass.toml:4:1
+  |
+4 | authors = ["me"]
+  | ^^^^^^^
+  |
+  = note: `[package]` has exactly two keys: `name` and `language`
+  = fix: remove `authors`
+
+error[E0901]: `rev` must be a full 40-character commit hash, not `main`
+ --> glass.toml:7:38
+  |
+7 | a = { git = "https://x.org/a", rev = "main", effects = ["io"] }
+  |                                      ^^^^^^
+  |
+  = note: tags and branches can move, so they can't pin a dependency
+  = note: run `glass add https://x.org/a@main` to look up the commit it points to now
+
+error[E0602]: unknown effect `files`
+ --> glass.toml:8:93
+  |
+8 | b = { git = "https://x.org/b", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["files"] }
+  |                                                                                             ^^^^^^^
+  |
+  = note: the effects are io, fs, net, env, clock, random, proc and state
+  = fix: use `fs`: `"fs"`
+
+error[E0901]: dependencies can't use `tag`
+ --> glass.toml:9:22
+  |
+9 | c = { path = "../c", tag = "v1" }
+  |                      ^^^
+  |
+  = note: a tag can move, so `rev` must be a full commit hash
+  = note: run `glass add URL@v1` to look up the hash and rewrite this entry
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 5
+              },
+              "start": {
+                "col": 1,
+                "line": 4
+              }
+            }
+          }
+        ],
+        "title": "remove `authors`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown key `authors` in `[package]`",
+    "notes": [
+      "`[package]` has exactly two keys: `name` and `language`"
+    ],
+    "severity": "error",
+    "snippet": "authors = [\"me\"]",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 4
+      },
+      "start": {
+        "col": 1,
+        "line": 4
+      }
+    }
+  },
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "`rev` must be a full 40-character commit hash, not `main`",
+    "notes": [
+      "tags and branches can move, so they can't pin a dependency",
+      "run `glass add https://x.org/a@main` to look up the commit it points to now"
+    ],
+    "severity": "error",
+    "snippet": "a = { git = \"https://x.org/a\", rev = \"main\", effects = [\"io\"] }",
+    "span": {
+      "end": {
+        "col": 44,
+        "line": 7
+      },
+      "start": {
+        "col": 38,
+        "line": 7
+      }
+    }
+  },
+  {
+    "code": "E0602",
+    "explain": "glass explain E0602",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "\"fs\"",
+            "span": {
+              "end": {
+                "col": 100,
+                "line": 8
+              },
+              "start": {
+                "col": 93,
+                "line": 8
+              }
+            }
+          }
+        ],
+        "title": "use `fs`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown effect `files`",
+    "notes": [
+      "the effects are io, fs, net, env, clock, random, proc and state"
+    ],
+    "severity": "error",
+    "snippet": "b = { git = \"https://x.org/b\", rev = \"9fceb02d0ae598e95dc970b74767f19372d61af8\", effects = [\"files\"] }",
+    "span": {
+      "end": {
+        "col": 100,
+        "line": 8
+      },
+      "start": {
+        "col": 93,
+        "line": 8
+      }
+    }
+  },
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "dependencies can't use `tag`",
+    "notes": [
+      "a tag can move, so `rev` must be a full commit hash",
+      "run `glass add URL@v1` to look up the hash and rewrite this entry"
+    ],
+    "severity": "error",
+    "snippet": "c = { path = \"../c\", tag = \"v1\" }",
+    "span": {
+      "end": {
+        "col": 25,
+        "line": 9
+      },
+      "start": {
+        "col": 22,
+        "line": 9
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+a = { git = "https://x.org/a", rev = "main", effects = ["io"] }
+b = { git = "https://x.org/b", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["fs"] }
+c = { path = "../c", tag = "v1" }

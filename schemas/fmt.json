@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/fmt.json",
+  "title": "glass fmt --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. One line per file that was reformatted, would change (--check) or failed. Files already formatted print nothing. Syntax errors in a file are diagnostics.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "file",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "formatted",
+            "would-change",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "error"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "message"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "message"
+          ]
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    }
+  ]
+}

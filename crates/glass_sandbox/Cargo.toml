@@ -1,0 +1,20 @@
+[package]
+name = "glass_sandbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The OS sandbox layer: Landlock and seccomp on Linux, configured from the --allow grants."
+
+[dependencies]
+# Without TLS: native executables link this crate through glass_rt_native, which turns it off.
+glass_runtime = { path = "../glass_runtime", default-features = false }
+libc = { workspace = true }
+
+[dev-dependencies]
+rustls-native-certs = { workspace = true }
+
+# Re-executes itself as a child that locks down and then probes with raw std calls; a
+# libtest harness would run the probe on a second thread.
+[[test]]
+name = "os_layer"
+harness = false

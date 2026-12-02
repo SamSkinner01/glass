@@ -1,0 +1,226 @@
+--- source
+use std.fs
+
+fn read(path: String) -> String {
+    fs.read_text(path).unwrap_or("")
+}
+
+fn count(path: String) -> Int {
+    read(path).len()
+}
+
+fn report(path: String) -> String uses io {
+    "${count(path)}"
+}
+--- diagnostics
+[
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " uses fs",
+            "span": {
+              "end": {
+                "col": 32,
+                "line": 3
+              },
+              "start": {
+                "col": 32,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "add `uses fs`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 23,
+            "line": 4
+          },
+          "start": {
+            "col": 5,
+            "line": 4
+          }
+        },
+        "text": "`fs.read_text` uses fs"
+      }
+    ],
+    "message": "`read` performs an effect it doesn't declare: fs",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    fs.read_text(path).unwrap_or(\"\")",
+    "span": {
+      "end": {
+        "col": 23,
+        "line": 4
+      },
+      "start": {
+        "col": 5,
+        "line": 4
+      }
+    }
+  },
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " uses fs",
+            "span": {
+              "end": {
+                "col": 30,
+                "line": 7
+              },
+              "start": {
+                "col": 30,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "add `uses fs`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 15,
+            "line": 8
+          },
+          "start": {
+            "col": 5,
+            "line": 8
+          }
+        },
+        "text": "`read` uses fs"
+      }
+    ],
+    "message": "`count` performs an effect it doesn't declare: fs",
+    "notes": [
+      "call chain: count → read → `fs.read_text` uses fs"
+    ],
+    "severity": "error",
+    "snippet": "    read(path).len()",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 8
+      },
+      "start": {
+        "col": 5,
+        "line": 8
+      }
+    }
+  },
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": ", fs",
+            "span": {
+              "end": {
+                "col": 42,
+                "line": 11
+              },
+              "start": {
+                "col": 42,
+                "line": 11
+              }
+            }
+          }
+        ],
+        "title": "add `fs` to `uses`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 19,
+            "line": 12
+          },
+          "start": {
+            "col": 8,
+            "line": 12
+          }
+        },
+        "text": "`count` uses fs"
+      }
+    ],
+    "message": "`report` performs an effect it doesn't declare: fs",
+    "notes": [
+      "call chain: report → count → read → `fs.read_text` uses fs"
+    ],
+    "severity": "error",
+    "snippet": "    \"${count(path)}\"",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 12
+      },
+      "start": {
+        "col": 8,
+        "line": 12
+      }
+    }
+  }
+]
+--- human
+error[E0601]: `read` performs an effect it doesn't declare: fs
+ --> case.gls:4:5
+  |
+4 |     fs.read_text(path).unwrap_or("")
+  |     ^^^^^^^^^^^^^^^^^^ `fs.read_text` uses fs
+  |
+  = fix: add `uses fs`
+
+error[E0601]: `count` performs an effect it doesn't declare: fs
+ --> case.gls:8:5
+  |
+8 |     read(path).len()
+  |     ^^^^^^^^^^ `read` uses fs
+  |
+  = note: call chain: count → read → `fs.read_text` uses fs
+  = fix: add `uses fs`
+
+error[E0601]: `report` performs an effect it doesn't declare: fs
+  --> case.gls:12:8
+   |
+12 |     "${count(path)}"
+   |        ^^^^^^^^^^^ `count` uses fs
+   |
+  = note: call chain: report → count → read → `fs.read_text` uses fs
+  = fix: add `fs` to `uses`
+--- after certain fixes
+use std.fs
+
+fn read(path: String) -> String uses fs {
+    fs.read_text(path).unwrap_or("")
+}
+
+fn count(path: String) -> Int uses fs {
+    read(path).len()
+}
+
+fn report(path: String) -> String uses io, fs {
+    "${count(path)}"
+}

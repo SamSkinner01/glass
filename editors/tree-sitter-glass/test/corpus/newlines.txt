@@ -1,0 +1,456 @@
+================================================================================
+A newline ends a statement
+================================================================================
+
+fn f() {
+    let a = b
+    c()
+    (d, e)
+    [1, 2]
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (identifier))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments)))
+      (expression_statement
+        (tuple_expression
+          (identifier)
+          (identifier)))
+      (expression_statement
+        (list_expression
+          (integer_literal)
+          (integer_literal))))))
+
+================================================================================
+Rule a: newlines inside parentheses and brackets
+================================================================================
+
+fn f() {
+    let e = Expr.Mul(
+        left: Expr.Num(value: 2),
+        right: Expr.Num(value: 4),
+    )
+    let xs = [
+        1,
+        2,
+    ]
+    let y = (a
+        - b)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (named_argument
+              name: (identifier)
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (named_argument
+                    name: (identifier)
+                    value: (integer_literal)))))
+            (named_argument
+              name: (identifier)
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (named_argument
+                    name: (identifier)
+                    value: (integer_literal))))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (list_expression
+          (integer_literal)
+          (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (parenthesized_expression
+          (binary_expression
+            left: (identifier)
+            right: (identifier)))))))
+
+================================================================================
+Rule b: a line ending with a binary operator, comma, =, => or ->
+================================================================================
+
+fn f() {
+    let total = price * quantity +
+        shipping
+    let ok = a &&
+        b
+    let x =
+        5
+    let g = fn(x) =>
+        x + 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (integer_literal))
+      (let_declaration
+        pattern: (identifier)
+        value: (lambda_expression
+          parameters: (lambda_parameters
+            (lambda_parameter
+              name: (identifier)))
+          body: (binary_expression
+            left: (identifier)
+            right: (integer_literal)))))))
+
+================================================================================
+Rule c: a line starting with a dot or a binary operator
+================================================================================
+
+fn f() {
+    let ok = user.active
+        && user.verified
+    let names = users
+        .filter(fn(u) => u.active)
+        .map(fn(u) => u.name)
+    let s = a
+        + b
+        * c
+        == d
+        != e
+        || f
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          right: (field_expression
+            value: (identifier)
+            field: (field_identifier))))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (call_expression
+              function: (field_expression
+                value: (identifier)
+                field: (field_identifier))
+              arguments: (arguments
+                (lambda_expression
+                  parameters: (lambda_parameters
+                    (lambda_parameter
+                      name: (identifier)))
+                  body: (field_expression
+                    value: (identifier)
+                    field: (field_identifier)))))
+            field: (field_identifier))
+          arguments: (arguments
+            (lambda_expression
+              parameters: (lambda_parameters
+                (lambda_parameter
+                  name: (identifier)))
+              body: (field_expression
+                value: (identifier)
+                field: (field_identifier))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (binary_expression
+              left: (binary_expression
+                left: (identifier)
+                right: (binary_expression
+                  left: (identifier)
+                  right: (identifier)))
+              right: (identifier))
+            right: (identifier))
+          right: (identifier))))))
+
+================================================================================
+Rule c: comment-only lines are skipped
+================================================================================
+
+fn f() {
+    let names = users
+        // keep only the active ones
+        .filter(fn(u) => u.active)
+
+        // and blank lines too
+        .len()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (call_expression
+              function: (field_expression
+                value: (identifier)
+                (comment)
+                field: (field_identifier))
+              arguments: (arguments
+                (lambda_expression
+                  parameters: (lambda_parameters
+                    (lambda_parameter
+                      name: (identifier)))
+                  body: (field_expression
+                    value: (identifier)
+                    field: (field_identifier)))))
+            (comment)
+            field: (field_identifier))
+          arguments: (arguments))))))
+
+================================================================================
+Rule c: a line starting with minus starts a new statement
+================================================================================
+
+fn f() {
+    let a = b
+    -c
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (identifier))
+      (expression_statement
+        (unary_expression
+          operand: (identifier))))))
+
+================================================================================
+Rule c: a line starting with else
+================================================================================
+
+fn f() {
+    if a {
+        1
+    }
+    else {
+        2
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (if_expression
+          condition: (identifier)
+          consequence: (block
+            (expression_statement
+              (integer_literal)))
+          alternative: (else_clause
+            (block
+              (expression_statement
+                (integer_literal)))))))))
+
+================================================================================
+Prefix operators and ? don't continue a line
+================================================================================
+
+fn f() {
+    let t = x?
+    !y
+    let u = v?
+    (a, b)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (try_expression
+          (identifier)))
+      (expression_statement
+        (unary_expression
+          operand: (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (try_expression
+          (identifier)))
+      (expression_statement
+        (tuple_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+Return without a value at the end of a line
+================================================================================
+
+fn f() {
+    return
+    foo()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (return_expression))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments))))))
+
+================================================================================
+Newlines in struct literal braces
+================================================================================
+
+fn f() {
+    let p = Point {
+        x: 1.0,
+        y: 2.0
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (struct_expression
+          name: (identifier)
+          body: (field_initializer_list
+            (field_initializer
+              field: (field_identifier)
+              value: (float_literal))
+            (field_initializer
+              field: (field_identifier)
+              value: (float_literal))))))))
+
+================================================================================
+Method chain after a block
+================================================================================
+
+fn f() {
+    let a = scope {
+        1
+    }
+        .to_float()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (scope_expression
+              body: (block
+                (expression_statement
+                  (integer_literal))))
+            field: (field_identifier))
+          arguments: (arguments))))))
+
+================================================================================
+Blank lines and trailing comments between statements
+================================================================================
+
+fn f() {
+    let a = 1 // one
+
+
+    let b = 2 // two
+    // done
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (integer_literal))
+      (comment)
+      (let_declaration
+        pattern: (identifier)
+        value: (integer_literal))
+      (comment)
+      (comment))))

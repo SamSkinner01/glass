@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/build.json",
+  "title": "glass build --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. Provisional: `build` is being implemented. Today it prints diagnostics for programs that don't check, and an error object (`not implemented`) otherwise. Any other JSON object is accepted so the native backend can add records without breaking validation.",
+  "anyOf": [
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "$ref": "error.json"
+    },
+    {
+      "type": "object",
+      "additionalProperties": true
+    }
+  ]
+}

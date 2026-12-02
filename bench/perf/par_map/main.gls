@@ -1,0 +1,52 @@
+// par_map over CPU-bound work: for each of N blocks of 1,000 pseudo-random starting numbers,
+// find the longest Collatz chain. Blocks run in parallel with `par_map` (one task per core).
+
+const BLOCK: Int = 1000
+const LIMIT: Int = 10000000
+
+struct Best {
+    start: Int,
+    steps: Int,
+    total: Int,
+}
+
+fn collatz_steps(start: Int) -> Int {
+    var n = start
+    var steps = 0
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
+        steps += 1
+    }
+    steps
+}
+
+fn block(b: Int) -> Best {
+    var best = Best { start: 0, steps: -1, total: 0 }
+    for i in b * BLOCK..(b + 1) * BLOCK {
+        let start = i * 2654435761 % LIMIT + 1
+        let steps = collatz_steps(start)
+        best.total += steps
+        if steps > best.steps {
+            best.start = start
+            best.steps = steps
+        }
+    }
+    best
+}
+
+fn main(args: List[String]) uses io {
+    let blocks = args.first().map(fn(a) => a.parse_int().unwrap_or(40000)).unwrap_or(40000)
+    let results = (0..blocks).to_list().par_map(fn(b) => block(b))
+    var best = Best { start: 0, steps: -1, total: 0 }
+    var checksum = 0
+    for r in results {
+        best.total += r.total
+        if r.steps > best.steps {
+            best.start = r.start
+            best.steps = r.steps
+        }
+        checksum = (checksum * 31 + r.steps) % 1000000007
+    }
+    print("${blocks} blocks, ${best.total} steps in total, checksum ${checksum}")
+    print("longest chain: ${best.start} takes ${best.steps} steps")
+}

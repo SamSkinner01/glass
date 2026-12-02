@@ -1,0 +1,67 @@
+--- source
+fn ranked(scores: List[Int]) -> List[Int] {
+    var xs = scores
+    xs.sort()
+    xs
+}
+--- diagnostics
+[
+  {
+    "code": "E0103",
+    "explain": "glass explain E0103",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "xs = xs.sorted()",
+            "span": {
+              "end": {
+                "col": 14,
+                "line": 3
+              },
+              "start": {
+                "col": 5,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "assign `xs.sorted(...)` to `xs`"
+      }
+    ],
+    "labels": [],
+    "message": "`List[Int]` has no method `sort`: `sorted` returns a new value and leaves `xs` unchanged",
+    "notes": [
+      "methods: len, is_empty, get, first, last, slice, contains, index_of, map, filter (and 27 more)"
+    ],
+    "severity": "error",
+    "snippet": "    xs.sort()",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 3
+      },
+      "start": {
+        "col": 8,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0103]: `List[Int]` has no method `sort`: `sorted` returns a new value and leaves `xs` unchanged
+ --> case.gls:3:8
+  |
+3 |     xs.sort()
+  |        ^^^^
+  |
+  = note: methods: len, is_empty, get, first, last, slice, contains, index_of, map, filter (and 27 more)
+  = fix: assign `xs.sorted(...)` to `xs`: `xs = xs.sorted()`
+--- after certain fixes
+fn ranked(scores: List[Int]) -> List[Int] {
+    var xs = scores
+    xs = xs.sorted()
+    xs
+}

@@ -1,0 +1,64 @@
+================================================================================
+Line and doc comments
+================================================================================
+
+// An ordinary comment.
+
+/// A doc comment.
+/// It attaches to the next item.
+pub fn area(width: Float, height: Float) -> Float {
+    // inside
+    width * height // trailing
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (doc_comment)
+  (doc_comment)
+  (function_item
+    (visibility_modifier)
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    body: (block
+      (comment)
+      (expression_statement
+        (binary_expression
+          left: (identifier)
+          right: (identifier)))
+      (comment))))
+
+================================================================================
+Doc comments on fields and methods
+================================================================================
+
+struct Options {
+    /// File to read.
+    path: String,
+    /// Don't count blank lines.
+    skip_blank: Bool = false,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    name: (type_identifier)
+    body: (field_declaration_list
+      (doc_comment)
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (doc_comment)
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)
+        default: (boolean_literal)))))

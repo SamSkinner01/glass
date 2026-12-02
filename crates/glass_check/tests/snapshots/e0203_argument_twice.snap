@@ -1,0 +1,50 @@
+--- source
+fn scale(x: Int, factor: Int = 2) -> Int {
+    x * factor
+}
+
+fn six() -> Int {
+    scale(x: 3, x: 4)
+}
+--- diagnostics
+[
+  {
+    "code": "E0203",
+    "explain": "glass explain E0203",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`x` is given twice",
+    "notes": [
+      "signature: fn scale(x: Int, factor: Int = 2) -> Int  (case.gls:1)"
+    ],
+    "severity": "error",
+    "snippet": "    scale(x: 3, x: 4)",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 6
+      },
+      "start": {
+        "col": 17,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0203]: `x` is given twice
+ --> case.gls:6:17
+  |
+6 |     scale(x: 3, x: 4)
+  |                 ^
+  |
+  = note: signature: fn scale(x: Int, factor: Int = 2) -> Int  (case.gls:1)
+--- after certain fixes
+fn scale(x: Int, factor: Int = 2) -> Int {
+    x * factor
+}
+
+fn six() -> Int {
+    scale(x: 3, x: 4)
+}

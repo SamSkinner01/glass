@@ -1,0 +1,10 @@
+{
+  "id": "conc_par_wordfreq",
+  "category": "concurrency",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Count words across documents by splitting the work over parallel tasks and merging the counts."
+}

@@ -1,0 +1,108 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/users/ada/repos",
+      "status": 200,
+      "json": [
+        {
+          "name": "notes",
+          "stargazers_count": 120,
+          "fork": false,
+          "language": "Markdown",
+          "owner": {
+            "login": "ada"
+          }
+        },
+        {
+          "name": "engine",
+          "stargazers_count": 340,
+          "fork": false,
+          "language": null,
+          "owner": {
+            "login": "ada"
+          }
+        },
+        {
+          "name": "linux",
+          "stargazers_count": 9000,
+          "fork": true,
+          "language": "C",
+          "owner": {
+            "login": "ada"
+          }
+        },
+        {
+          "name": "analytical",
+          "stargazers_count": 120,
+          "fork": false,
+          "language": "Glass",
+          "owner": {
+            "login": "ada"
+          },
+          "topics": [
+            "math",
+            "history"
+          ]
+        },
+        {
+          "name": "dotfiles",
+          "stargazers_count": 0,
+          "fork": false,
+          "owner": {
+            "login": "ada"
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/users/empty/repos",
+      "status": 200,
+      "json": []
+    },
+    {
+      "method": "GET",
+      "path": "/users/forker/repos",
+      "status": 200,
+      "json": [
+        {
+          "name": "rust",
+          "stargazers_count": 5,
+          "fork": true,
+          "language": "Rust"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/users/nobody/repos",
+      "status": 404,
+      "json": {
+        "message": "Not Found"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/users/broken/repos",
+      "status": 500,
+      "json": {
+        "message": "internal error"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/users/garbled/repos",
+      "status": 200,
+      "text": "[{\"name\": \"half"
+    },
+    {
+      "method": "GET",
+      "path": "/users/wrongshape/repos",
+      "status": 200,
+      "json": {
+        "repos": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+--- source
+struct P {
+    x: Int,
+    y: Int,
+}
+
+fn f(p: P) -> Int {
+    if p == P { x: 1, y: 2 } {
+        1
+    } else {
+        0
+    }
+}
+
+fn g(p: P) -> Bool {
+    match p == P { x: 0, y: 0 } {
+        true => true,
+        false => false,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(",
+            "span": {
+              "end": {
+                "col": 13,
+                "line": 7
+              },
+              "start": {
+                "col": 13,
+                "line": 7
+              }
+            }
+          },
+          {
+            "replacement": ")",
+            "span": {
+              "end": {
+                "col": 29,
+                "line": 7
+              },
+              "start": {
+                "col": 29,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "add the parentheses"
+      }
+    ],
+    "labels": [],
+    "message": "a struct literal in an `if`, `while`, `for` or `match` head needs parentheses",
+    "notes": [
+      "without them, its `{` would start the body"
+    ],
+    "severity": "error",
+    "snippet": "    if p == P { x: 1, y: 2 } {",
+    "span": {
+      "end": {
+        "col": 29,
+        "line": 7
+      },
+      "start": {
+        "col": 13,
+        "line": 7
+      }
+    }
+  },
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 15
+              },
+              "start": {
+                "col": 16,
+                "line": 15
+              }
+            }
+          },
+          {
+            "replacement": ")",
+            "span": {
+              "end": {
+                "col": 32,
+                "line": 15
+              },
+              "start": {
+                "col": 32,
+                "line": 15
+              }
+            }
+          }
+        ],
+        "title": "add the parentheses"
+      }
+    ],
+    "labels": [],
+    "message": "a struct literal in an `if`, `while`, `for` or `match` head needs parentheses",
+    "notes": [
+      "without them, its `{` would start the body"
+    ],
+    "severity": "error",
+    "snippet": "    match p == P { x: 0, y: 0 } {",
+    "span": {
+      "end": {
+        "col": 32,
+        "line": 15
+      },
+      "start": {
+        "col": 16,
+        "line": 15
+      }
+    }
+  }
+]
+--- human
+error[E0005]: a struct literal in an `if`, `while`, `for` or `match` head needs parentheses
+ --> case.gls:7:13
+  |
+7 |     if p == P { x: 1, y: 2 } {
+  |             ^^^^^^^^^^^^^^^^
+  |
+  = note: without them, its `{` would start the body
+  = fix: add the parentheses: `(`, `)`
+
+error[E0005]: a struct literal in an `if`, `while`, `for` or `match` head needs parentheses
+  --> case.gls:15:16
+   |
+15 |     match p == P { x: 0, y: 0 } {
+   |                ^^^^^^^^^^^^^^^^
+   |
+  = note: without them, its `{` would start the body
+  = fix: add the parentheses: `(`, `)`
+--- after certain fixes
+struct P {
+    x: Int,
+    y: Int,
+}
+
+fn f(p: P) -> Int {
+    if p == (P { x: 1, y: 2 }) {
+        1
+    } else {
+        0
+    }
+}
+
+fn g(p: P) -> Bool {
+    match p == (P { x: 0, y: 0 }) {
+        true => true,
+        false => false,
+    }
+}

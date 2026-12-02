@@ -1,0 +1,65 @@
+// Fannkuch-redux (Benchmarks Game): permutations of a small Int list, updated in place.
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(s) => s.parse_int().unwrap_or(10)).unwrap_or(10)
+    var perm1: List[Int] = []
+    var count: List[Int] = []
+    for i in 0..n {
+        perm1.push(i)
+        count.push(0)
+    }
+    var perm: List[Int] = perm1
+    var max_flips = 0
+    var checksum = 0
+    var perm_count = 0
+    var r = n
+    var done = false
+    while !done {
+        while r != 1 {
+            count[r - 1] = r
+            r -= 1
+        }
+        perm = perm1
+        var flips = 0
+        var k = perm[0]
+        while k != 0 {
+            var i = 0
+            var j = k
+            while i < j {
+                let t = perm[i]
+                perm[i] = perm[j]
+                perm[j] = t
+                i += 1
+                j -= 1
+            }
+            flips += 1
+            k = perm[0]
+        }
+        max_flips = max_flips.max(flips)
+        checksum += if perm_count % 2 == 0 { flips } else { -flips }
+        var more = true
+        while more {
+            if r == n {
+                done = true
+                more = false
+            } else {
+                let perm0 = perm1[0]
+                var i = 0
+                while i < r {
+                    perm1[i] = perm1[i + 1]
+                    i += 1
+                }
+                perm1[r] = perm0
+                count[r] -= 1
+                if count[r] > 0 {
+                    more = false
+                } else {
+                    r += 1
+                }
+            }
+        }
+        perm_count += 1
+    }
+    print(checksum)
+    print("Pfannkuchen(${n}) = ${max_flips}")
+}

@@ -1,0 +1,4 @@
+fn main() uses io {
+    print((-3).abs())
+    print(Int.MIN.abs())
+}

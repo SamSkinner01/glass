@@ -1,0 +1,10 @@
+{
+  "id": "fp_merge_logs",
+  "category": "file_processing",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Validate and merge several timestamped log files into one sorted output file (stable on ties)."
+}

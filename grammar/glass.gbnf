@@ -1,0 +1,323 @@
+# Glass in GBNF (llama.cpp's grammar format), for grammar-constrained
+# decoding. It describes the language of grammar/glass.ebnf (the normative
+# grammar) over characters instead of tokens, so whitespace and the newline
+# rule (PROMPT.md 4.1) are explicit:
+#   ws    any whitespace and comments, line breaks included
+#   ws1   the same, at least one character (between two words)
+#   sp    spaces and tabs only;  sp1: at least one
+# Rules come in variants by suffix: -s where newlines are significant
+# (statements, match-arm bodies, const values) and -i where they aren't
+# (inside brackets and item headers); -sn and -in forbid a struct literal
+# at the top level (the heads of if/while/for/match, contracts, test
+# ranges); -sm is a statement starting a line, which can't begin with `-`.
+#
+# It accepts a little more than the parser, which then reports the error:
+#   - keywords aren't excluded from identifiers;
+#   - checks that depend on names aren't expressible: mistaken
+#     interpolation (`{name}`, `$name`, E0007) and naming case;
+#   - `"""` indentation isn't checked, a single-line string's `${...}` may
+#     contain a line break, and string patterns, test names and wire names
+#     may interpolate.
+# It accepts a little less in one respect: a space is required after a
+# keyword even before `(` or `{` (`if (x)`, not `if(x)`), as `glass fmt`
+# prints it, and before `if` in a match guard.
+#
+# Generated from the EBNF's structure; keep the two in sync.
+
+# Entry point: a source file.
+root ::= file
+file ::= ws ( ( item | ";" ) ws )* ( "//" [^\n]* )?
+
+# Whitespace and comments.
+ws ::= ( [ \t\r\n] | comment )*
+ws1 ::= ( [ \t\r\n] | comment ) ws
+sp ::= [ \t]*
+sp1 ::= [ \t]+
+comment ::= "//" [^\n]* "\n"
+eol ::= sp ( comment | "\r"? "\n" )
+
+# Tokens.
+ident ::= [A-Za-z_] [A-Za-z0-9_]*
+upper-ident ::= [A-Z] [A-Za-z0-9_]*
+int ::= ( [0-9] [0-9_]* | "0" [xX] [0-9a-fA-F] [0-9a-fA-F_]* | "0" [oO] [0-7] [0-7_]* | "0" [bB] [01] [01_]* )
+float ::= [0-9] [0-9_]* ( "." [0-9] [0-9_]* exponent? | exponent )
+exponent ::= [eE] [+-]? [0-9] [0-9_]*
+digits ::= [0-9]+
+char ::= "'" ( [^'\\\n] | escape ) "'"
+escape ::= "\\" ( [nrt\\"'${] | "u{" [0-9a-fA-F] [0-9a-fA-F]? [0-9a-fA-F]? [0-9a-fA-F]? [0-9a-fA-F]? [0-9a-fA-F]? "}" )
+string ::= ( plain-string | raw-string | multi-string )
+plain-string ::= "\"" str-piece* "$"* "\""
+str-piece ::= ( [^"\\\n$] | escape | "$"* interp | "$"+ ( [^"\\\n${] | escape ) )
+interp ::= "${" ws expr-i ws "}"
+raw-string ::= "r\"" [^"\n]* "\""
+multi-string ::= "\"\"\"" [ \t\r]* "\n" ( ml-piece* "$"* "\n" )* [ \t]* "\"\"\""
+ml-piece ::= ( [^\\\n$] | escape | "$"* interp | "$"+ ( [^\\\n${] | escape ) )
+
+# Items. Newlines are insignificant in headers (-i rules).
+item ::= ( "pub" ws1 )? ( fn-decl | struct-decl | enum-decl | const-decl ) | impl-decl | test-decl | use-decl
+fn-decl ::= "fn" ws1 ident ws generics? ws params ws ( "->" ws ret-type ws )? ( clause ws )* block
+generics ::= "[" ws ( gparam ( ws "," ws gparam )* ( ws "," )? ws )? "]"
+gparam ::= ident ( ws ":" ws ident ( ws "+" ws ident )* )?
+params ::= "(" ws ( first-param ( ws "," ws param )* ( ws "," )? ws )? ")"
+first-param ::= "self" | "var" ws1 "self" | param
+param ::= ident ws ":" ws type-i ( ws "=" ws expr-i )?
+clause ::= "uses" ws1 ident ( ws "," ws ident )* ( ws "," )? | "requires" ws1 contracts | "ensures" ws1 contracts
+contracts ::= expr-in ( ws "," ws expr-in )* ( ws "," )?
+struct-decl ::= "struct" ws1 ident ws generics? ws ( "requires" ws1 contracts ws )? "{" ws ( field ( ws "," ws field )* ( ws "," )? ws )? "}"
+field ::= ident ws ":" ws type-i ( ws1 "as" ws wire-name )? ( ws "=" ws expr-i )?
+wire-name ::= plain-string | raw-string
+enum-decl ::= "enum" ws1 ident ws generics? ws "{" ws ( variant ( ws "," ws variant )* ( ws "," )? ws )? "}"
+variant ::= ident ( ws "(" ws ( field ( ws "," ws field )* ( ws "," )? ws )? ")" )? ( ws1 "as" ws wire-name )?
+impl-decl ::= "impl" ws1 type-i ws "{" ws ( member ws )* "}"
+member ::= ( "pub" ws1 )? ( fn-decl | const-decl ) | ";"
+const-decl ::= "const" ws1 ident ws ( ":" ws type-i ws )? "=" ws expr-s
+test-decl ::= "test" ws string ( ws "for" ws1 test-input ( ws "," ws test-input )* ( ws "," )? )? ( ws "requires" ws1 contracts )* ws block
+test-input ::= ident ws ":" ws type-i ( ws1 "in" ws1 bitor-in ws ( "..=" | ".." ) ws bitor-in )?
+use-decl ::= "use" ws1 ident ( ws "." ws ident )* ( ws "." ws "{" ws ( use-item ( ws "," ws use-item )* ( ws "," )? ws )? "}" )?
+use-item ::= ident ( ws1 "as" ws1 ident )?
+
+# Types. type-s appears only in `let` annotations.
+type-i ::= ( named-type-i | "(" ws ")" | "(" ws type-i ws ")" | type-tuple | "fn" ws fn-params ( ws "->" ws type-i )? ( ws1 "uses" ws1 ident ( ws "," ws ident )* )? )
+named-type-i ::= ident ( ws "." ws ident )* ( ws "[" ws type-i ( ws "," ws type-i )* ( ws "," )? ws "]" )?
+type-s ::= ( named-type-s | "(" ws ")" | "(" ws type-i ws ")" | type-tuple | "fn" sp fn-params ( sp "->" ws type-s )? ( sp1 "uses" sp1 ident ( sp "," ws ident )* )? )
+named-type-s ::= ident ( ws "." sp ident )* ( sp "[" ws type-i ( ws "," ws type-i )* ( ws "," )? ws "]" )?
+type-tuple ::= "(" ws type-i ws "," ws ( type-i ( ws "," ws type-i )* ( ws "," )? ws )? ")"
+ret-type ::= ( named-type-i | "(" ws ")" | "(" ws type-i ws ")" | type-tuple | "fn" ws fn-params ( ws "->" ws ret-type )? )
+fn-params ::= "(" ws ( type-i ( ws "," ws type-i )* ( ws "," )? ws )? ")"
+
+# Blocks and statements. A statement after a line break can't start with `-`.
+block ::= "{" ws ( ";" ws )* ( stmt stmt-sep* ( sp ";" )* ws )? "}"
+stmt-sep ::= sp ";" ( sp ";" )* sp stmt | ( sp ";" )* eol ( [ \t\r\n;] | comment )* stmt-sm
+stmt ::= let-stmt | assign-stmt | expr-s
+stmt-sm ::= let-stmt | assign-stmt | expr-sm
+let-stmt ::= ( "let" | "var" ) sp1 pattern-s ( sp ":" sp type-s )? sp "=" ws expr-s
+assign-stmt ::= place sp assign-op ws expr-s
+place ::= ( ident | "self" ) ( ws "." sp ( ident | digits ) | sp "[" ws expr-i ws "]" )*
+assign-op ::= ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" )
+
+# Expressions, loosest first, in each variant.
+expr-s ::= or-s
+or-s ::= and-s ( ws "||" ws and-s )*
+and-s ::= cmp-s ( ws "&&" ws cmp-s )*
+cmp-s ::= range-s ( ws ( "==" | "!=" | "<=" | ">=" | "<" | ">" ) ws range-s )?
+range-s ::= bitor-s ( ws ( "..=" | ".." ) ws bitor-s )?
+bitor-s ::= bitxor-s ( ws "|" ws bitxor-s )*
+bitxor-s ::= bitand-s ( ws "^" ws bitand-s )*
+bitand-s ::= shift-s ( ws "&" ws shift-s )*
+shift-s ::= add-s ( ws ( "<<" | ">>" ) ws add-s )*
+add-s ::= mul-s ( ( ws "+" | sp "-" ) ws mul-s )*
+mul-s ::= prefix-s ( ws ( "*" | "/" | "%" ) ws prefix-s )*
+prefix-s ::= ( "-" | "!" ) sp prefix-s | postfix-s
+postfix-s ::= primary-s postfix-op-s*
+expr-sn ::= or-sn
+or-sn ::= and-sn ( ws "||" ws and-sn )*
+and-sn ::= cmp-sn ( ws "&&" ws cmp-sn )*
+cmp-sn ::= range-sn ( ws ( "==" | "!=" | "<=" | ">=" | "<" | ">" ) ws range-sn )?
+range-sn ::= bitor-sn ( ws ( "..=" | ".." ) ws bitor-sn )?
+bitor-sn ::= bitxor-sn ( ws "|" ws bitxor-sn )*
+bitxor-sn ::= bitand-sn ( ws "^" ws bitand-sn )*
+bitand-sn ::= shift-sn ( ws "&" ws shift-sn )*
+shift-sn ::= add-sn ( ws ( "<<" | ">>" ) ws add-sn )*
+add-sn ::= mul-sn ( ( ws "+" | sp "-" ) ws mul-sn )*
+mul-sn ::= prefix-sn ( ws ( "*" | "/" | "%" ) ws prefix-sn )*
+prefix-sn ::= ( "-" | "!" ) sp prefix-sn | postfix-sn
+postfix-sn ::= primary-sn postfix-op-s*
+expr-sm ::= or-sm
+or-sm ::= and-sm ( ws "||" ws and-s )*
+and-sm ::= cmp-sm ( ws "&&" ws cmp-s )*
+cmp-sm ::= range-sm ( ws ( "==" | "!=" | "<=" | ">=" | "<" | ">" ) ws range-s )?
+range-sm ::= bitor-sm ( ws ( "..=" | ".." ) ws bitor-s )?
+bitor-sm ::= bitxor-sm ( ws "|" ws bitxor-s )*
+bitxor-sm ::= bitand-sm ( ws "^" ws bitand-s )*
+bitand-sm ::= shift-sm ( ws "&" ws shift-s )*
+shift-sm ::= add-sm ( ws ( "<<" | ">>" ) ws add-s )*
+add-sm ::= mul-sm ( ( ws "+" | sp "-" ) ws mul-s )*
+mul-sm ::= prefix-sm ( ws ( "*" | "/" | "%" ) ws prefix-s )*
+prefix-sm ::= "!" sp prefix-s | postfix-s
+expr-i ::= or-i
+or-i ::= and-i ( ws "||" ws and-i )*
+and-i ::= cmp-i ( ws "&&" ws cmp-i )*
+cmp-i ::= range-i ( ws ( "==" | "!=" | "<=" | ">=" | "<" | ">" ) ws range-i )?
+range-i ::= bitor-i ( ws ( "..=" | ".." ) ws bitor-i )?
+bitor-i ::= bitxor-i ( ws "|" ws bitxor-i )*
+bitxor-i ::= bitand-i ( ws "^" ws bitand-i )*
+bitand-i ::= shift-i ( ws "&" ws shift-i )*
+shift-i ::= add-i ( ws ( "<<" | ">>" ) ws add-i )*
+add-i ::= mul-i ( ws ( "+" | "-" ) ws mul-i )*
+mul-i ::= prefix-i ( ws ( "*" | "/" | "%" ) ws prefix-i )*
+prefix-i ::= ( "-" | "!" ) ws prefix-i | postfix-i
+postfix-i ::= primary-i postfix-op-i*
+expr-in ::= or-in
+or-in ::= and-in ( ws "||" ws and-in )*
+and-in ::= cmp-in ( ws "&&" ws cmp-in )*
+cmp-in ::= range-in ( ws ( "==" | "!=" | "<=" | ">=" | "<" | ">" ) ws range-in )?
+range-in ::= bitor-in ( ws ( "..=" | ".." ) ws bitor-in )?
+bitor-in ::= bitxor-in ( ws "|" ws bitxor-in )*
+bitxor-in ::= bitand-in ( ws "^" ws bitand-in )*
+bitand-in ::= shift-in ( ws "&" ws shift-in )*
+shift-in ::= add-in ( ws ( "<<" | ">>" ) ws add-in )*
+add-in ::= mul-in ( ws ( "+" | "-" ) ws mul-in )*
+mul-in ::= prefix-in ( ws ( "*" | "/" | "%" ) ws prefix-in )*
+prefix-in ::= ( "-" | "!" ) ws prefix-in | postfix-in
+postfix-in ::= primary-in postfix-op-i*
+postfix-op-s ::= ( ws "." sp ident ( sp args )? | ws "." sp digits | sp args | sp "[" ws expr-i ws "]" | sp "?" )
+postfix-op-i ::= ( ws "." ws ident ( ws args )? | ws "." ws digits | ws args | ws "[" ws expr-i ws "]" | ws "?" )
+args ::= "(" ws ( arg ( ws "," ws arg )* ( ws "," )? ws )? ")"
+arg ::= ( ident ws ":" ws )? expr-i
+
+# Primary expressions.
+primary-s ::= (
+      float
+    | int
+    | char
+    | string
+    | "true"
+    | "false"
+    | "self"
+    | ident
+    | struct-lit-s
+    | paren-expr
+    | list-lit
+    | map-lit
+    | block
+    | if-s
+    | match-s
+    | for-s
+    | while-s
+    | "break"
+    | "continue"
+    | "return" ( sp1 expr-s )?
+    | "scope" sp block
+    | "spawn" sp1 expr-s
+    | "fn" sp lambda-params sp "=>" ws expr-s
+)
+primary-sn ::= (
+      float
+    | int
+    | char
+    | string
+    | "true"
+    | "false"
+    | "self"
+    | ident
+    | paren-expr
+    | list-lit
+    | map-lit
+    | block
+    | if-s
+    | match-s
+    | for-s
+    | while-s
+    | "break"
+    | "continue"
+    | "return" ( sp1 expr-sn )?
+    | "scope" sp block
+    | "spawn" sp1 expr-sn
+    | "fn" sp lambda-params sp "=>" ws expr-sn
+)
+primary-i ::= (
+      float
+    | int
+    | char
+    | string
+    | "true"
+    | "false"
+    | "self"
+    | ident
+    | struct-lit-i
+    | paren-expr
+    | list-lit
+    | map-lit
+    | block
+    | if-i
+    | match-i
+    | for-i
+    | while-i
+    | "break"
+    | "continue"
+    | "return" ( ws1 expr-i )?
+    | "scope" ws block
+    | "spawn" ws1 expr-i
+    | "fn" ws lambda-params ws "=>" ws expr-i
+)
+primary-in ::= (
+      float
+    | int
+    | char
+    | string
+    | "true"
+    | "false"
+    | "self"
+    | ident
+    | paren-expr
+    | list-lit
+    | map-lit
+    | block
+    | if-i
+    | match-i
+    | for-i
+    | while-i
+    | "break"
+    | "continue"
+    | "return" ( ws1 expr-in )?
+    | "scope" ws block
+    | "spawn" ws1 expr-in
+    | "fn" ws lambda-params ws "=>" ws expr-in
+)
+paren-expr ::= "(" ws ( expr-i ws ( "," ws ( expr-i ( ws "," ws expr-i )* ( ws "," )? ws )? )? )? ")"
+list-lit ::= "[" ws ( expr-i ( ws "," ws expr-i )* ( ws "," )? ws )? "]"
+map-lit ::= "[" ws ":" ws "]" | "[" ws map-entry ( ws "," ws map-entry )* ( ws "," )? ws "]"
+map-entry ::= expr-i ws ":" ws expr-i
+lambda-params ::= "(" ws ( lambda-param ( ws "," ws lambda-param )* ( ws "," )? ws )? ")"
+lambda-param ::= ident ( ws ":" ws type-i )?
+field-init ::= ident ( ws ":" ws expr-i )?
+struct-lit-s ::= ( ident ws "." sp )* upper-ident sp "{" ws ( field-init ( ws "," ws field-init )* ( ws "," )? ws )? "}"
+if-s ::= "if" sp1 expr-sn sp block ( ws "else" ( sp block | sp1 if-s ) )?
+match-s ::= "match" sp1 expr-sn sp "{" ws arms? "}"
+for-s ::= "for" sp1 pattern-s sp1 "in" sp1 expr-sn sp block
+while-s ::= "while" sp1 expr-sn sp block
+struct-lit-i ::= ( ident ws "." ws )* upper-ident ws "{" ws ( field-init ( ws "," ws field-init )* ( ws "," )? ws )? "}"
+if-i ::= "if" ws1 expr-in ws block ( ws "else" ( ws block | ws1 if-i ) )?
+match-i ::= "match" ws1 expr-in ws "{" ws arms? "}"
+for-i ::= "for" ws1 pattern-i ws1 "in" ws1 expr-in ws block
+while-i ::= "while" ws1 expr-in ws block
+
+# Match arms: patterns and guards are newline-insignificant, bodies significant.
+# A line break may separate two arms only after a block-like body. A body may
+# be an assignment, which isn't block-like.
+arms ::= arm-head ( arm-block-body ( sp "," ws arms? | eol ws arms | ws ) | arm-body ( sp "," ws arms? | ws ) )
+arm-head ::= pattern-i ( ws1 "if" ws1 expr-i )? ws "=>" ws
+arm-block-body ::= block | if-s | match-s | for-s | while-s | "scope" sp block
+arm-body ::= assign-stmt | expr-s
+
+# Patterns.
+pattern-s ::= pat-atom-s ( ws "|" ws pat-atom-s )*
+pat-atom-s ::= (
+      ident ( ws "." sp ident )* ( sp "(" ws variant-args ws ")" )?
+    | "-" ws ( float | int )
+    | float
+    | int
+    | string
+    | char
+    | "true"
+    | "false"
+    | "(" ws ")"
+    | "(" ws pattern-i ws ")"
+    | "(" ws pattern-i ws "," ws ( pattern-i ( ws "," ws pattern-i )* ( ws "," )? ws )? ")"
+)
+pattern-i ::= pat-atom-i ( ws "|" ws pat-atom-i )*
+pat-atom-i ::= (
+      ident ( ws "." ws ident )* ( ws "(" ws variant-args ws ")" )?
+    | "-" ws ( float | int )
+    | float
+    | int
+    | string
+    | char
+    | "true"
+    | "false"
+    | "(" ws ")"
+    | "(" ws pattern-i ws ")"
+    | "(" ws pattern-i ws "," ws ( pattern-i ( ws "," ws pattern-i )* ( ws "," )? ws )? ")"
+)
+variant-args ::= ( field-pat ( ws "," ws field-pat )* ( ws "," ws ".." )? ( ws "," )? | ".." ( ws "," )? )?
+field-pat ::= ( ident ws ":" ws )? pattern-i

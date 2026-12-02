@@ -1,0 +1,85 @@
+use std.http
+use std.json
+
+/// A page the crawl fetched.
+pub struct Visited {
+    id: String,
+    title: String,
+    depth: Int,
+}
+
+/// What a crawl found.
+pub struct CrawlResult {
+    pages: List[Visited],
+    broken: List[String],
+}
+
+/// Why a crawl failed.
+pub enum CrawlError {
+    Status(id: String, code: Int),
+    Network(id: String, detail: String),
+    BadJson(id: String, detail: String),
+}
+
+/// A page as the API returns it.
+struct Page {
+    title: String,
+    links: List[String],
+}
+
+/// Crawls `site` breadth-first from page `start`, at most `max_parallel` requests at a time.
+pub fn crawl(
+    base_url: String,
+    site: String,
+    start: String,
+    max_parallel: Int,
+) -> Result[CrawlResult, CrawlError] uses net {
+    var seen: Set[String] = Set.from([start])
+    var level = [start]
+    var depth = 0
+    var pages: List[Visited] = []
+    var broken: List[String] = []
+    while !level.is_empty() {
+        let results = level.par_map(
+            fn(id) => fetch_page(base_url: base_url, site: site, id: id),
+            max_tasks: max_parallel,
+        )
+        var next: List[String] = []
+        for (id, result) in level.zip(results) {
+            match result? {
+                None => broken.push(id),
+                Some(page) => {
+                    pages.push(Visited { id, title: page.title, depth })
+                    for link in page.links {
+                        if !seen.contains(link) {
+                            seen.insert(link)
+                            next.push(link)
+                        }
+                    }
+                },
+            }
+        }
+        level = next.sorted()
+        depth += 1
+    }
+    Ok(CrawlResult { pages, broken: broken.sorted() })
+}
+
+/// One page: `Ok(None)` when it doesn't exist.
+fn fetch_page(
+    base_url: String,
+    site: String,
+    id: String,
+) -> Result[Option[Page], CrawlError] uses net {
+    let resp = http.get("${base_url}/sites/${site}/pages/${id}")
+        .map_err(fn(e) => CrawlError.Network(id: id, detail: "${e}"))?
+    if resp.status == 404 {
+        return Ok(None)
+    }
+    if resp.status != 200 {
+        return Err(CrawlError.Status(id: id, code: resp.status))
+    }
+    let page: Page = json.decode(resp.body)
+        .map_err(fn(e) => CrawlError.BadJson(id: id, detail: "${e}"))?
+    Ok(Some(page))
+}

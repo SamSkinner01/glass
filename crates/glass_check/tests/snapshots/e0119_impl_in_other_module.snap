@@ -1,0 +1,49 @@
+--- shapes.gls
+use point.{Point}
+
+impl Point {
+    fn norm(self) -> Int {
+        self.x
+    }
+}
+--- point.gls
+/// A point.
+pub struct Point {
+    x: Int,
+}
+--- diagnostics
+[
+  {
+    "code": "E0119",
+    "explain": "glass explain E0119",
+    "file": "shapes.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`impl Point` must be in the module that declares `Point`",
+    "notes": [
+      "`Point` is declared at point.gls:2; all of a type's methods live in its own file",
+      "to add behavior here, write a free function that takes the value"
+    ],
+    "severity": "error",
+    "snippet": "impl Point {",
+    "span": {
+      "end": {
+        "col": 11,
+        "line": 3
+      },
+      "start": {
+        "col": 6,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0119]: `impl Point` must be in the module that declares `Point`
+ --> shapes.gls:3:6
+  |
+3 | impl Point {
+  |      ^^^^^
+  |
+  = note: `Point` is declared at point.gls:2; all of a type's methods live in its own file
+  = note: to add behavior here, write a free function that takes the value

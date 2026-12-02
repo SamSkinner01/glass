@@ -1,0 +1,112 @@
+use std.fs
+
+/// What `apply_updates` changed; keys are listed in the order of the updates.
+pub struct Changes {
+    added: List[String],
+    changed: List[String],
+    removed: List[String],
+}
+
+/// Why the file couldn't be updated.
+pub enum EnvError {
+    Unreadable(path: String),
+    Malformed(line: Int),
+    Unwritable(path: String),
+}
+
+/// One line of the file: an entry, or a blank or comment line kept as is.
+enum Line {
+    Entry(key: String, value: String, text: String),
+    Other(text: String),
+}
+
+fn parse_line(text: String, number: Int) -> Result[Line, EnvError] {
+    let stripped = text.trim()
+    if stripped.is_empty() || stripped.starts_with("#") {
+        return Ok(Line.Other(text: text))
+    }
+    let at = match text.index_of("=") {
+        Some(i) => i,
+        None => return Err(EnvError.Malformed(line: number)),
+    }
+    let key = text.slice(start: 0, end: at).trim()
+    if key.is_empty() {
+        return Err(EnvError.Malformed(line: number))
+    }
+    Ok(Line.Entry(key: key, value: text.slice(start: at + 1, end: text.len()), text: text))
+}
+
+fn key_of(line: Line) -> Option[String] {
+    match line {
+        Line.Entry(key, ..) => Some(key),
+        Line.Other(..) => None,
+    }
+}
+
+fn text_of(line: Line) -> String {
+    match line {
+        Line.Entry(text, ..) => text,
+        Line.Other(text) => text,
+    }
+}
+
+/// The index and value of the first entry with `key`.
+fn first_entry(lines: List[Line], key: String) -> Option[(Int, String)] {
+    for (i, line) in lines.enumerate() {
+        match line {
+            Line.Entry(key: k, value, ..) => {
+                if k == key {
+                    return Some((i, value))
+                }
+            },
+            Line.Other(..) => {},
+        }
+    }
+    None
+}
+
+/// Applies `updates` to the KEY=VALUE file at `path` and writes it back.
+/// `Some(value)` sets a key; `None` removes it.
+pub fn apply_updates(
+    path: String,
+    updates: List[(String, Option[String])],
+) -> Result[Changes, EnvError] uses fs {
+    let text = fs.read_text(path).map_err(fn(_) => EnvError.Unreadable(path: path))?
+    var lines: List[Line] = []
+    for (i, raw) in text.lines().enumerate() {
+        lines.push(parse_line(raw, number: i + 1)?)
+    }
+    var added: List[String] = []
+    var changed: List[String] = []
+    var removed: List[String] = []
+    for (key, update) in updates {
+        match update {
+            Some(value) => {
+                let line = Line.Entry(key: key, value: value, text: "${key}=${value}")
+                match first_entry(lines, key: key) {
+                    None => {
+                        lines.push(line)
+                        added.push(key)
+                    },
+                    Some((at, old)) => {
+                        if old != value {
+                            lines = lines.enumerate()
+                                .map(fn(p) => if p.0 == at { line } else { p.1 })
+                            changed.push(key)
+                        }
+                    },
+                }
+            },
+            None => {
+                let before = lines.len()
+                lines = lines.filter(fn(l) => key_of(l) != Some(key))
+                if lines.len() < before {
+                    removed.push(key)
+                }
+            },
+        }
+    }
+    let out = lines.map(fn(l) => "${text_of(l)}\n").join("")
+    fs.write_text(path: path, text: out).map_err(fn(_) => EnvError.Unwritable(path: path))?
+    Ok(Changes { added, changed, removed })
+}

@@ -1,0 +1,11 @@
+{
+  "id": "fix_compile_errors",
+  "category": "bug_fix",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/inventory.gls"],
+  "python_files": ["inventory.py"],
+  "starter_compiles": false,
+  "summary": "Make an inventory module written with other languages' habits type-check (mutability, Option, named args, exhaustive match, Int/Float, capabilities) and fix one logic bug."
+}

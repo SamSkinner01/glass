@@ -1,0 +1,43 @@
+--- source
+fn withdraw(balance: Int, amount: Int) -> Int
+    requires amount
+{
+    balance - amount
+}
+--- diagnostics
+[
+  {
+    "code": "E0701",
+    "explain": "glass explain E0701",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`requires` clauses must be Bool, found `Int`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    requires amount",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 2
+      },
+      "start": {
+        "col": 14,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0701]: `requires` clauses must be Bool, found `Int`
+ --> case.gls:2:14
+  |
+2 |     requires amount
+  |              ^^^^^^
+  |
+--- after certain fixes
+fn withdraw(balance: Int, amount: Int) -> Int
+    requires amount
+{
+    balance - amount
+}

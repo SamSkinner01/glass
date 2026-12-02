@@ -1,0 +1,10 @@
+{
+  "id": "conc_crawl",
+  "category": "concurrency",
+  "difficulty": "hard",
+  "allow": ["env=BENCH_MOCK_URL", "net=127.0.0.1:{port}"],
+  "mock_server": true,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Breadth-first crawl of linked JSON pages, one parallel batch per level, each page fetched once."
+}

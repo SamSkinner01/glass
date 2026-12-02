@@ -1,0 +1,61 @@
+--- source
+use std.jsn
+
+fn main() {}
+--- diagnostics
+[
+  {
+    "code": "E0104",
+    "explain": "glass explain E0104",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "json",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 1
+              },
+              "start": {
+                "col": 9,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "use `std.json`"
+      }
+    ],
+    "labels": [],
+    "message": "there is no module `std.jsn`",
+    "notes": [
+      "standard modules: std.io, std.fs, std.env, std.proc, std.json, std.csv, std.cli, std.http, std.net, std.sync, std.time, std.random, std.regex, std.math"
+    ],
+    "severity": "error",
+    "snippet": "use std.jsn",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 1
+      },
+      "start": {
+        "col": 5,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0104]: there is no module `std.jsn`
+ --> case.gls:1:5
+  |
+1 | use std.jsn
+  |     ^^^^^^^
+  |
+  = note: standard modules: std.io, std.fs, std.env, std.proc, std.json, std.csv, std.cli, std.http, std.net, std.sync, std.time, std.random, std.regex, std.math
+  = fix: use `std.json`
+--- after certain fixes
+fn main() {}

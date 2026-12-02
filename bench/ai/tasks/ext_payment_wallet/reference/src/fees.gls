@@ -1,0 +1,27 @@
+use methods.{PaymentMethod}
+
+/// The processing fee in cents for charging `amount_cents` to `method`.
+/// Card: 2.9% of the amount (3.5% for amex), rounded half up, plus 30 cents.
+/// Bank transfer: 0.8% of the amount, rounded half up, at most 500 cents.
+/// Wallet: 1.5% of the amount, rounded half up, at least 10 cents.
+pub fn fee_cents(method: PaymentMethod, amount_cents: Int) -> Int
+    requires amount_cents >= 0
+{
+    match method {
+        PaymentMethod.Card(network, ..) => {
+            let basis_points = if network == "amex" { 350 } else { 290 }
+            percent_half_up(amount_cents: amount_cents, basis_points: basis_points) + 30
+        },
+        PaymentMethod.BankTransfer(..) => {
+            percent_half_up(amount_cents: amount_cents, basis_points: 80).min(500)
+        },
+        PaymentMethod.Wallet(..) => {
+            percent_half_up(amount_cents: amount_cents, basis_points: 150).max(10)
+        },
+    }
+}
+
+/// `amount_cents * basis_points / 10000`, rounded to the nearest cent, halves up.
+fn percent_half_up(amount_cents: Int, basis_points: Int) -> Int {
+    (amount_cents * basis_points + 5000) / 10000
+}

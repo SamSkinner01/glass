@@ -1,0 +1,145 @@
+--- source
+fn double(x: Int) -> Int {
+    x * 2
+}
+
+test "doubles" {
+    assert double(2) == 4
+    print "checked"
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 6
+              },
+              "start": {
+                "col": 11,
+                "line": 6
+              }
+            }
+          },
+          {
+            "replacement": ")",
+            "span": {
+              "end": {
+                "col": 26,
+                "line": 6
+              },
+              "start": {
+                "col": 26,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "add the parentheses: `assert(...)`"
+      }
+    ],
+    "labels": [],
+    "message": "`assert` is a function: write `assert(...)`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    assert double(2) == 4",
+    "span": {
+      "end": {
+        "col": 26,
+        "line": 6
+      },
+      "start": {
+        "col": 5,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(",
+            "span": {
+              "end": {
+                "col": 11,
+                "line": 7
+              },
+              "start": {
+                "col": 10,
+                "line": 7
+              }
+            }
+          },
+          {
+            "replacement": ")",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 7
+              },
+              "start": {
+                "col": 20,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "add the parentheses: `print(...)`"
+      }
+    ],
+    "labels": [],
+    "message": "`print` is a function: write `print(...)`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    print \"checked\"",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 7
+      },
+      "start": {
+        "col": 5,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0005]: `assert` is a function: write `assert(...)`
+ --> case.gls:6:5
+  |
+6 |     assert double(2) == 4
+  |     ^^^^^^^^^^^^^^^^^^^^^
+  |
+  = fix: add the parentheses: `assert(...)`
+
+error[E0005]: `print` is a function: write `print(...)`
+ --> case.gls:7:5
+  |
+7 |     print "checked"
+  |     ^^^^^^^^^^^^^^^
+  |
+  = fix: add the parentheses: `print(...)`
+--- after certain fixes
+fn double(x: Int) -> Int {
+    x * 2
+}
+
+test "doubles" {
+    assert(double(2) == 4)
+    print("checked")
+}

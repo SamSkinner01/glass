@@ -1,0 +1,15 @@
+// Reads stdin (empty in the differential test, so both reads see end of input).
+use std.io
+
+fn main() uses io {
+    var n = 0
+    var going = true
+    while going {
+        match io.read_line() {
+            Some(line) => n += line.len(),
+            None => going = false,
+        }
+    }
+    print("read ${n} chars")
+    print("rest: [${io.read_all()}]")
+}

@@ -1,0 +1,10 @@
+{
+  "id": "sp_parse_duration",
+  "category": "string_parsing",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Parse \"1h30m\"-style durations into seconds, with positioned errors."
+}

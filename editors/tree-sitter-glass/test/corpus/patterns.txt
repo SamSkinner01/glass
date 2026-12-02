@@ -1,0 +1,291 @@
+================================================================================
+Literal patterns
+================================================================================
+
+fn f() {
+    match x {
+        42 => 1,
+        -1 => 2,
+        1.5 => 3,
+        "GET" => 4,
+        'a' => 5,
+        true => 6,
+        r"raw" => 7,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (integer_literal))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (negative_literal
+                  (integer_literal)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (float_literal))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (char_literal))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (boolean_literal))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (raw_string_literal))
+              value: (integer_literal))))))))
+
+================================================================================
+Binding, wildcard and tuple patterns
+================================================================================
+
+fn f() {
+    match pair {
+        (a, _) => a,
+        x => x,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (tuple_pattern
+                  (identifier)
+                  (wildcard_pattern)))
+              value: (identifier))
+            (match_arm
+              pattern: (match_pattern
+                (identifier))
+              value: (identifier))))))))
+
+================================================================================
+Option and Result patterns
+================================================================================
+
+fn f() {
+    match r {
+        Ok(Some(v)) => v,
+        Ok(None) => 0,
+        Err(e) => -1,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (variant_pattern
+                    type: (identifier)
+                    (identifier))))
+              value: (identifier))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (identifier)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (identifier)))
+              value: (unary_expression
+                operand: (integer_literal)))))))))
+
+================================================================================
+Variant patterns
+================================================================================
+
+fn f() {
+    match shape {
+        Shape.Circle(radius) => 1,
+        Shape.Rect(width: w, height: h) => 2,
+        Shape.Rect(width, ..) => 3,
+        Shape.Line(..) => 4,
+        Shape.Empty => 5,
+        Err(http.HttpError.Timeout) => 6,
+        Err(ConfigError.MissingKey(key)) => 7,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (scoped_identifier
+                    path: (identifier)
+                    name: (identifier))
+                  (identifier)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (scoped_identifier
+                    path: (identifier)
+                    name: (identifier))
+                  (field_pattern
+                    name: (field_identifier)
+                    pattern: (identifier))
+                  (field_pattern
+                    name: (field_identifier)
+                    pattern: (identifier))))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (scoped_identifier
+                    path: (identifier)
+                    name: (identifier))
+                  (identifier)
+                  (remaining_field_pattern)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (scoped_identifier
+                    path: (identifier)
+                    name: (identifier))
+                  (remaining_field_pattern)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (scoped_identifier
+                  path: (identifier)
+                  name: (identifier)))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (scoped_identifier
+                    path: (scoped_identifier
+                      path: (identifier)
+                      name: (identifier))
+                    name: (identifier))))
+              value: (integer_literal))
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (variant_pattern
+                    type: (scoped_identifier
+                      path: (identifier)
+                      name: (identifier))
+                    (identifier))))
+              value: (integer_literal))))))))
+
+================================================================================
+Or patterns and guards
+================================================================================
+
+fn f() {
+    match x {
+        1 | 2 | 3 => "small",
+        Shape.Circle(..) | Shape.Empty => "round",
+        n if n > 100 && n < 1000 => "big",
+        _ => "other",
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (or_pattern
+                  (or_pattern
+                    (integer_literal)
+                    (integer_literal))
+                  (integer_literal)))
+              value: (string_literal
+                (string_content)))
+            (match_arm
+              pattern: (match_pattern
+                (or_pattern
+                  (variant_pattern
+                    type: (scoped_identifier
+                      path: (identifier)
+                      name: (identifier))
+                    (remaining_field_pattern))
+                  (scoped_identifier
+                    path: (identifier)
+                    name: (identifier))))
+              value: (string_literal
+                (string_content)))
+            (match_arm
+              pattern: (match_pattern
+                (identifier)
+                guard: (binary_expression
+                  left: (binary_expression
+                    left: (identifier)
+                    right: (integer_literal))
+                  right: (binary_expression
+                    left: (identifier)
+                    right: (integer_literal))))
+              value: (string_literal
+                (string_content)))
+            (match_arm
+              pattern: (match_pattern
+                (wildcard_pattern))
+              value: (string_literal
+                (string_content)))))))))

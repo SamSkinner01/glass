@@ -1,0 +1,59 @@
+/// A document to index.
+pub struct Doc {
+    id: Int,
+    text: String,
+}
+
+/// Maps each word to the ids of the documents that contain it.
+pub fn build_index(docs: List[Doc]) -> Map[String, List[Int]] {
+    var index: Map[String, List[Int]] = [:]
+    for d in docs {
+        for w in words(d.text) {
+            index.update(
+                key: w,
+                default: [],
+                fn(ids) => if ids.contains(d.id) { ids } else { ids + [d.id] },
+            )
+        }
+    }
+    var sorted: Map[String, List[Int]] = [:]
+    for e in index.entries() {
+        sorted[e.key] = e.value.sorted()
+    }
+    sorted
+}
+
+/// Ids of the documents that contain every word of `query`, ascending.
+pub fn search(index: Map[String, List[Int]], query: String) -> List[Int] {
+    let terms = words(query)
+    if terms.is_empty() {
+        return []
+    }
+    var result = index.get(terms[0]).unwrap_or([])
+    for t in terms.skip(1) {
+        let ids = index.get(t).unwrap_or([])
+        result = result.filter(fn(id) => ids.contains(id))
+    }
+    result
+}
+
+fn words(text: String) -> List[String] {
+    var out: List[String] = []
+    var current = ""
+    for c in text.chars() {
+        if is_word_char(c) {
+            current = current + "${c.to_lower()}"
+        } else if !current.is_empty() {
+            out.push(current)
+            current = ""
+        }
+    }
+    if !current.is_empty() {
+        out.push(current)
+    }
+    out
+}
+
+fn is_word_char(c: Char) -> Bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}

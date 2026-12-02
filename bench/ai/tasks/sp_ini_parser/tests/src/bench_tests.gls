@@ -1,0 +1,116 @@
+use solution.{IniError, lookup, parse_ini}
+
+test "sections, keys and the unnamed section" {
+    let text = """
+        name = demo
+        [server]
+        host = example.com
+        port=8080
+        [ client ]
+        retries = 3
+        """
+    let expected = [
+        "": ["name": "demo"],
+        "server": ["host": "example.com", "port": "8080"],
+        "client": ["retries": "3"],
+    ]
+    assert(parse_ini(text) == Ok(expected))
+}
+
+test "comments, blank lines and surrounding whitespace" {
+    let text = "; top comment\n\n  # indented comment\n[a]\n  key   =   spaced value  \n\t\n"
+    assert(parse_ini(text) == Ok(["a": ["key": "spaced value"]]))
+}
+
+test "values are kept verbatim, except for surrounding quotes" {
+    let text = """
+        [q]
+        motd = "  hello # world  "
+        empty = ""
+        one = "
+        mixed = "a" b
+        path = /tmp ; not a comment
+        url = a=b
+        """
+    let expected = [
+        "q": [
+            "motd": "  hello # world  ",
+            "empty": "",
+            "one": "\"",
+            "mixed": "\"a\" b",
+            "path": "/tmp ; not a comment",
+            "url": "a=b",
+        ],
+    ]
+    assert(parse_ini(text) == Ok(expected))
+}
+
+test "repeated keys replace, repeated sections merge" {
+    let text = "[a]\nx=1\n[b]\ny=2\n[a]\nx=3\nz=4\n"
+    assert(parse_ini(text) == Ok(["a": ["x": "3", "z": "4"], "b": ["y": "2"]]))
+}
+
+test "empty sections are kept, the unnamed one only when it has keys" {
+    assert(parse_ini("[empty]\n[a]\nk=v") == Ok(["empty": [:], "a": ["k": "v"]]))
+    let none: Map[String, Map[String, String]] = [:]
+    assert(parse_ini("") == Ok(none))
+    assert(parse_ini("; only a comment\n\n") == Ok(none))
+}
+
+test "windows line endings" {
+    assert(
+        parse_ini("a=1\r\nb=2\r\n[s]\r\nc = 3\r\n") == Ok(["": ["a": "1", "b": "2"], "s": ["c": "3"]]),
+    )
+}
+
+test "names are case-sensitive and may contain spaces" {
+    assert(parse_ini("[A]\nKey=1\n[a]\nkey=2") == Ok(["A": ["Key": "1"], "a": ["key": "2"]]))
+    assert(parse_ini("[server one]\nhost name = x") == Ok(["server one": ["host name": "x"]]))
+}
+
+test "section header errors" {
+    assert(parse_ini("[a\nk=v") == Err(IniError.BadSection(line: 1)))
+    assert(parse_ini("[]") == Err(IniError.BadSection(line: 1)))
+    assert(parse_ini("[  ]") == Err(IniError.BadSection(line: 1)))
+    assert(parse_ini("[a]\nk=v\n[b]]x") == Err(IniError.BadSection(line: 3)))
+    assert(parse_ini("[a]\n\n\n[b") == Err(IniError.BadSection(line: 4)))
+}
+
+test "key errors" {
+    assert(parse_ini("k=v\njust words") == Err(IniError.MissingEquals(line: 2)))
+    assert(parse_ini("x]") == Err(IniError.MissingEquals(line: 1)))
+    assert(parse_ini("  = v") == Err(IniError.EmptyKey(line: 1)))
+}
+
+test "the first error wins" {
+    assert(parse_ini("ok=1\n=x\n[bad") == Err(IniError.EmptyKey(line: 2)))
+}
+
+test "lookup" {
+    let ini = parse_ini("top=1\n[s]\nk=v").expect("valid INI")
+    assert(lookup(ini, section: "s", key: "k") == Some("v"))
+    assert(lookup(ini, section: "", key: "top") == Some("1"))
+    assert(lookup(ini, section: "s", key: "top") == None)
+    assert(lookup(ini, section: "missing", key: "k") == None)
+}
+
+test "every generated key is found" for sections: Int in 0..8, keys: Int in 0..8 {
+    var text = ""
+    for s in 0..sections {
+        text = text + "[s${s}]\n"
+        for k in 0..keys {
+            text = text + "  k${k} = ${s * 100 + k}  \n"
+        }
+    }
+    let ini = parse_ini(text).expect("generated INI is valid")
+    assert(ini.len() == sections)
+    for s in 0..sections {
+        for k in 0..keys {
+            assert(lookup(ini, section: "s${s}", key: "k${k}") == Some("${s * 100 + k}"))
+        }
+    }
+}
+
+test "quoted values come back unchanged" for value: String requires !value.contains("\n") {
+    assert(parse_ini("k = \"" + value + "\"") == Ok(["": ["k": value]]))
+}

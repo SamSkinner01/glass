@@ -1,0 +1,12 @@
+/// The greeting `main` prints.
+fn greeting(name: String) -> String {
+    "Hello, ${name}!"
+}
+
+fn main() uses io {
+    print(greeting("world"))
+}
+
+test "greeting includes the name" {
+    assert(greeting("Ada") == "Hello, Ada!")
+}

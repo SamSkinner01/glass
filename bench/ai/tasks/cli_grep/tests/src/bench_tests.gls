@@ -1,0 +1,76 @@
+use main.{run}
+
+fn log() -> String {
+    "error: disk full\nwarning: cpu hot\nERROR: fan stopped\ninfo: all good\nerror: retrying\n"
+}
+
+test "matching lines in order" {
+    assert(run(["error"], input: log()) == Ok("error: disk full\nerror: retrying"))
+}
+
+test "ignore case" {
+    let got = run(["--ignore-case", "error"], input: log())
+    assert(got == Ok("error: disk full\nERROR: fan stopped\nerror: retrying"))
+}
+
+test "line numbers, with flags after the pattern" {
+    assert(
+        run(["error", "--line-number"], input: log()) == Ok("1:error: disk full\n5:error: retrying"),
+    )
+}
+
+test "invert match" {
+    let got = run(["--invert-match", "--ignore-case", "error"], input: log())
+    assert(got == Ok("warning: cpu hot\ninfo: all good"))
+    let numbered = run(["--line-number", "--invert-match", "r"], input: log())
+    assert(numbered == Ok("3:ERROR: fan stopped\n4:info: all good"))
+}
+
+test "count wins over line numbers" {
+    assert(run(["--count", "--ignore-case", "error"], input: log()) == Ok("3"))
+    assert(run(["--count", "--line-number", "zzz"], input: log()) == Ok("0"))
+}
+
+test "nothing selected prints nothing" {
+    assert(run(["zzz"], input: log()) == Ok(""))
+    assert(run(["x"], input: "") == Ok(""))
+    assert(run(["--invert-match", "x"], input: "") == Ok(""))
+    assert(run(["--count", "x"], input: "") == Ok("0"))
+}
+
+test "a final newline doesn't make an extra line" {
+    assert(run(["--count", ""], input: "a\nb\n") == Ok("2"))
+    assert(run(["--count", ""], input: "a\nb") == Ok("2"))
+    assert(run(["--count", ""], input: "a\n\nb") == Ok("3"))
+    assert(run(["--line-number", ""], input: "a\n\nb\n") == Ok("1:a\n2:\n3:b"))
+}
+
+test "regular expressions" {
+    assert(run([r"^\d+$"], input: "12\nab\n3x\n007\n") == Ok("12\n007"))
+    assert(run([r"^[A-Z]{2}-\d"], input: "AB-1\nab-2\nXYZ-3\nCD-x\nEF-9z\n") == Ok("AB-1\nEF-9z"))
+    assert(run(["fo+|ba[rz]"], input: "f\nfoo\nbar\nbaq\nbaz\n") == Ok("foo\nbar\nbaz"))
+    assert(run([r"\bcat\b"], input: "cat\nconcat\nthe cat sat\ncats\n") == Ok("cat\nthe cat sat"))
+}
+
+test "usage errors" {
+    let none: List[String] = []
+    assert(run(none, input: "x").is_err())
+    assert(run(["a", "b"], input: "x").is_err())
+    assert(run(["--colour", "a"], input: "x").is_err())
+    assert(run(["-i", "a"], input: "x").is_err())
+}
+
+test "invalid patterns are errors" {
+    assert(run(["("], input: "x").is_err())
+    assert(run(["[z-a]"], input: "x").is_err())
+    assert(run(["*abc"], input: "x").is_err())
+}
+
+test "every line is selected either way, and the empty pattern selects all" for text: String {
+    let pieces = text.split("\n")
+    let lines = if pieces.last() == Some("") { pieces.len() - 1 } else { pieces.len() }
+    let matched = run(["--count", "a"], input: text).expect("a valid command")
+    let inverted = run(["--count", "--invert-match", "a"], input: text).expect("a valid command")
+    assert(matched.parse_int().expect("a count") + inverted.parse_int().expect("a count") == lines)
+    assert(run(["--count", ""], input: text) == Ok("${lines}"))
+}

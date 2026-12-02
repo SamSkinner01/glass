@@ -1,0 +1,136 @@
+use std.fs
+use solution.{Changes, EnvError, apply_updates}
+
+fn write(path: String, text: String) uses fs {
+    fs.write_text(path: path, text: text).expect("the test directory is writable")
+}
+
+fn read(path: String) -> String uses fs {
+    fs.read_text(path).expect("the file exists")
+}
+
+fn changes(added: List[String], changed: List[String], removed: List[String]) -> Changes {
+    Changes { added, changed, removed }
+}
+
+fn no_changes() -> Changes {
+    Changes { added: [], changed: [], removed: [] }
+}
+
+test "set, add and remove" {
+    write(path: "basic.env", text: "# app settings\nHOST=localhost\nPORT=8080\n\nDEBUG=true\n")
+    let updates = [
+        ("PORT", Some("9090")),
+        ("NAME", Some("demo")),
+        ("DEBUG", None),
+        ("HOST", Some("localhost")),
+    ]
+    let got = apply_updates("basic.env", updates: updates)
+    assert(got == Ok(changes(added: ["NAME"], changed: ["PORT"], removed: ["DEBUG"])))
+    assert(read("basic.env") == "# app settings\nHOST=localhost\nPORT=9090\n\nNAME=demo\n")
+}
+
+test "new keys are appended in update order" {
+    write(path: "append.env", text: "A=1\n")
+    let got = apply_updates(
+        "append.env",
+        updates: [("C", Some("3")), ("B", Some("2")), ("EMPTY", Some(""))],
+    )
+    assert(got == Ok(changes(added: ["C", "B", "EMPTY"], changed: [], removed: [])))
+    assert(read("append.env") == "A=1\nC=3\nB=2\nEMPTY=\n")
+}
+
+test "comments and blank lines are kept" {
+    write(
+        path: "comments.env",
+        text: "  # indented comment\n#A=commented out\n\t\nA=1\n   \n# end\n",
+    )
+    let got = apply_updates("comments.env", updates: [("A", Some("2")), ("MISSING", None)])
+    assert(got == Ok(changes(added: [], changed: ["A"], removed: [])))
+    assert(read("comments.env") == "  # indented comment\n#A=commented out\n\t\nA=2\n   \n# end\n")
+}
+
+test "duplicate keys" {
+    write(path: "dupes.env", text: "A=1\nB=2\nA=3\n")
+    assert(
+        apply_updates("dupes.env", updates: [("A", Some("9"))]) ==
+            Ok(changes(added: [], changed: ["A"], removed: [])),
+    )
+    assert(read("dupes.env") == "A=9\nB=2\nA=3\n")
+    assert(apply_updates("dupes.env", updates: [("A", Some("9"))]) == Ok(no_changes()))
+    assert(
+        apply_updates("dupes.env", updates: [("A", None)]) ==
+            Ok(changes(added: [], changed: [], removed: ["A"])),
+    )
+    assert(read("dupes.env") == "B=2\n")
+}
+
+test "keys are trimmed and values kept exactly" {
+    write(path: "trim.env", text: "  NAME = Ada\nURL=postgres://u:p@h/db?x=1\n")
+    let first = apply_updates(
+        "trim.env",
+        updates: [("URL", Some("postgres://h/db?y=2")), ("NAME", Some(" Ada"))],
+    )
+    assert(first == Ok(changes(added: [], changed: ["URL"], removed: [])))
+    assert(read("trim.env") == "  NAME = Ada\nURL=postgres://h/db?y=2\n")
+    let second = apply_updates("trim.env", updates: [("NAME", Some("Ada"))])
+    assert(second == Ok(changes(added: [], changed: ["NAME"], removed: [])))
+    assert(read("trim.env") == "NAME=Ada\nURL=postgres://h/db?y=2\n")
+}
+
+test "keys are case-sensitive" {
+    write(path: "case.env", text: "key=lower\n")
+    let got = apply_updates("case.env", updates: [("KEY", Some("upper"))])
+    assert(got == Ok(changes(added: ["KEY"], changed: [], removed: [])))
+    assert(read("case.env") == "key=lower\nKEY=upper\n")
+}
+
+test "the file always ends with a newline" {
+    let nothing: List[(String, Option[String])] = []
+    write(path: "no_newline.env", text: "A=1")
+    assert(apply_updates("no_newline.env", updates: nothing) == Ok(no_changes()))
+    assert(read("no_newline.env") == "A=1\n")
+    write(path: "empty.env", text: "")
+    assert(apply_updates("empty.env", updates: nothing) == Ok(no_changes()))
+    assert(read("empty.env") == "")
+    assert(
+        apply_updates("empty.env", updates: [("A", Some("1"))]) ==
+            Ok(changes(added: ["A"], changed: [], removed: [])),
+    )
+    assert(read("empty.env") == "A=1\n")
+}
+
+test "malformed lines are reported and nothing is written" {
+    let cases = [
+        ("A=1\nnot an entry\n", 2),
+        ("=value\n", 1),
+        ("A=1\n   = x\n", 2),
+        ("# ok\n\nB\n", 3),
+    ]
+    for (i, case) in cases.enumerate() {
+        let path = "malformed${i}.env"
+        write(path: path, text: case.0)
+        assert(
+            apply_updates(path, updates: [("A", Some("2"))]) == Err(EnvError.Malformed(line: case.1)),
+        )
+        assert(read(path) == case.0)
+    }
+}
+
+test "a missing file" {
+    let got = apply_updates("missing.env", updates: [("A", Some("1"))])
+    assert(got == Err(EnvError.Unreadable(path: "missing.env")))
+    assert(!fs.exists("missing.env"))
+}
+
+test "applying the same updates twice changes nothing the second time" for a: Int in 0..100, b: Int in 0..100 {
+    write(path: "twice.env", text: "# settings\nA=0\nB=1\n\nC=2\n")
+    let updates = [("A", Some("${a}")), ("B", None), ("D", Some("${b}"))]
+    let first = apply_updates("twice.env", updates: updates).expect("the file is well-formed")
+    assert(first.removed == ["B"])
+    assert(first.added == ["D"])
+    let after_first = read("twice.env")
+    assert(after_first == "# settings\nA=${a}\n\nC=2\nD=${b}\n")
+    assert(apply_updates("twice.env", updates: updates) == Ok(no_changes()))
+    assert(read("twice.env") == after_first)
+}

@@ -1,0 +1,22 @@
+/// The integers from `start` to `end`, both included.
+pub struct Interval
+    requires start <= end
+{
+    start: Int,
+    end: Int,
+}
+
+/// The fewest intervals covering exactly the same integers, sorted by start.
+pub fn merge(intervals: List[Interval]) -> List[Interval] {
+    var out: List[Interval] = []
+    for iv in intervals.sorted_by(fn(i) => (i.start, i.end)) {
+        match out.last() {
+            Some(prev) if iv.start <= prev.end + 1 => {
+                let _ = out.pop()
+                out.push(Interval { start: prev.start, end: prev.end.max(iv.end) })
+            },
+            _ => out.push(iv),
+        }
+    }
+    out
+}

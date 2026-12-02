@@ -1,0 +1,24 @@
+// Word frequency: split text from stdin into words, count them in a map, print the top 10.
+use std.io
+
+fn main() uses io {
+    var counts: Map[String, Int] = [:]
+    var total = 0
+    var going = true
+    while going {
+        match io.read_line() {
+            Some(line) => {
+                for word in line.to_lower().split_whitespace() {
+                    counts[word] = counts.get(word).unwrap_or(0) + 1
+                    total += 1
+                }
+            },
+            None => going = false,
+        }
+    }
+    let top = counts.entries().sorted_by(fn(e) => (-e.value, e.key)).take(10)
+    print("${total} words, ${counts.len()} distinct")
+    for e in top {
+        print("${e.key}: ${e.value}")
+    }
+}

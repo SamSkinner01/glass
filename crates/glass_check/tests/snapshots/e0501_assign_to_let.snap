@@ -1,0 +1,68 @@
+--- source
+fn count(xs: List[Int]) -> Int {
+    let n = 0
+    for x in xs {
+        n += x
+    }
+    n
+}
+--- diagnostics
+[
+  {
+    "code": "E0501",
+    "explain": "glass explain E0501",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "var",
+            "span": {
+              "end": {
+                "col": 8,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "declare it with `var`"
+      }
+    ],
+    "labels": [],
+    "message": "can't assign to `n`: it was declared with `let`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        n += x",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 4
+      },
+      "start": {
+        "col": 9,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0501]: can't assign to `n`: it was declared with `let`
+ --> case.gls:4:9
+  |
+4 |         n += x
+  |         ^
+  |
+  = fix: declare it with `var`
+--- after certain fixes
+fn count(xs: List[Int]) -> Int {
+    var n = 0
+    for x in xs {
+        n += x
+    }
+    n
+}

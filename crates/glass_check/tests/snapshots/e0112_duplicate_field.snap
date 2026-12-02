@@ -1,0 +1,41 @@
+--- source
+struct Point {
+    x: Int,
+    x: Int,
+}
+--- diagnostics
+[
+  {
+    "code": "E0112",
+    "explain": "glass explain E0112",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "field `x` is declared twice",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    x: Int,",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0112]: field `x` is declared twice
+ --> case.gls:3:5
+  |
+3 |     x: Int,
+  |     ^
+  |
+--- after certain fixes
+struct Point {
+    x: Int,
+    x: Int,
+}

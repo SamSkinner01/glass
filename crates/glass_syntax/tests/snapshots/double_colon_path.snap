@@ -1,0 +1,52 @@
+--- source
+fn f() -> Shape {
+    Shape::Circle(radius: 1.0)
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": ".",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 2
+              },
+              "start": {
+                "col": 10,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "replace `::` with `.`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass uses `.` as its only path separator, not `::`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    Shape::Circle(radius: 1.0)",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 2
+      },
+      "start": {
+        "col": 10,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Shape {
+    Shape.Circle(radius: 1.0)
+}

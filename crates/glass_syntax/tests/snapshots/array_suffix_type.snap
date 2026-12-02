@@ -1,0 +1,52 @@
+--- source
+fn f(xs: Int[]) -> Int {
+    xs.len()
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "List[Int]",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 1
+              },
+              "start": {
+                "col": 10,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "write `List[Int]`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass writes a list type as `List[T]`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(xs: Int[]) -> Int {",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 1
+      },
+      "start": {
+        "col": 10,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(xs: List[Int]) -> Int {
+    xs.len()
+}

@@ -1,0 +1,64 @@
+use solution.{RegionTotal, Sale, totals_by_region}
+
+/// Deterministic pseudo-random sales for property tests.
+fn sales_from_seed(seed: Int, count: Int) -> List[Sale] {
+    let regions = ["north", "south", "east", "west", ""]
+    var state = seed
+    var out: List[Sale] = []
+    while out.len() < count {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let r = (state >> 33) & 0xFFFFFF
+        out.push(Sale { region: regions[r % 5], product: "p${r % 3}", cents: r % 2001 - 1000 })
+    }
+    out
+}
+
+test "groups, sums and sorts" {
+    let sales = [
+        Sale { region: "north", product: "tea", cents: 1250 },
+        Sale { region: "south", product: "coffee", cents: 800 },
+        Sale { region: "north", product: "cake", cents: 300 },
+        Sale { region: "east", product: "tea", cents: 1550 },
+        Sale { region: "south", product: "tea", cents: -200 },
+        Sale { region: "west", product: "cake", cents: 1550 },
+    ]
+    let expected = [
+        RegionTotal { region: "east", total_cents: 1550, sales: 1 },
+        RegionTotal { region: "north", total_cents: 1550, sales: 2 },
+        RegionTotal { region: "west", total_cents: 1550, sales: 1 },
+        RegionTotal { region: "south", total_cents: 600, sales: 2 },
+    ]
+    assert(totals_by_region(sales) == expected)
+}
+
+test "refunds count, and totals can be zero or negative" {
+    let sales = [
+        Sale { region: "b", product: "x", cents: 100 },
+        Sale { region: "central", product: "x", cents: -500 },
+        Sale { region: "b", product: "y", cents: -100 },
+        Sale { region: "a", product: "z", cents: 0 },
+    ]
+    let expected = [
+        RegionTotal { region: "a", total_cents: 0, sales: 1 },
+        RegionTotal { region: "b", total_cents: 0, sales: 2 },
+        RegionTotal { region: "central", total_cents: -500, sales: 1 },
+    ]
+    assert(totals_by_region(sales) == expected)
+}
+
+test "empty input and the empty region" {
+    let none: List[Sale] = []
+    let no_totals: List[RegionTotal] = []
+    assert(totals_by_region(none) == no_totals)
+    let one = [Sale { region: "", product: "", cents: 7 }]
+    assert(totals_by_region(one) == [RegionTotal { region: "", total_cents: 7, sales: 1 }])
+}
+
+test "totals add up and come out sorted" for seed: Int in 0..1_000_000, count: Int in 0..60 {
+    let sales = sales_from_seed(seed: seed, count: count)
+    let got = totals_by_region(sales)
+    assert(got.map(fn(t) => t.total_cents).sum() == sales.map(fn(s) => s.cents).sum())
+    assert(got.map(fn(t) => t.sales).sum() == sales.len())
+    assert(got == got.sorted_by(fn(t) => (-t.total_cents, t.region)))
+    assert(got.map(fn(t) => t.region).unique().len() == got.len())
+}

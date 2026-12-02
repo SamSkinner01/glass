@@ -1,0 +1,220 @@
+{
+  "name": "glass",
+  "displayName": "Glass",
+  "description": "Glass language support: highlighting, diagnostics, completion, hover, inlay hints, formatting and test lenses through `glass lsp`.",
+  "version": "0.1.0",
+  "publisher": "glass-lang",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters",
+    "Snippets"
+  ],
+  "keywords": [
+    "glass",
+    "gls",
+    "lsp"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/glass.toml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "glass",
+        "aliases": [
+          "Glass",
+          "glass"
+        ],
+        "extensions": [
+          ".gls"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "glass",
+        "scopeName": "source.glass",
+        "path": "./syntaxes/glass.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.glass.codeblock",
+        "path": "./syntaxes/glass.markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.glass": "glass"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "glass",
+        "path": "./snippets/glass.json"
+      }
+    ],
+    "configuration": {
+      "title": "Glass",
+      "properties": {
+        "glass.serverPath": {
+          "type": "string",
+          "default": "glass",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `glass` executable. The extension starts the language server with `<serverPath> lsp`. A relative path containing a `/` is resolved against the first workspace folder; `~` is expanded."
+        },
+        "glass.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Older name for `#glass.serverPath#`, used when that setting is left at its default.",
+          "markdownDeprecationMessage": "Use `#glass.serverPath#` instead."
+        },
+        "glass.serverArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Extra arguments passed after `glass lsp`."
+        },
+        "glass.inlayHints.types": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show inferred types after `let` and `var` bindings without an annotation."
+        },
+        "glass.inlayHints.lambdaParameterTypes": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show inferred types of lambda parameters, as in `fn(x: Int) => ...`."
+        },
+        "glass.codeLens.runTest": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a **Run test** link above each `test` block."
+        },
+        "glass.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "markdownDescription": "Log the messages between VS Code and `glass lsp` to the **Glass Language Server** output."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[glass]": {
+        "editor.formatOnSave": true,
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
+    "semanticTokenModifiers": [
+      {
+        "id": "effectful",
+        "description": "A call or reference to a function that performs effects (I/O, files, network, clock, ...)."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "glass",
+        "scopes": {
+          "function.effectful": [
+            "entity.name.function.call.effectful.glass"
+          ],
+          "method.effectful": [
+            "entity.name.function.call.effectful.glass"
+          ]
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "glass.restartServer",
+        "title": "Restart Language Server",
+        "category": "Glass"
+      },
+      {
+        "command": "glass.showOutput",
+        "title": "Show Language Server Output",
+        "category": "Glass"
+      },
+      {
+        "command": "glass.runTest",
+        "title": "Run Test at Cursor",
+        "category": "Glass",
+        "enablement": "editorLangId == glass"
+      },
+      {
+        "command": "glass.runFileTests",
+        "title": "Run Tests in File",
+        "category": "Glass",
+        "enablement": "editorLangId == glass"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "glass.runTest",
+          "when": "editorLangId == glass"
+        },
+        {
+          "command": "glass.runFileTests",
+          "when": "editorLangId == glass"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "glass",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The glass subcommand, such as `test` or `check`."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments after the subcommand."
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "check-grammar": "node scripts/check-grammar.js",
+    "test": "npm run compile && npm run check-grammar",
+    "check-vsix": "node scripts/check-vsix.js",
+    "package": "vsce package --skip-license --allow-missing-repository"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "@types/vscode": "~1.91.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "~5.9.3",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.0"
+  }
+}

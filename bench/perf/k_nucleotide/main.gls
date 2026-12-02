@@ -1,0 +1,50 @@
+// k-nucleotide (Benchmarks Game): read the THREE sequence of a FASTA file from stdin, count
+// every k-mer in a Map[String, Int], print the 1- and 2-mer frequencies and five counts.
+use std.io
+
+fn frequencies(seq: String, k: Int) -> Map[String, Int] {
+    var counts: Map[String, Int] = [:]
+    for i in 0..seq.len() - k + 1 {
+        let key = seq.slice(start: i, end: i + k)
+        counts[key] = counts.get(key).unwrap_or(0) + 1
+    }
+    counts
+}
+
+fn print_frequencies(seq: String, k: Int) uses io {
+    let counts = frequencies(seq, k: k)
+    let total = (seq.len() - k + 1).to_float()
+    for e in counts.entries().sorted_by(fn(e) => (-e.value, e.key)) {
+        print("${e.key} ${(100.0 * e.value.to_float() / total).to_fixed(3)}")
+    }
+    print("")
+}
+
+fn print_count(seq: String, fragment: String) uses io {
+    let counts = frequencies(seq, k: fragment.len())
+    print("${counts.get(fragment).unwrap_or(0)}\t${fragment}")
+}
+
+fn main() uses io {
+    var parts: List[String] = []
+    var in_three = false
+    var going = true
+    while going {
+        match io.read_line() {
+            Some(line) => {
+                if in_three {
+                    parts.push(line)
+                } else if line.starts_with(">THREE") {
+                    in_three = true
+                }
+            },
+            None => going = false,
+        }
+    }
+    let seq = parts.join("").to_upper()
+    print_frequencies(seq, k: 1)
+    print_frequencies(seq, k: 2)
+    for fragment in ["GGT", "GGTA", "GGTATT", "GGTATTTTAATT", "GGTATTTTAATTTATAGT"] {
+        print_count(seq: seq, fragment: fragment)
+    }
+}

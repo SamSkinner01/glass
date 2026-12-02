@@ -1,0 +1,54 @@
+--- source
+enum Shape {
+    Circle(Float),
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "value: Float",
+            "span": {
+              "end": {
+                "col": 17,
+                "line": 2
+              },
+              "start": {
+                "col": 12,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "name the field"
+      }
+    ],
+    "labels": [],
+    "message": "enum payload fields are named in Glass",
+    "notes": [
+      "patterns and constructors use the field names: `Shape.Circle(radius: 1.0)`"
+    ],
+    "severity": "error",
+    "snippet": "    Circle(Float),",
+    "span": {
+      "end": {
+        "col": 17,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+enum Shape {
+    Circle(Float),
+}

@@ -1,0 +1,42 @@
+--- source
+fn f() -> String {
+    "abc
+}
+--- diagnostics
+[
+  {
+    "code": "E0002",
+    "explain": "glass explain E0002",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "unterminated string",
+    "notes": [
+      "strings can't span lines: use `\\n`, or a `\"\"\"` string"
+    ],
+    "severity": "error",
+    "snippet": "    \"abc",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0002]: unterminated string
+ --> case.gls:2:5
+  |
+2 |     "abc
+  |     ^^^^
+  |
+  = note: strings can't span lines: use `\n`, or a `"""` string
+--- after certain fixes
+fn f() -> String {
+    "abc
+}

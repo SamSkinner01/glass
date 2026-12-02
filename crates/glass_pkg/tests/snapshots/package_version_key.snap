@@ -1,0 +1,66 @@
+--- source
+[package]
+name = "app"
+version = "0.1.0"
+language = "0.1"
+--- human
+error[E0901]: packages have no version
+ --> glass.toml:3:1
+  |
+3 | version = "0.1.0"
+  | ^^^^^^^
+  |
+  = note: Glass has no registry: dependents pin a full commit hash, so a version number would never be read
+  = note: `[package]` has exactly two keys: `name` and `language`
+  = fix: remove `version`
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 4
+              },
+              "start": {
+                "col": 1,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "remove `version`"
+      }
+    ],
+    "labels": [],
+    "message": "packages have no version",
+    "notes": [
+      "Glass has no registry: dependents pin a full commit hash, so a version number would never be read",
+      "`[package]` has exactly two keys: `name` and `language`"
+    ],
+    "severity": "error",
+    "snippet": "version = \"0.1.0\"",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 3
+      },
+      "start": {
+        "col": 1,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"

@@ -1,0 +1,113 @@
+use solution.{PivotRow, Row, dollars, pivot, to_csv}
+
+fn sample() -> List[Row] {
+    [
+        Row { date: "2026-03-02", category: "food", cents: 1250 },
+        Row { date: "2026-03-01", category: "rent", cents: 90000 },
+        Row { date: "2026-03-02", category: "fun", cents: 2000 },
+        Row { date: "2026-03-01", category: "food", cents: 830 },
+        Row { date: "2026-03-02", category: "food", cents: -250 },
+        Row { date: "2026-02-28", category: "travel", cents: 15000 },
+    ]
+}
+
+/// Deterministic pseudo-random rows for property tests.
+fn rows_from_seed(seed: Int, count: Int) -> List[Row] {
+    let dates = ["2026-01-03", "2025-12-31", "2026-01-01", "2026-01-02"]
+    let cats = ["food", "rent", "fun", "Food", ""]
+    var state = seed
+    var out: List[Row] = []
+    while out.len() < count {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let r = (state >> 33) & 0xFFFFFF
+        out.push(Row { date: dates[r % 4], category: cats[r / 4 % 5], cents: r % 100_001 - 50_000 })
+    }
+    out
+}
+
+test "one line per date, then totals" {
+    let expected = [
+        PivotRow { label: "2026-02-28", amounts: [0, 0, 15000], total: 15000 },
+        PivotRow { label: "2026-03-01", amounts: [830, 90000, 0], total: 90830 },
+        PivotRow { label: "2026-03-02", amounts: [1000, 0, 2000], total: 3000 },
+        PivotRow { label: "TOTAL", amounts: [1830, 90000, 17000], total: 108830 },
+    ]
+    assert(pivot(sample(), categories: ["food", "rent"]) == expected)
+}
+
+test "with no categories everything is other" {
+    let none: List[String] = []
+    let expected = [
+        PivotRow { label: "2026-02-28", amounts: [15000], total: 15000 },
+        PivotRow { label: "2026-03-01", amounts: [90830], total: 90830 },
+        PivotRow { label: "2026-03-02", amounts: [3000], total: 3000 },
+        PivotRow { label: "TOTAL", amounts: [108830], total: 108830 },
+    ]
+    assert(pivot(sample(), categories: none) == expected)
+}
+
+test "empty input still has a TOTAL line" {
+    let none: List[Row] = []
+    assert(
+        pivot(none, categories: ["a", "b"]) == [PivotRow { label: "TOTAL", amounts: [0, 0, 0], total: 0 }],
+    )
+}
+
+test "category names match exactly" {
+    let rows = [Row { date: "2026-01-01", category: "Food", cents: 5 }]
+    let expected = [
+        PivotRow { label: "2026-01-01", amounts: [0, 5], total: 5 },
+        PivotRow { label: "TOTAL", amounts: [0, 5], total: 5 },
+    ]
+    assert(pivot(rows, categories: ["food"]) == expected)
+}
+
+test "dollars" {
+    assert(dollars(0) == "0.00")
+    assert(dollars(5) == "0.05")
+    assert(dollars(-5) == "-0.05")
+    assert(dollars(99) == "0.99")
+    assert(dollars(1234) == "12.34")
+    assert(dollars(-100) == "-1.00")
+    assert(dollars(100000) == "1000.00")
+    assert(dollars(-1234567) == "-12345.67")
+}
+
+test "csv output" {
+    let categories = ["food", "rent"]
+    let expected = [
+        "date,food,rent,other,total",
+        "2026-02-28,0.00,0.00,150.00,150.00",
+        "2026-03-01,8.30,900.00,0.00,908.30",
+        "2026-03-02,10.00,0.00,20.00,30.00",
+        "TOTAL,18.30,900.00,170.00,1088.30",
+    ]
+    assert(
+        to_csv(pivot(sample(), categories: categories), categories: categories) == expected.join("\n"),
+    )
+    let none: List[String] = []
+    let no_rows: List[Row] = []
+    assert(
+        to_csv(pivot(no_rows, categories: none), categories: none) == "date,other,total\nTOTAL,0.00,0.00",
+    )
+}
+
+test "lines add up" for seed: Int in 0..1_000_000, count: Int in 0..40 {
+    let rows = rows_from_seed(seed: seed, count: count)
+    let categories = ["rent", "food"]
+    let table = pivot(rows, categories: categories)
+    let last = table[table.len() - 1]
+    let dates = table.take(table.len() - 1)
+    assert(last.label == "TOTAL")
+    assert(last.total == rows.map(fn(r) => r.cents).sum())
+    assert(dates.map(fn(p) => p.label) == rows.map(fn(r) => r.date).unique().sorted())
+    for row in table {
+        assert(row.amounts.len() == 3)
+        assert(row.total == row.amounts.sum())
+    }
+    for i in 0..3 {
+        assert(last.amounts[i] == dates.map(fn(p) => p.amounts[i]).sum())
+    }
+    let rent = rows.filter(fn(r) => r.category == "rent").map(fn(r) => r.cents).sum()
+    assert(last.amounts[0] == rent)
+}

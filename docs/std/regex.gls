@@ -1,0 +1,75 @@
+// std.regex. RE2 syntax: linear time, no backreferences. Use raw strings: regex.new(r"\d+").
+/// One match: the matched `text` and its `start` and `end` character positions (`end` excluded).
+///
+/// ```
+/// let re = regex.new(r"\d+").expect("valid pattern")
+/// let m = re.find("ab123").expect("has digits")
+/// assert(m.text == "123")
+/// assert(m.start == 2)
+/// assert(m.end == 5)
+/// ```
+struct Match { text: String, start: Int, end: Int }   // character positions
+/// A pattern that doesn't compile, with the pattern and what is wrong.
+///
+/// ```
+/// match regex.new("(") {
+///     Ok(_) => assert(false),
+///     Err(regex.RegexError.Invalid(pattern, detail: _)) => assert(pattern == "("),
+/// }
+/// ```
+enum RegexError { Invalid(pattern: String, detail: String) }
+/// Compiles a pattern in RE2 syntax (linear time, no backreferences). Write patterns as raw strings: `r"\d+"`. Fails with `RegexError.Invalid`.
+///
+/// ```
+/// assert(regex.new(r"\d+").is_ok())
+/// assert(regex.new("[").is_err())
+/// ```
+fn new(pattern: String) -> Result[Regex, RegexError]
+impl Regex {
+    /// True when the pattern matches anywhere in `text`.
+    ///
+    /// ```
+    /// let re = regex.new(r"^\d+$").expect("valid pattern")
+    /// assert(re.is_match("123"))
+    /// assert(!re.is_match("12a"))
+    /// ```
+    fn is_match(self, text: String) -> Bool
+    /// The first match, or `None`.
+    ///
+    /// ```
+    /// let re = regex.new(r"[a-z]+").expect("valid pattern")
+    /// assert(re.find("42 abc def").map(fn(m) => m.text) == Some("abc"))
+    /// assert(re.find("42") == None)
+    /// ```
+    fn find(self, text: String) -> Option[Match]
+    /// The text of every non-overlapping match, left to right.
+    ///
+    /// ```
+    /// let re = regex.new(r"\d+").expect("valid pattern")
+    /// assert(re.find_all("a1 b22 c333") == ["1", "22", "333"])
+    /// ```
+    fn find_all(self, text: String) -> List[String]
+    /// The first match's groups: element 0 is the whole match and later elements are the groups (`""` for a group that didn't take part). `None` when nothing matches.
+    ///
+    /// ```
+    /// let re = regex.new(r"(\w+)@(\w+)").expect("valid pattern")
+    /// assert(re.captures("mail ada@example now") == Some(["ada@example", "ada", "example"]))
+    /// assert(re.captures("nothing") == None)
+    /// ```
+    fn captures(self, text: String) -> Option[List[String]]   // [0] is the whole match; "" for an unmatched group
+    /// Replaces every match with `with`, in which `$1` stands for group 1, and so on.
+    ///
+    /// ```
+    /// let re = regex.new(r"(\d+)-(\d+)").expect("valid pattern")
+    /// assert(re.replace_all(text: "10-20 and 3-4", with: "$2-$1") == "20-10 and 4-3")
+    /// ```
+    fn replace_all(self, text: String, with: String) -> String   // `$1` in `with` is group 1
+    /// Splits `text` around every match.
+    ///
+    /// ```
+    /// let re = regex.new(r"\s*,\s*").expect("valid pattern")
+    /// assert(re.split("a , b,c") == ["a", "b", "c"])
+    /// ```
+    fn split(self, text: String) -> List[String]
+}
+

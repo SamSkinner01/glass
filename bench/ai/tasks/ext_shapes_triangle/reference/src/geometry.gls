@@ -1,0 +1,32 @@
+use std.math
+use shapes.{Shape}
+
+/// The area of a shape.
+pub fn area(shape: Shape) -> Float {
+    match shape {
+        Shape.Circle(radius) => math.PI * radius * radius,
+        Shape.Rect(width, height) => width * height,
+        Shape.Triangle(a, b, c) => {
+            let s = (a + b + c) / 2.0
+            (s * (s - a) * (s - b) * (s - c)).sqrt()
+        },
+    }
+}
+
+/// The distance around a shape.
+pub fn perimeter(shape: Shape) -> Float {
+    match shape {
+        Shape.Circle(radius) => 2.0 * math.PI * radius,
+        Shape.Rect(width, height) => 2.0 * (width + height),
+        Shape.Triangle(a, b, c) => a + b + c,
+    }
+}
+
+/// The same shape with every length multiplied by `factor`.
+pub fn scale(shape: Shape, factor: Float) -> Shape {
+    match shape {
+        Shape.Circle(radius) => Shape.Circle(radius: radius * factor),
+        Shape.Rect(width, height) => Shape.Rect(width: width * factor, height: height * factor),
+        Shape.Triangle(a, b, c) => Shape.Triangle(a: a * factor, b: b * factor, c: c * factor),
+    }
+}

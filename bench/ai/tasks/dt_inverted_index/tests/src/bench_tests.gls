@@ -1,0 +1,113 @@
+use solution.{Doc, build_index, search}
+
+fn sample() -> List[Doc] {
+    [
+        Doc { id: 1, text: "The quick brown fox" },
+        Doc { id: 2, text: "the lazy dog" },
+        Doc { id: 3, text: "Quick, quick! The fox." },
+    ]
+}
+
+fn step(state: Int) -> Int {
+    state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+}
+
+fn pick(state: Int, n: Int) -> Int {
+    ((state >> 33) & 0xFFFFFF) % n
+}
+
+/// Pseudo-random documents, each with the lowercase words it was built from.
+fn docs_from_seed(seed: Int, count: Int) -> List[(Doc, List[String])] {
+    let vocab = ["Apple", "banana", "CHERRY", "date", "e2e", "Fig9"]
+    let seps = [" ", ", ", "-", "! ", "\t", " é ", "..."]
+    var state = seed
+    var out: List[(Doc, List[String])] = []
+    while out.len() < count {
+        state = step(state)
+        let size = pick(state: state, n: 5) + 1
+        var text = ""
+        var used: List[String] = []
+        while used.len() < size {
+            state = step(state)
+            let word = vocab[pick(state: state, n: vocab.len())]
+            state = step(state)
+            text = text + word + seps[pick(state: state, n: seps.len())]
+            used.push(word.to_lower())
+        }
+        state = step(state)
+        out.push((Doc { id: pick(state: state, n: 10), text }, used))
+    }
+    out
+}
+
+test "builds the index" {
+    let index = build_index(sample())
+    let expected: Map[String, List[Int]] = [
+        "the": [1, 2, 3],
+        "quick": [1, 3],
+        "brown": [1],
+        "fox": [1, 3],
+        "lazy": [2],
+        "dog": [2],
+    ]
+    assert(index == expected)
+}
+
+test "keys are in order of first appearance" {
+    assert(build_index(sample()).keys() == ["the", "quick", "brown", "fox", "lazy", "dog"])
+    let docs = [Doc { id: 1, text: "b a" }, Doc { id: 2, text: "c b" }]
+    assert(build_index(docs).keys() == ["b", "a", "c"])
+}
+
+test "ids are sorted and listed once" {
+    let docs = [Doc { id: 5, text: "a b" }, Doc { id: 2, text: "b a a" }, Doc { id: 5, text: "c" }]
+    let expected: Map[String, List[Int]] = ["a": [2, 5], "b": [2, 5], "c": [5]]
+    assert(build_index(docs) == expected)
+}
+
+test "only ASCII letters and digits make words" {
+    let index = build_index([Doc { id: 7, text: "e-mail: X2@y.com café --- 42nd" }])
+    assert(index.keys() == ["e", "mail", "x2", "y", "com", "caf", "42nd"])
+}
+
+test "empty input" {
+    let none: List[Doc] = []
+    assert(build_index(none).is_empty())
+    assert(build_index([Doc { id: 1, text: " !? é " }]).is_empty())
+}
+
+test "search requires every word" {
+    let index = build_index(sample())
+    let none: List[Int] = []
+    assert(search(index, query: "quick fox") == [1, 3])
+    assert(search(index, query: "THE") == [1, 2, 3])
+    assert(search(index, query: "fox,the") == [1, 3])
+    assert(search(index, query: "quick dog") == none)
+    assert(search(index, query: "cat") == none)
+    assert(search(index, query: "") == none)
+    assert(search(index, query: "  ...  ") == none)
+}
+
+test "keys are lowercase ASCII words that find their own documents" for texts: List[String] {
+    let docs = texts.enumerate().map(fn(p) => Doc { id: p.0, text: p.1 })
+    let index = build_index(docs)
+    for e in index.entries() {
+        assert(!e.key.is_empty())
+        assert(e.key.chars().all(fn(c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))
+        assert(!e.value.is_empty())
+        assert(e.value == e.value.unique().sorted())
+        assert(search(index, query: e.key) == e.value)
+    }
+}
+
+test "every document is found by its own words" for seed: Int in 0..1_000_000, count: Int in 1..20 {
+    let cases = docs_from_seed(seed: seed, count: count)
+    let index = build_index(cases.map(fn(c) => c.0))
+    for c in cases {
+        let (doc, used) = c
+        for w in used {
+            assert(index[w].contains(doc.id))
+        }
+        assert(search(index, query: doc.text).contains(doc.id))
+    }
+}

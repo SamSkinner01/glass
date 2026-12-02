@@ -1,0 +1,42 @@
+--- source
+fn wait(t: Task[Int]) -> Int {
+    t.join()
+}
+--- diagnostics
+[
+  {
+    "code": "E0803",
+    "explain": "glass explain E0803",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`Task` can't appear in a function signature",
+    "notes": [
+      "a task must be joined inside the `scope` that spawned it; return or store the joined result instead"
+    ],
+    "severity": "error",
+    "snippet": "fn wait(t: Task[Int]) -> Int {",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 1
+      },
+      "start": {
+        "col": 12,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0803]: `Task` can't appear in a function signature
+ --> case.gls:1:12
+  |
+1 | fn wait(t: Task[Int]) -> Int {
+  |            ^^^^^^^^^
+  |
+  = note: a task must be joined inside the `scope` that spawned it; return or store the joined result instead
+--- after certain fixes
+fn wait(t: Task[Int]) -> Int {
+    t.join()
+}

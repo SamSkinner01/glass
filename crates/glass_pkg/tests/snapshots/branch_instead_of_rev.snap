@@ -1,0 +1,50 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", branch = "main", effects = [] }
+--- human
+error[E0901]: dependencies can't use `branch`
+ --> glass.toml:6:57
+  |
+6 | textkit = { git = "https://github.com/example/textkit", branch = "main", effects = [] }
+  |                                                         ^^^^^^
+  |
+  = note: a branch can move, so `rev` must be a full commit hash
+  = note: run `glass add https://github.com/example/textkit@main` to look up the hash and rewrite this entry
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "dependencies can't use `branch`",
+    "notes": [
+      "a branch can move, so `rev` must be a full commit hash",
+      "run `glass add https://github.com/example/textkit@main` to look up the hash and rewrite this entry"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { git = \"https://github.com/example/textkit\", branch = \"main\", effects = [] }",
+    "span": {
+      "end": {
+        "col": 63,
+        "line": 6
+      },
+      "start": {
+        "col": 57,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", branch = "main", effects = [] }

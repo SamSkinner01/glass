@@ -1,0 +1,8 @@
+/target
+/site
+/spike/target
+/spike/**/target
+/spike/data
+node_modules
+*.vsix
+!/editors/vscode/glass-0.1.0.vsix

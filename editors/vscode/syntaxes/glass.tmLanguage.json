@@ -1,0 +1,805 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Glass",
+  "scopeName": "source.glass",
+  "fileTypes": [
+    "gls"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#use-declaration"
+    },
+    {
+      "include": "#item-definitions"
+    },
+    {
+      "include": "#function-definition"
+    },
+    {
+      "include": "#uses-clause"
+    },
+    {
+      "include": "#expressions"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.documentation.glass",
+          "begin": "(///)(?!/)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.comment.glass"
+            }
+          },
+          "patterns": [
+            {
+              "name": "markup.inline.raw.string.glass",
+              "match": "`[^`]*`"
+            }
+          ]
+        },
+        {
+          "name": "comment.line.double-slash.glass",
+          "begin": "(//)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.comment.glass"
+            }
+          }
+        }
+      ]
+    },
+    "use-declaration": {
+      "begin": "\\b(use)\\b",
+      "end": "(?<=\\})|(?=;|//)|$",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.use.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.brackets.curly.glass"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.brackets.curly.glass"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "match": "\\bas\\b",
+              "name": "keyword.other.as.glass"
+            },
+            {
+              "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+              "name": "entity.name.type.glass"
+            },
+            {
+              "match": "\\b[a-z_][A-Za-z0-9_]*\\b",
+              "name": "variable.other.import.glass"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.comma.glass"
+            }
+          ]
+        },
+        {
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b",
+          "name": "entity.name.namespace.glass"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.glass"
+        }
+      ]
+    },
+    "item-definitions": {
+      "patterns": [
+        {
+          "match": "\\b(struct)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.struct.glass"
+            },
+            "2": {
+              "name": "entity.name.type.struct.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.enum.glass"
+            },
+            "2": {
+              "name": "entity.name.type.enum.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.const.glass"
+            },
+            "2": {
+              "name": "variable.other.constant.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(impl)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.type.impl.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(test)\\b(?=\\s*\\\")",
+          "captures": {
+            "1": {
+              "name": "storage.type.test.glass"
+            }
+          }
+        }
+      ]
+    },
+    "function-definition": {
+      "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "end": "(?<=\\))|(?=[{=;]|->)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.glass"
+        },
+        "2": {
+          "name": "entity.name.function.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#type-parameters"
+        },
+        {
+          "include": "#parameters"
+        }
+      ]
+    },
+    "type-parameters": {
+      "begin": "\\[",
+      "end": "\\]",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.brackets.square.glass"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.brackets.square.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "match": "\\b(Int|Float|Bool|Char|String|Bytes|List|Map|Set|Option|Result|Task|Atom|Self|Eq|Hash|Ord|Show|Json)\\b",
+          "name": "support.type.builtin.glass"
+        },
+        {
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b",
+          "name": "entity.name.type.parameter.glass"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.glass"
+        },
+        {
+          "match": "\\+",
+          "name": "keyword.operator.bound.glass"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.glass"
+        }
+      ]
+    },
+    "parameters": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.brackets.round.glass"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.brackets.round.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "match": "\\b(var)\\s+(self)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.var.glass"
+            },
+            "2": {
+              "name": "variable.language.self.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(:)(?![:=])",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.glass"
+            },
+            "2": {
+              "name": "punctuation.separator.colon.glass"
+            }
+          }
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#expressions"
+        }
+      ]
+    },
+    "uses-clause": {
+      "match": "\\b(uses)\\s+((?:[a-z_][A-Za-z0-9_]*\\b(?!\\s*:))(?:\\s*,\\s*[a-z_][A-Za-z0-9_]*\\b(?!\\s*:))*)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.uses.glass"
+        },
+        "2": {
+          "patterns": [
+            {
+              "match": "\\b(io|fs|net|env|clock|random|proc|state)\\b",
+              "name": "support.constant.effect.glass"
+            },
+            {
+              "match": "\\b[a-z_][A-Za-z0-9_]*\\b",
+              "name": "invalid.illegal.unknown-effect.glass"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.comma.glass"
+            }
+          ]
+        }
+      }
+    },
+    "expressions": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#chars"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#uses-clause"
+        },
+        {
+          "include": "#lambda"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#members"
+        },
+        {
+          "include": "#labels"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|match|for|in|while|break|continue|return)\\b",
+          "name": "keyword.control.glass"
+        },
+        {
+          "match": "\\b(scope|spawn)\\b",
+          "name": "keyword.control.concurrency.glass"
+        },
+        {
+          "match": "\\b(requires|ensures)\\b",
+          "name": "keyword.other.contract.glass"
+        },
+        {
+          "match": "\\buses\\b",
+          "name": "keyword.other.uses.glass"
+        },
+        {
+          "match": "\\b(let|const)\\b",
+          "name": "storage.type.glass"
+        },
+        {
+          "match": "\\bvar\\b",
+          "name": "storage.modifier.var.glass"
+        },
+        {
+          "match": "\\bpub\\b",
+          "name": "storage.modifier.visibility.glass"
+        },
+        {
+          "match": "\\bfn\\b",
+          "name": "storage.type.function.glass"
+        },
+        {
+          "match": "\\b(struct|enum|impl|test)\\b",
+          "name": "storage.type.glass"
+        },
+        {
+          "match": "\\buse\\b",
+          "name": "keyword.other.use.glass"
+        },
+        {
+          "match": "\\bas\\b",
+          "name": "keyword.other.as.glass"
+        },
+        {
+          "match": "\\bself\\b",
+          "name": "variable.language.self.glass"
+        },
+        {
+          "match": "\\b(true|false)\\b",
+          "name": "constant.language.boolean.glass"
+        }
+      ]
+    },
+    "lambda": {
+      "begin": "\\b(fn)\\s*(\\()",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.glass"
+        },
+        "2": {
+          "name": "punctuation.brackets.round.glass"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.brackets.round.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#lambda"
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\b(?!\\s*[(.])",
+          "name": "variable.parameter.glass"
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#expressions"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "match": "\\b(io|fs|env|proc|http|net|random)\\s*(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.glass"
+            },
+            "2": {
+              "name": "punctuation.accessor.glass"
+            },
+            "3": {
+              "name": "entity.name.function.call.effectful.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(time)\\s*(\\.)\\s*(now|unix_ms|sleep)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.glass"
+            },
+            "2": {
+              "name": "punctuation.accessor.glass"
+            },
+            "3": {
+              "name": "entity.name.function.call.effectful.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(cli)\\s*(\\.)\\s*(parse)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.glass"
+            },
+            "2": {
+              "name": "punctuation.accessor.glass"
+            },
+            "3": {
+              "name": "entity.name.function.call.effectful.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b(print|eprint)(?=\\s*\\()",
+          "name": "entity.name.function.call.effectful.glass"
+        },
+        {
+          "match": "\\b(panic|todo|assert|dbg)(?=\\s*\\()",
+          "name": "support.function.builtin.glass"
+        },
+        {
+          "match": "\\b(std|io|fs|env|proc|json|csv|cli|http|net|sync|time|random|regex|math)\\b(?=\\s*\\.\\s*[A-Za-z_])",
+          "name": "entity.name.namespace.glass"
+        },
+        {
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.glass"
+            },
+            "2": {
+              "name": "entity.name.function.member.glass"
+            }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "name": "entity.name.function.call.glass"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "match": "\\b(Some|None|Ok|Err)\\b",
+          "name": "support.constant.prelude.glass"
+        },
+        {
+          "match": "\\b(Int|Float|Bool|Char|String|Bytes|List|Map|Set|Option|Result|Task|Atom|Self)\\b",
+          "name": "support.type.builtin.glass"
+        },
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "constant.other.glass"
+        },
+        {
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+          "name": "entity.name.type.glass"
+        }
+      ]
+    },
+    "members": {
+      "patterns": [
+        {
+          "match": "(?<=[A-Za-z0-9_\\)\\]])(\\.)([0-9]+)\\b",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.glass"
+            },
+            "2": {
+              "name": "variable.other.member.glass"
+            }
+          }
+        },
+        {
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.glass"
+            },
+            "2": {
+              "name": "variable.other.member.glass"
+            }
+          }
+        }
+      ]
+    },
+    "labels": {
+      "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(:)(?![:=])",
+      "captures": {
+        "1": {
+          "name": "variable.other.member.glass"
+        },
+        "2": {
+          "name": "punctuation.separator.colon.glass"
+        }
+      }
+    },
+    "operators": {
+      "patterns": [
+        {
+          "match": "->|=>",
+          "name": "keyword.operator.arrow.glass"
+        },
+        {
+          "match": "\\.\\.=?",
+          "name": "keyword.operator.range.glass"
+        },
+        {
+          "match": "(?:<<|>>|[-+*/%&|^])=",
+          "name": "keyword.operator.assignment.compound.glass"
+        },
+        {
+          "match": "<<|>>",
+          "name": "keyword.operator.bitwise.shift.glass"
+        },
+        {
+          "match": "==|!=|<=|>=|<|>",
+          "name": "keyword.operator.comparison.glass"
+        },
+        {
+          "match": "&&|\\|\\||!",
+          "name": "keyword.operator.logical.glass"
+        },
+        {
+          "match": "[-+*/%]",
+          "name": "keyword.operator.arithmetic.glass"
+        },
+        {
+          "match": "[&|^]",
+          "name": "keyword.operator.bitwise.glass"
+        },
+        {
+          "match": "=",
+          "name": "keyword.operator.assignment.glass"
+        },
+        {
+          "match": "\\?",
+          "name": "keyword.operator.question.glass"
+        }
+      ]
+    },
+    "block": {
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.brackets.curly.glass"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.brackets.curly.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.glass"
+        },
+        {
+          "match": ";",
+          "name": "punctuation.terminator.glass"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.glass"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.glass"
+        },
+        {
+          "match": "[()]",
+          "name": "punctuation.brackets.round.glass"
+        },
+        {
+          "match": "[\\[\\]]",
+          "name": "punctuation.brackets.square.glass"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.glass",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.glass"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.glass"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.raw.glass",
+          "match": "(?<![A-Za-z0-9_])(r\")([^\"\\n]*)(\")",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.string.begin.glass"
+            },
+            "3": {
+              "name": "punctuation.definition.string.end.glass"
+            }
+          }
+        },
+        {
+          "name": "string.quoted.double.glass",
+          "begin": "\"",
+          "end": "\"|$",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.glass"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.glass"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#escapes"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        {
+          "match": "\\\\(?:u\\{[0-9A-Fa-f]{1,6}\\}|[ntr0\\\\\\\"'$\\{])",
+          "name": "constant.character.escape.glass"
+        },
+        {
+          "match": "\\\\.",
+          "name": "invalid.illegal.escape.glass"
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.embedded.line.glass",
+      "begin": "\\$\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.glass"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.glass"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expressions"
+        }
+      ]
+    },
+    "chars": {
+      "match": "(')(\\\\(?:u\\{[0-9A-Fa-f]{1,6}\\}|[ntr0\\\\\\\"'$\\{])|[^'\\\\\\n])(')",
+      "name": "constant.character.glass",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.char.begin.glass"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        },
+        "3": {
+          "name": "punctuation.definition.char.end.glass"
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b0[xX][0-9A-Fa-f_]+\\b",
+          "name": "constant.numeric.hex.glass"
+        },
+        {
+          "match": "\\b0[oO][0-7_]+\\b",
+          "name": "constant.numeric.octal.glass"
+        },
+        {
+          "match": "\\b0[bB][01_]+\\b",
+          "name": "constant.numeric.binary.glass"
+        },
+        {
+          "match": "(?<![.\\w])[0-9][0-9_]*\\.[0-9][0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?\\b",
+          "name": "constant.numeric.float.glass"
+        },
+        {
+          "match": "(?<![.\\w])[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*\\b",
+          "name": "constant.numeric.float.glass"
+        },
+        {
+          "match": "(?<![\\w])[0-9][0-9_]*\\b",
+          "name": "constant.numeric.decimal.glass"
+        }
+      ]
+    }
+  }
+}

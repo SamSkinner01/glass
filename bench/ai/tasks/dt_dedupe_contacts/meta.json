@@ -1,0 +1,10 @@
+{
+  "id": "dt_dedupe_contacts",
+  "category": "data_transformation",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Merge contacts by normalized email: first non-empty name, tag union in order, invalid emails set aside."
+}

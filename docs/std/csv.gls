@@ -1,0 +1,47 @@
+// std.csv (RFC 4180). T is a struct whose fields are String, Int, Float, Bool or Options of those.
+// Header names match the field names (or their `as` names) exactly, and nothing is trimmed. There's
+// no decimal type: use Int cents, or Float and to_fixed when writing.
+/// Why reading CSV failed: `Syntax` for malformed quoting (with the line) and `Field` when a value doesn't fit the field's type (with line, column name and detail).
+///
+/// ```
+/// let r: Result[List[List[String]], csv.CsvError] = csv.parse("a,\"b")
+/// assert(r.is_err())
+/// ```
+enum CsvError { Syntax(line: Int, detail: String), Field(line: Int, column: String, detail: String) }
+/// Decodes CSV text with a header row into a list of structs. Header names must match the field names (or their `as` names) exactly. Fields can be `String`, `Int`, `Float`, `Bool` or an `Option` of those; nothing is trimmed.
+///
+/// ```
+/// struct Sale {
+///     region: String,
+///     cents: Int,
+/// }
+///
+/// test "decode rows" {
+///     let rows: List[Sale] = csv.decode("region,cents\nnorth,120\nsouth,5\n").expect("valid csv")
+///     assert(rows.len() == 2)
+///     assert(rows[0] == Sale { region: "north", cents: 120 })
+/// }
+/// ```
+fn decode[T: Json](text: String) -> Result[List[T], CsvError]
+/// Encodes structs as CSV with a header row, quoting values that need it (RFC 4180).
+///
+/// ```
+/// struct Sale {
+///     region: String,
+///     cents: Int,
+/// }
+///
+/// test "encode rows" {
+///     let text = csv.encode([Sale { region: "north", cents: 120 }])
+///     assert(text == "region,cents\nnorth,120\n")
+/// }
+/// ```
+fn encode[T: Json](rows: List[T]) -> String
+/// Splits CSV text into raw rows of strings, header included, handling quotes and embedded commas and newlines.
+///
+/// ```
+/// let rows = csv.parse("a,b\n1,\"x,y\"\n").expect("valid csv")
+/// assert(rows == [["a", "b"], ["1", "x,y"]])
+/// ```
+fn parse(text: String) -> Result[List[List[String]], CsvError]   // raw rows, header included
+

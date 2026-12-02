@@ -1,0 +1,26 @@
+/// One sale. Refunds have negative `cents`.
+pub struct Sale {
+    region: String,
+    product: String,
+    cents: Int,
+}
+
+/// The sum and number of a region's sales.
+pub struct RegionTotal {
+    region: String,
+    total_cents: Int,
+    sales: Int,
+}
+
+/// One entry per region, highest total first; equal totals by region name ascending.
+pub fn totals_by_region(sales: List[Sale]) -> List[RegionTotal] {
+    var cents: Map[String, Int] = [:]
+    var counts: Map[String, Int] = [:]
+    for s in sales {
+        cents.update(key: s.region, default: 0, fn(c) => c + s.cents)
+        counts.update(key: s.region, default: 0, fn(n) => n + 1)
+    }
+    cents.entries()
+        .map(fn(e) => RegionTotal { region: e.key, total_cents: e.value, sales: counts[e.key] })
+        .sorted_by(fn(t) => (-t.total_cents, t.region))
+}

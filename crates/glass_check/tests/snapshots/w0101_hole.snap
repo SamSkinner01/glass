@@ -1,0 +1,42 @@
+--- source
+fn area(w: Int, h: Int) -> Int {
+    todo()
+}
+--- diagnostics
+[
+  {
+    "code": "W0101",
+    "explain": "glass explain W0101",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "hole of type `Int`",
+    "notes": [
+      "bindings in scope: h: Int, w: Int"
+    ],
+    "severity": "warning",
+    "snippet": "    todo()",
+    "span": {
+      "end": {
+        "col": 11,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+warning[W0101]: hole of type `Int`
+ --> case.gls:2:5
+  |
+2 |     todo()
+  |     ^^^^^^
+  |
+  = note: bindings in scope: h: Int, w: Int
+--- after certain fixes
+fn area(w: Int, h: Int) -> Int {
+    todo()
+}

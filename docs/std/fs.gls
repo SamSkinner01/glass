@@ -1,0 +1,126 @@
+// std.fs. Paths are Strings: "${dir}/${name}".
+/// Why a file operation failed. Every variant names the path; `Other` adds a detail. Printing one shows it as written, e.g. `FsError.NotFound(path: "a.csv")`.
+///
+/// ```
+/// let r = fs.read_text("missing.txt")
+/// assert(r == Err(fs.FsError.NotFound(path: "missing.txt")))
+/// assert("${fs.FsError.NotFound(path: "a.csv")}" == "FsError.NotFound(path: \"a.csv\")")
+/// ```
+enum FsError {
+    NotFound(path: String),
+    PermissionDenied(path: String),
+    AlreadyExists(path: String),
+    Other(path: String, detail: String),
+}
+/// Reads a whole file as UTF-8 text. Fails with `NotFound` for a missing file. Needs a read grant: `--allow fs=PATH:read`.
+///
+/// ```
+/// assert(fs.write_text(path: "note.txt", text: "hello") == Ok(()))
+/// assert(fs.read_text("note.txt") == Ok("hello"))
+/// ```
+fn read_text(path: String) -> Result[String, FsError] uses fs
+/// Reads a whole file as raw bytes.
+///
+/// ```
+/// let _ = fs.write_bytes(path: "data.bin", data: Bytes.from([1, 2, 3]))
+/// let b = fs.read_bytes("data.bin").expect("just written")
+/// assert(b.to_list() == [1, 2, 3])
+/// ```
+fn read_bytes(path: String) -> Result[Bytes, FsError] uses fs
+/// Writes `text` to the file, creating it or replacing its contents. Needs a write grant.
+///
+/// ```
+/// assert(fs.write_text(path: "out.txt", text: "a") == Ok(()))
+/// assert(fs.write_text(path: "out.txt", text: "b") == Ok(()))
+/// assert(fs.read_text("out.txt") == Ok("b"))
+/// ```
+fn write_text(path: String, text: String) -> Result[(), FsError] uses fs    // creates or replaces
+/// Adds `text` to the end of the file, creating it when missing.
+///
+/// ```
+/// let _ = fs.append_text(path: "log.txt", text: "a\n")
+/// let _ = fs.append_text(path: "log.txt", text: "b\n")
+/// assert(fs.read_text("log.txt") == Ok("a\nb\n"))
+/// ```
+fn append_text(path: String, text: String) -> Result[(), FsError] uses fs
+/// Writes raw bytes to the file, creating it or replacing its contents.
+///
+/// ```
+/// assert(fs.write_bytes(path: "b.bin", data: Bytes.from([0, 255])) == Ok(()))
+/// ```
+fn write_bytes(path: String, data: Bytes) -> Result[(), FsError] uses fs
+/// True when the path names a file or directory.
+///
+/// ```
+/// let _ = fs.write_text(path: "e.txt", text: "")
+/// assert(fs.exists("e.txt"))
+/// assert(!fs.exists("nope.txt"))
+/// ```
+fn exists(path: String) -> Bool uses fs
+/// True when the path names a directory.
+///
+/// ```
+/// let _ = fs.make_dir("d")
+/// assert(fs.is_dir("d"))
+/// assert(!fs.is_dir("nope"))
+/// ```
+fn is_dir(path: String) -> Bool uses fs
+/// A file's length in bytes, following symlinks. Fails with `NotFound` when there is no such file, and with `Other` for a directory.
+///
+/// ```
+/// let _ = fs.write_text(path: "s.txt", text: "hello")
+/// assert(fs.size("s.txt") == Ok(5))
+/// assert(fs.size("nope").is_err())
+/// ```
+fn size(path: String) -> Result[Int, FsError] uses fs                     // a file's length in bytes
+/// The names (not full paths) of a directory's entries, sorted. Fails with `NotFound` when there is no such directory.
+///
+/// ```
+/// let _ = fs.make_dir("ld")
+/// let _ = fs.write_text(path: "ld/b.txt", text: "")
+/// let _ = fs.write_text(path: "ld/a.txt", text: "")
+/// assert(fs.list_dir("ld") == Ok(["a.txt", "b.txt"]))
+/// ```
+fn list_dir(path: String) -> Result[List[String], FsError] uses fs         // names, sorted
+/// Every file below `path`, at any depth, as paths prefixed with `path`, sorted. Directories themselves aren't listed.
+///
+/// ```
+/// let _ = fs.make_dir("w/sub")
+/// let _ = fs.write_text(path: "w/a.txt", text: "")
+/// let _ = fs.write_text(path: "w/sub/b.txt", text: "")
+/// assert(fs.walk("w") == Ok(["w/a.txt", "w/sub/b.txt"]))
+/// ```
+fn walk(path: String) -> Result[List[String], FsError] uses fs             // every file below, sorted
+/// Creates the directory and any missing parents.
+///
+/// ```
+/// assert(fs.make_dir("x/y/z") == Ok(()))
+/// assert(fs.is_dir("x/y"))
+/// ```
+fn make_dir(path: String) -> Result[(), FsError] uses fs                   // creates parents too
+/// Copies a file, replacing the destination.
+///
+/// ```
+/// let _ = fs.write_text(path: "c1.txt", text: "hi")
+/// assert(fs.copy(from: "c1.txt", to: "c2.txt") == Ok(()))
+/// assert(fs.read_text("c2.txt") == Ok("hi"))
+/// ```
+fn copy(from: String, to: String) -> Result[(), FsError] uses fs
+/// Moves a file or directory to a new path.
+///
+/// ```
+/// let _ = fs.write_text(path: "r1.txt", text: "hi")
+/// assert(fs.rename(from: "r1.txt", to: "r2.txt") == Ok(()))
+/// assert(!fs.exists("r1.txt"))
+/// assert(fs.exists("r2.txt"))
+/// ```
+fn rename(from: String, to: String) -> Result[(), FsError] uses fs
+/// Deletes a file or an empty directory. Fails with `NotFound` when it doesn't exist.
+///
+/// ```
+/// let _ = fs.write_text(path: "gone.txt", text: "")
+/// assert(fs.remove("gone.txt") == Ok(()))
+/// assert(!fs.exists("gone.txt"))
+/// ```
+fn remove(path: String) -> Result[(), FsError] uses fs                     // a file or an empty directory
+

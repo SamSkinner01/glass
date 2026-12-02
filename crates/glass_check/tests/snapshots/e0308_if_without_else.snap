@@ -1,0 +1,44 @@
+--- source
+fn sign(x: Int) -> Int {
+    let s: Int = if x > 0 { 1 }
+    s
+}
+--- diagnostics
+[
+  {
+    "code": "E0308",
+    "explain": "glass explain E0308",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "this `if` has no `else`, so its value is `()`, but `Int` is expected because of the type annotation at line 2",
+    "notes": [
+      "add an `else` branch that produces the value"
+    ],
+    "severity": "error",
+    "snippet": "    let s: Int = if x > 0 { 1 }",
+    "span": {
+      "end": {
+        "col": 32,
+        "line": 2
+      },
+      "start": {
+        "col": 18,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0308]: this `if` has no `else`, so its value is `()`, but `Int` is expected because of the type annotation at line 2
+ --> case.gls:2:18
+  |
+2 |     let s: Int = if x > 0 { 1 }
+  |                  ^^^^^^^^^^^^^^
+  |
+  = note: add an `else` branch that produces the value
+--- after certain fixes
+fn sign(x: Int) -> Int {
+    let s: Int = if x > 0 { 1 }
+    s
+}

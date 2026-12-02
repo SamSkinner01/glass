@@ -1,0 +1,39 @@
+--- source
+[package
+name = "app"
+language = "0.1"
+--- human
+error[E0901]: glass.toml isn't valid TOML: invalid table header; expected `.`, `]`
+ --> glass.toml:1:9
+  |
+1 | [package
+  |         ^
+  |
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "glass.toml isn't valid TOML: invalid table header; expected `.`, `]`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "[package",
+    "span": {
+      "end": {
+        "col": 1,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+[package
+name = "app"
+language = "0.1"

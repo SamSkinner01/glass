@@ -1,0 +1,135 @@
+--- source
+enum Shape {
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Shape.Rect(w, h) => w * h,
+        Shape.Empty => 0.0,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0405",
+    "explain": "glass explain E0405",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "width: ",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 8
+              },
+              "start": {
+                "col": 20,
+                "line": 8
+              }
+            }
+          }
+        ],
+        "title": "match field `width`"
+      }
+    ],
+    "labels": [],
+    "message": "payload fields are matched by name, and `Shape.Rect` has no field `w`",
+    "notes": [
+      "fields: width, height",
+      "write `field: pattern`, or the field's own name to bind it"
+    ],
+    "severity": "error",
+    "snippet": "        Shape.Rect(w, h) => w * h,",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 8
+      },
+      "start": {
+        "col": 20,
+        "line": 8
+      }
+    }
+  },
+  {
+    "code": "E0405",
+    "explain": "glass explain E0405",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "height: ",
+            "span": {
+              "end": {
+                "col": 23,
+                "line": 8
+              },
+              "start": {
+                "col": 23,
+                "line": 8
+              }
+            }
+          }
+        ],
+        "title": "match field `height`"
+      }
+    ],
+    "labels": [],
+    "message": "payload fields are matched by name, and `Shape.Rect` has no field `h`",
+    "notes": [
+      "fields: width, height",
+      "write `field: pattern`, or the field's own name to bind it"
+    ],
+    "severity": "error",
+    "snippet": "        Shape.Rect(w, h) => w * h,",
+    "span": {
+      "end": {
+        "col": 24,
+        "line": 8
+      },
+      "start": {
+        "col": 23,
+        "line": 8
+      }
+    }
+  }
+]
+--- human
+error[E0405]: payload fields are matched by name, and `Shape.Rect` has no field `w`
+ --> case.gls:8:20
+  |
+8 |         Shape.Rect(w, h) => w * h,
+  |                    ^
+  |
+  = note: fields: width, height
+  = note: write `field: pattern`, or the field's own name to bind it
+  = fix: match field `width`: `width: `
+
+error[E0405]: payload fields are matched by name, and `Shape.Rect` has no field `h`
+ --> case.gls:8:23
+  |
+8 |         Shape.Rect(w, h) => w * h,
+  |                       ^
+  |
+  = note: fields: width, height
+  = note: write `field: pattern`, or the field's own name to bind it
+  = fix: match field `height`: `height: `
+--- after certain fixes
+enum Shape {
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Shape.Rect(width: w, height: h) => w * h,
+        Shape.Empty => 0.0,
+    }
+}

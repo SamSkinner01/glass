@@ -1,0 +1,34 @@
+// std.random (seeded and reproducible under `glass test`)
+/// A random integer from `min` to `max`, both included. Under `glass test` the sequence is seeded and reproducible.
+///
+/// ```
+/// let n = random.int(min: 1, max: 6)
+/// assert(n >= 1 && n <= 6)
+/// assert(random.int(min: 4, max: 4) == 4)
+/// ```
+fn int(min: Int, max: Int) -> Int uses random        // both ends included
+/// A random `Float` from 0.0 up to, not including, 1.0.
+///
+/// ```
+/// let x = random.float()
+/// assert(x >= 0.0 && x < 1.0)
+/// ```
+fn float() -> Float uses random                      // from 0.0 up to, not including, 1.0
+/// A random element, or `None` for an empty list.
+///
+/// ```
+/// let items: List[Int] = []
+/// assert(random.choice(items) == None)
+/// let pick = random.choice(["a", "b"]).expect("not empty")
+/// assert(pick == "a" || pick == "b")
+/// ```
+fn choice[T](items: List[T]) -> Option[T] uses random
+/// A new list with the same elements in random order; the input is unchanged.
+///
+/// ```
+/// let xs = [1, 2, 3, 4]
+/// let s = random.shuffled(xs)
+/// assert(s.sorted() == xs)
+/// ```
+fn shuffled[T](items: List[T]) -> List[T] uses random
+

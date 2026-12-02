@@ -1,0 +1,43 @@
+/// Something that happens to the accounts. Amounts are in cents.
+pub enum Transaction {
+    Deposit(account: String, cents: Int),
+    Withdraw(account: String, cents: Int),
+    Transfer(source: String, target: String, cents: Int),
+    Interest(account: String, basis_points: Int),
+}
+
+/// Why a transaction couldn't be applied.
+pub enum LedgerError {
+    UnknownAccount(account: String),
+    InvalidAmount(cents: Int),
+    InvalidRate(basis_points: Int),
+    Overdraft(account: String, balance_cents: Int, needed_cents: Int),
+}
+
+/// A short description of a transaction for statements.
+pub fn describe(tx: Transaction) -> String {
+    match tx {
+        Transaction.Deposit(account, cents) => "deposit ${cents} to ${account}",
+        Transaction.Withdraw(account, cents) => "withdraw ${cents} from ${account}",
+        Transaction.Transfer(source, target, cents) => "transfer ${cents} from ${source} to ${target}",
+        Transaction.Interest(account, basis_points) => "interest ${basis_points}bp on ${account}",
+    }
+}
+
+/// The accounts a transaction names, in order.
+pub fn accounts_of(tx: Transaction) -> List[String] {
+    match tx {
+        Transaction.Deposit(account, ..) => [account],
+        Transaction.Withdraw(account, ..) => [account],
+        Transaction.Transfer(source, target, ..) => [source, target],
+        Transaction.Interest(account, ..) => [account],
+    }
+}
+
+/// The interest on `balance_cents` at `basis_points` (hundredths of a percent),
+/// rounded to the nearest cent, halves up.
+pub fn interest_cents(balance_cents: Int, basis_points: Int) -> Int
+    requires balance_cents >= 0, basis_points >= 0
+{
+    balance_cents * basis_points / 10000
+}

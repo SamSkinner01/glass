@@ -1,0 +1,10 @@
+{
+  "id": "alg_merge_intervals",
+  "category": "algorithms",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Merge overlapping or adjacent integer intervals (a struct with an invariant) into a minimal sorted list."
+}

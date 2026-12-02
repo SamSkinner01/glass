@@ -1,0 +1,18 @@
+/// One stock command, as read from a line of input.
+pub enum Command {
+    Add(sku: String, qty: Int),
+    Remove(sku: String, qty: Int),
+    Delete(sku: String),
+    Rename(from: String, to: String),
+}
+
+/// A one-line description for the history log: "add 5 x A-1", "remove 2 x A-1", "delete A-1",
+/// "rename A-1 to B-2".
+pub fn describe(command: Command) -> String {
+    match command {
+        Command.Add(sku, qty) => "add ${qty} x ${sku}",
+        Command.Remove(sku, qty) => "remove ${qty} x ${sku}",
+        Command.Delete(sku) => "delete ${sku}",
+        Command.Rename(from, to) => "rename ${from} to ${to}",
+    }
+}

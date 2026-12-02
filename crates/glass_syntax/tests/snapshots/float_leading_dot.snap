@@ -1,0 +1,52 @@
+--- source
+fn f() -> Float {
+    .5
+}
+--- diagnostics
+[
+  {
+    "code": "E0004",
+    "explain": "glass explain E0004",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "0.5",
+            "span": {
+              "end": {
+                "col": 7,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `0.5`"
+      }
+    ],
+    "labels": [],
+    "message": "a float literal needs digits before the `.`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    .5",
+    "span": {
+      "end": {
+        "col": 7,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Float {
+    0.5
+}

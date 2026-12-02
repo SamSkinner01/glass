@@ -1,0 +1,50 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02", effects = [] }
+--- human
+error[E0901]: `rev` is a short hash (7 characters)
+ --> glass.toml:6:63
+  |
+6 | textkit = { git = "https://github.com/example/textkit", rev = "9fceb02", effects = [] }
+  |                                                               ^^^^^^^^^
+  |
+  = note: short hashes can become ambiguous; `rev` must be the full 40-character commit hash
+  = note: run `glass add https://github.com/example/textkit@9fceb02` to expand it
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "`rev` is a short hash (7 characters)",
+    "notes": [
+      "short hashes can become ambiguous; `rev` must be the full 40-character commit hash",
+      "run `glass add https://github.com/example/textkit@9fceb02` to expand it"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { git = \"https://github.com/example/textkit\", rev = \"9fceb02\", effects = [] }",
+    "span": {
+      "end": {
+        "col": 72,
+        "line": 6
+      },
+      "start": {
+        "col": 63,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02", effects = [] }

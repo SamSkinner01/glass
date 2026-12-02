@@ -1,0 +1,49 @@
+--- source
+struct Opts {
+    ignore_case: Bool,
+    count: Int,
+}
+
+fn parse_args(args: List[String]) -> (Opts, List[String], Int) {
+    var opts = Opts { ignore_case: false, count: 0 }
+    var patterns: List[String] = []
+    var seen: Map[String, Bool] = [:]
+    var i = 0
+    while i < args.len() {
+        match args[i] {
+            "--ignore-case" => opts.ignore_case = true,
+            "--count" => opts.count += 1,
+            "--" => i = args.len(),
+            a if a.starts_with("-") => seen[a] = true,
+            _ => patterns.push(args[i]),
+        }
+        i += 1
+    }
+    (opts, patterns, seen.len())
+}
+--- diagnostics
+[]
+--- human
+--- after certain fixes
+struct Opts {
+    ignore_case: Bool,
+    count: Int,
+}
+
+fn parse_args(args: List[String]) -> (Opts, List[String], Int) {
+    var opts = Opts { ignore_case: false, count: 0 }
+    var patterns: List[String] = []
+    var seen: Map[String, Bool] = [:]
+    var i = 0
+    while i < args.len() {
+        match args[i] {
+            "--ignore-case" => opts.ignore_case = true,
+            "--count" => opts.count += 1,
+            "--" => i = args.len(),
+            a if a.starts_with("-") => seen[a] = true,
+            _ => patterns.push(args[i]),
+        }
+        i += 1
+    }
+    (opts, patterns, seen.len())
+}

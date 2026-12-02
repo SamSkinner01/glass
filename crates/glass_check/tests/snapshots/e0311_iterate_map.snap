@@ -1,0 +1,73 @@
+--- source
+fn total(counts: Map[String, Int]) -> Int {
+    var sum = 0
+    for e in counts {
+        sum += e.value
+    }
+    sum
+}
+--- diagnostics
+[
+  {
+    "code": "E0311",
+    "explain": "glass explain E0311",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "counts.entries()",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 3
+              },
+              "start": {
+                "col": 14,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "iterate `.entries()`"
+      }
+    ],
+    "labels": [],
+    "message": "`for` can't iterate `Map[String, Int]`",
+    "notes": [
+      "`for` iterates a List, a Set or a range",
+      "iterate a Map through its entries; each has `.key` and `.value`"
+    ],
+    "severity": "error",
+    "snippet": "    for e in counts {",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 3
+      },
+      "start": {
+        "col": 14,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0311]: `for` can't iterate `Map[String, Int]`
+ --> case.gls:3:14
+  |
+3 |     for e in counts {
+  |              ^^^^^^
+  |
+  = note: `for` iterates a List, a Set or a range
+  = note: iterate a Map through its entries; each has `.key` and `.value`
+  = fix: iterate `.entries()`: `counts.entries()`
+--- after certain fixes
+fn total(counts: Map[String, Int]) -> Int {
+    var sum = 0
+    for e in counts.entries() {
+        sum += e.value
+    }
+    sum
+}

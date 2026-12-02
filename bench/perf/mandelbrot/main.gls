@@ -1,0 +1,32 @@
+// Mandelbrot: Float arithmetic in a tight loop; prints how many points are in the set.
+
+fn in_set(cr: Float, ci: Float) -> Bool {
+    var zr = 0.0
+    var zi = 0.0
+    var i = 0
+    while i < 50 {
+        let tr = zr * zr - zi * zi + cr
+        zi = 2.0 * zr * zi + ci
+        zr = tr
+        if zr * zr + zi * zi > 4.0 {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(s) => s.parse_int().unwrap_or(4000)).unwrap_or(4000)
+    var count = 0
+    for y in 0..n {
+        let ci = 2.0 * y.to_float() / n.to_float() - 1.0
+        for x in 0..n {
+            let cr = 2.0 * x.to_float() / n.to_float() - 1.5
+            if in_set(cr: cr, ci: ci) {
+                count += 1
+            }
+        }
+    }
+    print("${n}x${n}: ${count} points in the set")
+}

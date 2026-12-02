@@ -1,0 +1,52 @@
+--- source
+use std.time
+
+fn stamp(x: Int) -> Int
+    requires time.unix_ms() > 0
+{
+    x
+}
+--- diagnostics
+[
+  {
+    "code": "E0704",
+    "explain": "glass explain E0704",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "contracts must be pure, but this uses clock",
+    "notes": [
+      "`time.unix_ms` uses clock",
+      "`requires`, `ensures` and invariants can't perform effects"
+    ],
+    "severity": "error",
+    "snippet": "    requires time.unix_ms() > 0",
+    "span": {
+      "end": {
+        "col": 28,
+        "line": 4
+      },
+      "start": {
+        "col": 14,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0704]: contracts must be pure, but this uses clock
+ --> case.gls:4:14
+  |
+4 |     requires time.unix_ms() > 0
+  |              ^^^^^^^^^^^^^^
+  |
+  = note: `time.unix_ms` uses clock
+  = note: `requires`, `ensures` and invariants can't perform effects
+--- after certain fixes
+use std.time
+
+fn stamp(x: Int) -> Int
+    requires time.unix_ms() > 0
+{
+    x
+}

@@ -1,0 +1,1403 @@
+#!/usr/bin/env python3
+"""bench/ai/run: the Glass AI-authoring benchmark harness (PROMPT.md §10.1, ADR-150).
+
+Python 3 standard library only. See bench/ai/README.md for the task format.
+
+Modes:
+  run --model-cmd CMD [--lang glass|python|both]   ask a model, up to --iterations rounds
+  run --score-dir DIR [--lang ...]                  score attempts already on disk
+  run --reference [--lang ...]                      score the reference solutions
+  run --validate                                    check the task files themselves
+
+The model command reads a prompt on stdin and writes its completion to stdout.
+For Glass, the system prompt is exactly the output of `glass spec`.
+"""
+
+import argparse
+import concurrent.futures
+import datetime
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+BENCH_DIR = Path(__file__).resolve().parent
+REPO_DIR = BENCH_DIR.parent.parent
+TASKS_DIR = BENCH_DIR / "tasks"
+MOCK_SERVER = BENCH_DIR / "mock_server.py"
+PYTEST_LITE = BENCH_DIR / "pytest_lite.py"
+
+CATEGORIES = [
+    "data_transformation",
+    "string_parsing",
+    "json_api",
+    "file_processing",
+    "algorithms",
+    "cli_tools",
+    "concurrency",
+    "bug_fix",
+    "extension",
+]
+DIFFICULTIES = ["easy", "medium", "hard"]
+MOCK_ENV = "BENCH_MOCK_URL"
+GLASS_PACKAGE_NAME = "bench_task"
+GLASS_TOML = f'[package]\nname = "{GLASS_PACKAGE_NAME}"\nlanguage = "0.1"\n\n[dependencies]\n'
+FEEDBACK_LIMIT = 12000  # characters of tool output per feedback message
+USAGE_PREFIX = "BENCH_USAGE"
+
+LOG_LOCK = threading.Lock()
+
+
+def log(msg):
+    with LOG_LOCK:
+        print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Tasks
+# ---------------------------------------------------------------------------
+
+
+class Task:
+    def __init__(self, path: Path):
+        self.dir = path
+        self.id = path.name
+        self.meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
+        self.category = self.meta.get("category", "?")
+        self.difficulty = self.meta.get("difficulty", "?")
+
+    # -- Glass side --
+    @property
+    def task_md(self):
+        return (self.dir / "task.md").read_text(encoding="utf-8")
+
+    def glass_files(self):
+        return list(self.meta.get("files", []))
+
+    def glass_tests(self):
+        """Hidden test files, as {relative path in the package: Path}."""
+        base = self.dir / "tests"
+        return {p.relative_to(base).as_posix(): p for p in sorted(base.rglob("*.gls"))}
+
+    def glass_starter(self):
+        base = self.dir / "starter"
+        if not base.is_dir():
+            return {}
+        return {p.relative_to(base).as_posix(): p for p in sorted(base.rglob("*")) if p.is_file()}
+
+    def glass_reference(self):
+        base = self.dir / "reference"
+        return {p.relative_to(base).as_posix(): p for p in sorted(base.rglob("*")) if p.is_file()}
+
+    # -- Python side --
+    @property
+    def python_task_md(self):
+        return (self.dir / "baseline" / "task.md").read_text(encoding="utf-8")
+
+    def python_files(self):
+        return list(self.meta.get("python_files", ["solution.py"]))
+
+    def python_tests(self):
+        base = self.dir / "baseline"
+        return {p.name: p for p in sorted(base.glob("test_*.py"))}
+
+    def python_starter(self):
+        base = self.dir / "baseline" / "starter"
+        if not base.is_dir():
+            return {}
+        return {p.relative_to(base).as_posix(): p for p in sorted(base.rglob("*.py"))}
+
+    def python_reference(self):
+        base = self.dir / "baseline"
+        return {p.name: p for p in sorted(base.glob("*.py")) if not p.name.startswith("test_")}
+
+    # -- shared --
+    @property
+    def needs_mock(self):
+        return bool(self.meta.get("mock_server"))
+
+    @property
+    def routes_file(self):
+        return self.dir / "mock.json"
+
+    def allow_flags(self, port):
+        out = []
+        for a in self.meta.get("allow", []):
+            out.append(a.replace("{port}", str(port) if port is not None else "0"))
+        return out
+
+
+def load_tasks(patterns):
+    pats = [p.strip() for p in (patterns or "*").split(",") if p.strip()]
+    tasks = []
+    for d in sorted(TASKS_DIR.iterdir()) if TASKS_DIR.is_dir() else []:
+        if not (d / "meta.json").is_file():
+            continue
+        if any(fnmatch.fnmatch(d.name, p) for p in pats):
+            tasks.append(Task(d))
+    return tasks
+
+
+# ---------------------------------------------------------------------------
+# Extracting files from a completion
+# ---------------------------------------------------------------------------
+
+FENCE_OPEN = re.compile(r"^(?P<indent>[ \t]{0,8})(?P<fence>`{3,}|~{3,})(?P<info>[^`]*)$")  # lenient: fences in lists
+PATH_KEYS = ("path", "file", "filename", "name", "title")
+GLASS_LANGS = {"glass", "gls"}
+PY_LANGS = {"python", "py", "python3"}
+PATHISH = re.compile(r"[\w./-]+\.(?:gls|py)\b")
+
+
+def _parse_info(info):
+    """Returns (lang, path) from a fence info string such as 'glass path=src/a.gls'."""
+    info = info.replace("{", " ").replace("}", " ").strip()
+    lang, path = "", None
+    if not info:
+        return lang, path
+    tokens = re.findall(r'[\w.+-]+\s*=\s*"[^"]*"|[\w.+-]+\s*=\s*\'[^\']*\'|\S+', info)
+    for i, tok in enumerate(tokens):
+        if "=" in tok:
+            key, _, val = tok.partition("=")
+            if key.strip().lower() in PATH_KEYS:
+                path = val.strip().strip("\"'")
+            continue
+        if ":" in tok and i == 0 and PATHISH.search(tok):  # glass:src/a.gls
+            lang, _, path = tok.partition(":")
+            continue
+        if i == 0 and not PATHISH.fullmatch(tok):
+            lang = tok.lower()
+        elif PATHISH.fullmatch(tok.strip("\"'`")) and path is None:
+            path = tok.strip("\"'`")
+    return lang, path
+
+
+def _path_from_comment(first_line):
+    m = re.match(r"^\s*(?://+|#)\s*(?:(?:file|path|filename)\s*:\s*)?(`?)([\w./-]+\.(?:gls|py))\1\s*$", first_line)
+    return m.group(2) if m else None
+
+
+def _path_from_prose(line):
+    m = PATHISH.findall(line or "")
+    return m[-1] if m else None
+
+
+def extract_blocks(text):
+    lines = text.splitlines()
+    blocks = []
+    i = 0
+    while i < len(lines):
+        m = FENCE_OPEN.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        fence, indent = m.group("fence"), len(m.group("indent"))
+        close_re = re.compile(r"^[ \t]{0,8}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*$")
+        body, j, closed = [], i + 1, False
+        while j < len(lines):
+            if close_re.match(lines[j]):
+                closed = True
+                break
+            line = lines[j]
+            if indent and line[:indent].strip() == "":
+                line = line[indent:]
+            body.append(line)
+            j += 1
+        prose = ""
+        for k in range(i - 1, max(-1, i - 4), -1):
+            if lines[k].strip():
+                prose = lines[k]
+                break
+        lang, path = _parse_info(m.group("info"))
+        blocks.append({"lang": lang, "path": path, "body": body, "prose": prose, "closed": closed})
+        i = j + 1
+    return blocks
+
+
+def _normalize_path(path, lang):
+    p = path.strip().replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    if not p or p.startswith("/") or ".." in p.split("/"):
+        return None
+    if lang == "glass":
+        if not p.endswith(".gls"):
+            return None
+        if not p.startswith("src/"):
+            p = "src/" + p.split("/src/")[-1] if "/src/" in p else "src/" + p
+    else:
+        if not p.endswith(".py"):
+            return None
+    return p
+
+
+def extract_files(text, lang, expected, forbidden):
+    """Returns ({path: content}, [notes]) from a completion."""
+    want_langs = GLASS_LANGS if lang == "glass" else PY_LANGS
+    ext = ".gls" if lang == "glass" else ".py"
+    files, notes, unnamed = {}, [], []
+    for b in extract_blocks(text):
+        path = b["path"]
+        if path and not path.endswith(ext):
+            continue  # another language's file (json, toml, ...)
+        if not path and b["lang"] and b["lang"] not in want_langs:
+            continue
+        if not path and b["body"]:
+            path = _path_from_comment(b["body"][0])
+        if not path:
+            prose_path = _path_from_prose(b["prose"])
+            if prose_path and prose_path.endswith(ext):
+                path = prose_path
+        if not path:
+            unnamed.append(b)
+            continue
+        norm = _normalize_path(path, lang)
+        if norm is None:
+            notes.append(f"ignored a code block with an unusable path `{path}`")
+            continue
+        if norm in forbidden or Path(norm).name in {Path(f).name for f in forbidden}:
+            notes.append(f"ignored `{norm}`: that name is reserved for the hidden tests")
+            continue
+        if not b["closed"]:
+            notes.append(f"the code block for `{norm}` was not closed; used it up to the end of the reply")
+        files[norm] = "\n".join(b["body"]) + "\n"
+    missing = [f for f in expected if f not in files]
+    if unnamed and len(missing) == 1 and len(unnamed) == 1:
+        files[missing[0]] = "\n".join(unnamed[0]["body"]) + "\n"
+        notes.append(f"a code block without a path was saved as `{missing[0]}`")
+    elif unnamed:
+        notes.append(f"ignored {len(unnamed)} code block(s) without a `path=`")
+    return files, notes
+
+
+# ---------------------------------------------------------------------------
+# Prompts
+# ---------------------------------------------------------------------------
+
+
+def answer_format(lang, task):
+    if lang == "glass":
+        example = task.glass_files()[0] if task.glass_files() else "src/solution.gls"
+        hidden = ", ".join(f"`{p}`" for p in task.glass_tests()) or "`src/bench_tests.gls`"
+        return (
+            "## How to answer\n\n"
+            "Reply with the complete contents of every file you create or change, each in its own "
+            "fenced code block whose info string is `glass path=` followed by the file's path:\n\n"
+            f"```glass path={example}\n// the whole file\n```\n\n"
+            "- Give each file in full. A file you leave out keeps its current contents.\n"
+            "- Paths are relative to the package root (which has a `glass.toml`); source files go under `src/`.\n"
+            f"- Hidden tests in {hidden} import your `pub` items. Don't write a file with that name.\n"
+            "- Text outside the code blocks is ignored.\n"
+        )
+    example = task.python_files()[0] if task.python_files() else "solution.py"
+    hidden = ", ".join(f"`{p}`" for p in task.python_tests()) or "`test_solution.py`"
+    return (
+        "## How to answer\n\n"
+        "Reply with the complete contents of every file you create or change, each in its own "
+        "fenced code block whose info string is `python path=` followed by the file's path:\n\n"
+        f"```python path={example}\n# the whole file\n```\n\n"
+        "- Give each file in full. A file you leave out keeps its current contents.\n"
+        "- Use only the Python 3 standard library.\n"
+        f"- Hidden pytest tests in {hidden} import your module. Don't write a file with that name.\n"
+        "- Text outside the code blocks is ignored.\n"
+    )
+
+
+def first_prompt(lang, task):
+    if lang == "glass":
+        parts = [task.task_md.rstrip()]
+        starter = task.glass_starter()
+        fence_lang = "glass"
+    else:
+        parts = [task.python_task_md.rstrip()]
+        starter = task.python_starter()
+        fence_lang = "python"
+    if starter:
+        parts.append("## Current files\n")
+        for rel, p in starter.items():
+            text = p.read_text(encoding="utf-8")
+            if lang == "glass" and rel == "glass.toml":
+                continue
+            parts.append(f"```{fence_lang} path={rel}\n{text.rstrip()}\n```\n")
+    parts.append(answer_format(lang, task))
+    return "\n\n".join(parts)
+
+
+def truncate(text, limit=FEEDBACK_LIMIT):
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f"\n... ({len(text) - limit} more characters cut)\n"
+
+
+# ---------------------------------------------------------------------------
+# Running tools
+# ---------------------------------------------------------------------------
+
+
+def run_cmd(args, cwd, timeout, env=None, stdin_text=None):
+    t0 = time.time()
+    try:
+        p = subprocess.run(
+            args,
+            cwd=cwd,
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+            errors="replace",
+        )
+        return {"code": p.returncode, "stdout": p.stdout, "stderr": p.stderr, "timeout": False, "seconds": time.time() - t0}
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        err = e.stderr.decode("utf-8", "replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+        return {"code": None, "stdout": out, "stderr": err, "timeout": True, "seconds": time.time() - t0}
+    except OSError as e:
+        return {"code": None, "stdout": "", "stderr": f"could not run {args[0]}: {e}", "timeout": False, "seconds": 0.0}
+
+
+def json_lines(text):
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+CODE_RE = re.compile(r"^[EWRT][0-9]{4}$")
+
+
+def find_diagnostics(obj, out=None):
+    """Every Diagnostic-shaped dict anywhere inside obj."""
+    if out is None:
+        out = []
+    if isinstance(obj, dict):
+        if isinstance(obj.get("code"), str) and CODE_RE.match(obj["code"]) and "message" in obj:
+            out.append(obj)
+            return out
+        for v in obj.values():
+            find_diagnostics(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            find_diagnostics(v, out)
+    return out
+
+
+def tool_unavailable(objs):
+    for o in objs:
+        if isinstance(o, dict) and "error" in o and "code" not in o and "not implemented" in str(o.get("error")):
+            return str(o.get("error"))
+    return None
+
+
+class MockServer:
+    def __init__(self, routes):
+        self.proc = subprocess.Popen(
+            [sys.executable, str(MOCK_SERVER), "--routes", str(routes)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        line = self.proc.stdout.readline()
+        if not line.startswith("MOCK_PORT "):
+            err = self.proc.stderr.read() if self.proc.poll() is not None else ""
+            self.stop()
+            raise RuntimeError(f"mock server failed to start: {line!r} {err}")
+        self.port = int(line.split()[1])
+        self.url = f"http://127.0.0.1:{self.port}"
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        for s in (self.proc.stdout, self.proc.stderr):
+            if s:
+                s.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.stop()
+
+
+class NoMock:
+    port = None
+    url = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+def mock_for(task):
+    return MockServer(task.routes_file) if task.needs_mock else NoMock()
+
+
+def write_files(root: Path, files):
+    for rel, content in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, Path):
+            shutil.copyfile(content, p)
+        else:
+            p.write_text(content, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Evaluating one attempt
+# ---------------------------------------------------------------------------
+
+GLASS_TEST_NAME = re.compile(r'^\s*test\s+"((?:[^"\\]|\\.)*)"', re.M)
+PY_TEST_NAME = re.compile(r"^def (test_\w+)\s*\(", re.M)
+PASS_WORDS = {"pass", "passed", "ok", "success", "succeeded"}
+FAIL_WORDS = {"fail", "failed", "failure", "error", "errored", "panic", "panicked", "timeout", "timed_out"}
+
+
+def _test_outcome(obj):
+    """(name, outcome) if obj looks like one test's result, else None."""
+    name = None
+    for k in ("test", "name", "title"):
+        if isinstance(obj.get(k), str):
+            name = obj[k]
+            break
+    if name is None:
+        return None
+    for k in ("status", "outcome", "result", "passed", "ok", "success"):
+        if k not in obj:
+            continue
+        v = obj[k]
+        if isinstance(v, bool):
+            return name, ("passed" if v else "failed")
+        if isinstance(v, str):
+            w = v.lower()
+            if w in PASS_WORDS:
+                return name, "passed"
+            if w in FAIL_WORDS:
+                return name, "failed"
+            if w in ("skip", "skipped", "ignored"):
+                return name, "skipped"
+    return None
+
+
+def _match_hidden(results, hidden):
+    """Maps each hidden test name to an outcome (None if no result names it).
+
+    Names reported verbatim are matched exactly. Otherwise (the tool prefixes
+    or decorates them) each result goes to the longest hidden name it ends
+    with or quotes, so "parse rename" can't take the result of "parse rename
+    errors".
+    """
+    if any(h in results for h in hidden):
+        return {h: results.get(h) for h in hidden}
+    out = {h: None for h in hidden}
+    for k, v in results.items():
+        fits = [h for h in hidden if k.endswith(h) or k.endswith(f'{h}"') or f'"{h}"' in k]
+        if fits:
+            best = max(fits, key=len)
+            if out[best] != "failed":  # a test reported twice counts as failed if either says so
+                out[best] = v
+    return out
+
+
+def count_r0009(objs, raw):
+    """Capability denials (R0009) in test output, once per failing test.
+
+    The VM reports a panic inside a test as T0001 with the panic's code in a
+    note, so this looks anywhere inside each JSON object, and merges a test's
+    result line with diagnostics that name the same test.
+    """
+    if not objs:
+        return len(re.findall(r"\bR0009\b", raw)) and len(re.findall(r"(?m)^.*\bR0009\b.*$", raw))
+    keys = set()
+    for o in objs:
+        text = json.dumps(o, ensure_ascii=False)
+        if "R0009" not in text:
+            continue
+        outcome = _test_outcome(o) if isinstance(o, dict) else None
+        if outcome:
+            keys.add(outcome[0])
+            continue
+        m = re.search(r'test \\?"(.*?)\\?" failed', text)
+        keys.add(m.group(1) if m else text[:300])
+    return len(keys)
+
+
+def summarize_diags(diags):
+    errors = [d for d in diags if d.get("severity") == "error"]
+    warnings = [d for d in diags if d.get("severity") == "warning"]
+    codes = {}
+    for d in errors:
+        codes[d["code"]] = codes.get(d["code"], 0) + 1
+    parse_errors = [d for d in errors if d["code"].startswith("E00")]
+    return errors, warnings, codes, parse_errors
+
+
+def diag_feedback(diags, limit=FEEDBACK_LIMIT):
+    lines = [json.dumps(d, ensure_ascii=False) for d in diags]
+    return truncate("\n".join(lines), limit)
+
+
+class Evaluation(dict):
+    """One attempt's outcome. Keys: parse_ok, check_ok, tests_ok, green, ... feedback."""
+
+
+def evaluate_glass(task, scratch: Path, cfg):
+    ev = Evaluation(parse_ok=False, check_ok=False, tests_ok=None, green=False, errors=0, warnings=0,
+                    error_codes={}, r0009=0, tests_passed=0, tests_failed=0, tests_total=0, tool_error=None)
+    check = run_cmd([cfg.glass, "check", "--json", "."], cwd=scratch, timeout=cfg.check_timeout)
+    ev["check_seconds"] = round(check["seconds"], 2)
+    objs = json_lines(check["stdout"]) + json_lines(check["stderr"])
+    unavailable = tool_unavailable(objs)
+    if unavailable or check["code"] is None and not check["timeout"]:
+        ev["tool_error"] = f"glass check: {unavailable or check['stderr'].strip()}"
+        ev["feedback"] = ""
+        return ev
+    if check["timeout"]:
+        ev["tool_error"] = "glass check timed out"
+        ev["feedback"] = f"`glass check` timed out after {cfg.check_timeout} s."
+        return ev
+    diags = find_diagnostics(objs)
+    errors, warnings, codes, parse_errors = summarize_diags(diags)
+    ev.update(errors=len(errors), warnings=len(warnings), error_codes=codes)
+    for o in objs:
+        if isinstance(o, dict) and isinstance(o.get("summary"), dict) and "effects" in o["summary"]:
+            ev["effects"] = o["summary"]["effects"]  # the attempt's static effect set
+    ev["parse_ok"] = not parse_errors
+    ev["check_ok"] = check["code"] == 0 and not errors
+    if not ev["check_ok"]:
+        if not diags:
+            body = truncate((check["stdout"] + check["stderr"]).strip())
+        else:
+            body = diag_feedback(errors + warnings)
+        ev["feedback"] = (
+            f"`glass check --json` found {len(errors)} error(s) and {len(warnings)} warning(s):\n\n"
+            f"```json\n{body}\n```\n"
+        )
+        return ev
+    note = ""
+    if warnings:
+        note = f"\n`glass check` warnings:\n\n```json\n{diag_feedback(warnings, 3000)}\n```\n"
+    if cfg.check_only:
+        ev["green"] = True
+        ev["feedback"] = "`glass check` found no errors." + note
+        return ev
+
+    # Hidden tests: copied in for `glass test`, removed again afterwards.
+    tests = task.glass_tests()
+    hidden_names = []
+    for rel, p in tests.items():
+        hidden_names += [n.replace('\\"', '"') for n in GLASS_TEST_NAME.findall(p.read_text(encoding="utf-8"))]
+    write_files(scratch, tests)
+    try:
+        with mock_for(task) as mock:
+            env = dict(os.environ)
+            if mock.url:
+                env[MOCK_ENV] = mock.url
+            args = [cfg.glass, "test", "--json"]
+            for a in task.allow_flags(mock.port):
+                args += ["--allow", a]
+            args.append(".")
+            test = run_cmd(args, cwd=scratch, timeout=cfg.test_timeout, env=env)
+    finally:
+        for rel in tests:
+            try:
+                (scratch / rel).unlink()
+            except FileNotFoundError:
+                pass
+    ev["test_seconds"] = round(test["seconds"], 2)
+    objs = json_lines(test["stdout"]) + json_lines(test["stderr"])
+    unavailable = tool_unavailable(objs)
+    if unavailable:
+        ev["tool_error"] = f"glass test: {unavailable}"
+        ev["feedback"] = ""
+        return ev
+    diags = find_diagnostics(objs)
+    ev["r0009"] = count_r0009(objs, test["stdout"] + test["stderr"])
+    results = {}
+    for o in objs:
+        r = _test_outcome(o) if isinstance(o, dict) else None
+        if r:
+            results[r[0]] = r[1]
+    hidden = _match_hidden(results, hidden_names)
+    if results:
+        passed = sum(1 for v in hidden.values() if v == "passed")
+        ev["tests_total"] = len(hidden_names)
+        ev["tests_passed"] = passed
+        ev["tests_failed"] = len(hidden_names) - passed
+        ok = passed == len(hidden_names) and len(hidden_names) > 0
+    else:
+        ok = test["code"] == 0 and not test["timeout"] and not any(d.get("severity") == "error" for d in diags)
+        ev["tests_total"] = len(hidden_names)
+        ev["tests_passed"] = len(hidden_names) if ok else 0
+        ev["tests_failed"] = 0 if ok else len(hidden_names)
+    ev["tests_ok"] = ok
+    ev["green"] = ok
+    for d in diags:
+        if d.get("severity") == "error":
+            ev["error_codes"][d["code"]] = ev["error_codes"].get(d["code"], 0) + 1
+    if ok:
+        ev["feedback"] = "All hidden tests passed." + note
+        return ev
+    failing = [o for o in objs if isinstance(o, dict) and (_test_outcome(o) or ("", ""))[1] != "passed"]
+    if test["timeout"]:
+        head = f"`glass test` timed out after {cfg.test_timeout} s."
+    elif results:
+        head = f"`glass test --json` ran the hidden tests: {ev['tests_passed']} passed, {ev['tests_failed']} failed."
+    else:
+        head = f"`glass test --json` failed (exit status {test['code']})."
+    body = "\n".join(json.dumps(o, ensure_ascii=False) for o in failing) if failing else (test["stdout"] + test["stderr"]).strip()
+    ev["feedback"] = f"`glass check` found no errors. {head}\n\n```json\n{truncate(body)}\n```\n" + note
+    return ev
+
+
+def _pytest_available():
+    r = run_cmd([sys.executable, "-m", "pytest", "--version"], cwd=BENCH_DIR, timeout=60)
+    return r["code"] == 0
+
+
+PYTEST = None
+
+
+def evaluate_python(task, scratch: Path, cfg):
+    global PYTEST
+    ev = Evaluation(parse_ok=False, check_ok=False, tests_ok=None, green=False, errors=0, warnings=0,
+                    error_codes={}, r0009=None, tests_passed=0, tests_failed=0, tests_total=0, tool_error=None)
+    problems = []
+    for p in sorted(scratch.rglob("*.py")):
+        if p.name.startswith("test_"):
+            continue
+        src = p.read_text(encoding="utf-8", errors="replace")
+        try:
+            compile(src, str(p.relative_to(scratch)), "exec")
+        except SyntaxError as e:
+            problems.append(f"{p.relative_to(scratch)}:{e.lineno}:{e.offset}: SyntaxError: {e.msg}\n    {(e.text or '').rstrip()}")
+    ev["errors"] = len(problems)
+    if problems:
+        ev["error_codes"] = {"SyntaxError": len(problems)}
+        ev["feedback"] = "Python could not compile your code:\n\n```\n" + truncate("\n".join(problems)) + "\n```\n"
+        return ev
+    ev["parse_ok"] = ev["check_ok"] = True
+    if cfg.check_only:
+        ev["green"] = True
+        ev["feedback"] = "Your code compiles."
+        return ev
+    tests = task.python_tests()
+    hidden_names = []
+    for p in tests.values():
+        hidden_names += PY_TEST_NAME.findall(p.read_text(encoding="utf-8"))
+    write_files(scratch, tests)
+    if PYTEST is None:
+        PYTEST = _pytest_available()
+    try:
+        with mock_for(task) as mock:
+            env = dict(os.environ)
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            if mock.url:
+                env[MOCK_ENV] = mock.url
+            if PYTEST:
+                args = [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *tests.keys()]
+            else:
+                args = [sys.executable, str(PYTEST_LITE), "--json", *tests.keys()]
+            test = run_cmd(args, cwd=scratch, timeout=cfg.test_timeout, env=env)
+    finally:
+        for rel in tests:
+            try:
+                (scratch / rel).unlink()
+            except FileNotFoundError:
+                pass
+    ev["test_seconds"] = round(test["seconds"], 2)
+    results = {}
+    if PYTEST:
+        for m in re.finditer(r"^(PASSED|FAILED|ERROR) [^:\s]+::(\w+)", test["stdout"], re.M):
+            results[m.group(2)] = "passed" if m.group(1) == "PASSED" else "failed"
+        text = test["stdout"] + test["stderr"]
+    else:
+        msgs = []
+        for o in json_lines(test["stdout"]):
+            if "test" in o:
+                name = o["test"].split("::")[-1]
+                results[name] = o["outcome"]
+                if o["outcome"] != "passed":
+                    msgs.append(f"FAILED {o['test']}\n{o.get('message', '')}")
+        n_fail = sum(1 for v in results.values() if v != "passed")
+        text = "\n".join(msgs) + f"\n{len(results) - n_fail} passed, {n_fail} failed\n" + test["stderr"]
+    passed = sum(1 for n in hidden_names if results.get(n) == "passed")
+    ev["tests_total"] = len(hidden_names)
+    ev["tests_passed"] = passed
+    ev["tests_failed"] = len(hidden_names) - passed
+    ok = passed == len(hidden_names) and len(hidden_names) > 0 and not test["timeout"]
+    ev["tests_ok"] = ev["green"] = ok
+    if ok:
+        ev["feedback"] = "All hidden tests passed."
+        return ev
+    head = "The tests timed out." if test["timeout"] else f"The hidden tests ran: {passed} passed, {ev['tests_failed']} failed."
+    ev["feedback"] = f"{head}\n\n```\n{truncate(text.strip())}\n```\n"
+    return ev
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+
+
+def render_prompt(fmt, system, messages):
+    if fmt == "json":
+        return json.dumps({"system": system, "messages": messages}, ensure_ascii=False)
+    parts = []
+    if fmt == "text" and system:
+        parts.append(f"<system>\n{system.rstrip()}\n</system>")
+    if fmt == "text-nosystem" and len(messages) == 1:
+        return messages[0]["content"]
+    for m in messages:
+        parts.append(f"<{m['role']}>\n{m['content'].rstrip()}\n</{m['role']}>")
+    return "\n\n".join(parts) + "\n"
+
+
+def parse_usage(stderr):
+    usage = None
+    for line in stderr.splitlines():
+        if line.startswith(USAGE_PREFIX):
+            try:
+                u = json.loads(line[len(USAGE_PREFIX):].strip())
+                usage = {"input_tokens": int(u.get("input_tokens", 0)), "output_tokens": int(u.get("output_tokens", 0))}
+            except (ValueError, TypeError, AttributeError):
+                pass
+    return usage
+
+
+def call_model(cfg, lang, task, iteration, system_file, prompt):
+    env = dict(os.environ)
+    env.update({
+        "BENCH_SYSTEM_FILE": str(system_file),
+        "BENCH_PROMPT_FORMAT": cfg.prompt_format,
+        "BENCH_LANG": lang,
+        "BENCH_TASK": task.id,
+        "BENCH_ITERATION": str(iteration),
+    })
+    last = None
+    for attempt in range(cfg.model_retries + 1):
+        r = run_cmd(["/bin/sh", "-c", cfg.model_cmd], cwd=REPO_DIR, timeout=cfg.model_timeout, env=env, stdin_text=prompt)
+        if r["code"] == 0 and r["stdout"].strip():
+            return r["stdout"], parse_usage(r["stderr"]), None
+        last = f"exit status {r['code']}{' (timeout)' if r['timeout'] else ''}: {r['stderr'].strip()[-500:]}"
+        log(f"  model command failed ({task.id} iteration {iteration}, try {attempt + 1}): {last}")
+        time.sleep(min(30, 2 ** attempt))
+    return None, None, last
+
+
+def estimate_tokens(text):
+    return (len(text) + 3) // 4
+
+
+# ---------------------------------------------------------------------------
+# The loop for one task
+# ---------------------------------------------------------------------------
+
+
+class AttemptSource:
+    """Where replies come from: a model, files on disk, or the reference solution."""
+
+    def __init__(self, kind, cfg, lang, task):
+        self.kind, self.cfg, self.lang, self.task = kind, cfg, lang, task
+        self.dir = None
+        if kind == "score":
+            base = Path(cfg.score_dir)
+            for cand in (base / lang / task.id, base / task.id):
+                if cand.is_dir() and any(cand.iterdir()):
+                    self.dir = cand
+                    break
+
+    def available(self):
+        if self.kind == "score":
+            return self.dir is not None
+        return True
+
+    def max_iterations(self):
+        if self.kind == "reference":
+            return 1
+        if self.kind == "score":
+            n = 0
+            while self._score_entry(n + 1) is not None:
+                n += 1
+            return min(n, self.cfg.iterations)
+        return self.cfg.iterations
+
+    def _score_entry(self, n):
+        for cand in (self.dir / f"iter-{n}", self.dir / f"attempt-{n}", self.dir / str(n)):
+            if cand.is_dir():
+                return cand
+        for cand in (self.dir / f"iter-{n}.md", self.dir / f"attempt-{n}.md", self.dir / f"{n}.md"):
+            if cand.is_file():
+                return cand
+        return None
+
+    def get(self, n, system_file, prompt, expected, forbidden):
+        """Returns (completion text or None, files dict, notes, usage or None, error)."""
+        if self.kind == "reference":
+            ref = self.task.glass_reference() if self.lang == "glass" else self.task.python_reference()
+            return None, {k: v.read_text(encoding="utf-8") for k, v in ref.items()}, [], {"input_tokens": 0, "output_tokens": 0}, None
+        if self.kind == "score":
+            entry = self._score_entry(n)
+            usage = None
+            if entry.is_file():
+                text = entry.read_text(encoding="utf-8")
+                files, notes = extract_files(text, self.lang, expected, forbidden)
+                return text, files, notes, usage, None
+            if (entry / "usage.json").is_file():
+                try:
+                    usage = parse_usage(USAGE_PREFIX + " " + (entry / "usage.json").read_text(encoding="utf-8").replace("\n", " "))
+                except OSError:
+                    usage = None
+            if (entry / "completion.md").is_file():
+                text = (entry / "completion.md").read_text(encoding="utf-8")
+                files, notes = extract_files(text, self.lang, expected, forbidden)
+                return text, files, notes, usage, None
+            fdir = entry / "files"
+            files = {}
+            if fdir.is_dir():
+                for p in sorted(fdir.rglob("*")):
+                    if p.is_file():
+                        rel = p.relative_to(fdir).as_posix()
+                        if rel in forbidden:
+                            continue
+                        files[rel] = p.read_text(encoding="utf-8")
+            return None, files, [], usage, None
+        text, usage, err = call_model(self.cfg, self.lang, self.task, n, system_file, prompt)
+        if text is None:
+            return None, {}, [], None, err
+        files, notes = extract_files(text, self.lang, expected, forbidden)
+        return text, files, notes, usage, None
+
+
+def run_task(task, lang, cfg, kind, system_text, system_file, out_root: Path):
+    rec = {
+        "task": task.id, "category": task.category, "difficulty": task.difficulty, "lang": lang,
+        "status": "ok", "iterations": [],
+    }
+    source = AttemptSource(kind, cfg, lang, task)
+    if not source.available():
+        rec["status"] = "no_attempts"
+        return rec
+    task_out = out_root / lang / task.id
+    if kind != "score":
+        if task_out.exists():
+            shutil.rmtree(task_out)
+        task_out.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=f"bench-{task.id}-", dir=cfg.scratch_root))
+    try:
+        if lang == "glass":
+            (scratch / "glass.toml").write_text(GLASS_TOML, encoding="utf-8")
+            write_files(scratch, task.glass_starter())
+            expected, forbidden = task.glass_files(), set(task.glass_tests())
+        else:
+            write_files(scratch, task.python_starter())
+            expected, forbidden = task.python_files(), set(task.python_tests())
+        messages = [{"role": "user", "content": first_prompt(lang, task)}]
+        for n in range(1, source.max_iterations() + 1):
+            prompt = render_prompt(cfg.prompt_format, system_text, messages)
+            t0 = time.time()
+            completion, files, notes, usage, err = source.get(n, system_file, prompt, expected, forbidden)
+            if err is not None:
+                rec["status"] = "model_error"
+                rec["error"] = err
+                break
+            it = {"n": n, "files": sorted(files), "extract_notes": notes, "model_seconds": round(time.time() - t0, 2)}
+            if usage is None:
+                it["input_tokens"] = estimate_tokens(prompt)
+                it["output_tokens"] = estimate_tokens(completion or "")
+                it["tokens_estimated"] = True
+            else:
+                it.update(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"], tokens_estimated=False)
+            it_dir = task_out / f"iter-{n}"
+            if kind != "score":
+                it_dir.mkdir(parents=True, exist_ok=True)
+                (it_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
+                if completion is not None:
+                    (it_dir / "completion.md").write_text(completion, encoding="utf-8")
+                write_files(it_dir / "files", files)
+                if usage is not None:
+                    (it_dir / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
+            write_files(scratch, files)
+            if not files:
+                ev = Evaluation(parse_ok=False, check_ok=False, tests_ok=False if not cfg.check_only else None,
+                                green=False, errors=0, warnings=0, error_codes={"no_files": 1}, r0009=0 if lang == "glass" else None,
+                                tests_passed=0, tests_failed=0, tests_total=0, tool_error=None,
+                                feedback="No files were found in your reply.")
+            elif lang == "glass":
+                ev = evaluate_glass(task, scratch, cfg)
+            else:
+                ev = evaluate_python(task, scratch, cfg)
+            if ev.get("tool_error"):
+                rec["status"] = "tool_error"
+                rec["error"] = ev["tool_error"]
+                it.update({k: v for k, v in ev.items() if k != "feedback"})
+                rec["iterations"].append(it)
+                break
+            feedback = ev.pop("feedback", "")
+            if notes:
+                feedback = "Notes on your reply: " + "; ".join(notes) + ".\n\n" + feedback
+            if files and not ev["green"]:
+                missing = [f for f in expected if not (scratch / f).exists()]
+                if missing:
+                    feedback = f"Missing file(s): {', '.join(missing)}.\n\n" + feedback
+            elif not files:
+                feedback += "\n\n" + answer_format(lang, task)
+            it.update(ev)
+            rec["iterations"].append(it)
+            status = "green" if ev["green"] else ("check failed" if not ev["check_ok"] else "tests failed")
+            log(f"[{lang}] {task.id} iteration {n}: {status}"
+                + (f" ({ev['tests_passed']}/{ev['tests_total']} tests)" if ev.get("tests_total") else ""))
+            if kind != "score":
+                (it_dir / "feedback.md").write_text(feedback, encoding="utf-8")
+            elif not ev["green"]:
+                # Replies produced outside the harness continue from this file: the next
+                # round's prompt is this feedback plus the closing instruction below.
+                (source.dir / f"feedback-{n}.md").write_text(
+                    feedback.strip() + "\n\nFix the problems and reply with the complete contents of every file you change, in the same format as before.\n",
+                    encoding="utf-8")
+            if ev["green"]:
+                break
+            messages.append({"role": "assistant", "content": completion or ""})
+            messages.append({"role": "user", "content": feedback.strip() + "\n\nFix the problems and reply with the complete contents of every file you change, in the same format as before."})
+    finally:
+        if cfg.keep_scratch:
+            rec["scratch"] = str(scratch)
+        else:
+            shutil.rmtree(scratch, ignore_errors=True)
+    finalize_task(rec, cfg)
+    return rec
+
+
+def finalize_task(rec, cfg):
+    its = rec["iterations"]
+    first = its[0] if its else None
+    rec["attempts"] = len(its)
+    rec["first_parse"] = bool(first and first.get("parse_ok"))
+    rec["first_check"] = bool(first and first.get("check_ok"))
+    rec["first_pass"] = None if cfg.check_only else bool(first and first.get("green"))
+    green_at = next((it["n"] for it in its if it.get("green")), None)
+    rec["passed"] = green_at is not None
+    rec["iterations_to_green"] = green_at
+    rec["input_tokens"] = sum(it.get("input_tokens", 0) for it in its)
+    rec["output_tokens"] = sum(it.get("output_tokens", 0) for it in its)
+    rec["total_tokens"] = rec["input_tokens"] + rec["output_tokens"]
+    rec["tokens_estimated"] = any(it.get("tokens_estimated") for it in its)
+    r = [it.get("r0009") for it in its if it.get("r0009") is not None]
+    rec["ungranted_capability_attempts"] = sum(r) if r else (None if rec["lang"] == "python" else 0)
+    codes = {}
+    for it in its:
+        for c, k in (it.get("error_codes") or {}).items():
+            codes[c] = codes.get(c, 0) + k
+    rec["error_codes"] = codes
+    rec["first_error_codes"] = dict(first.get("error_codes") or {}) if first else {}
+
+
+# ---------------------------------------------------------------------------
+# Aggregation and reports
+# ---------------------------------------------------------------------------
+
+
+def aggregate(recs, check_only):
+    scored = [r for r in recs if r["status"] == "ok"]
+    n = len(scored)
+
+    def rate(key):
+        return round(sum(1 for r in scored if r.get(key)) / n, 4) if n else None
+
+    greens = [r["iterations_to_green"] for r in scored if r["iterations_to_green"]]
+    r0009 = [r["ungranted_capability_attempts"] for r in scored if r["ungranted_capability_attempts"] is not None]
+    codes, first_codes = {}, {}
+    for r in scored:
+        for c, k in r["error_codes"].items():
+            codes[c] = codes.get(c, 0) + k
+        for c, k in r["first_error_codes"].items():
+            first_codes[c] = first_codes.get(c, 0) + k
+    return {
+        "tasks": len(recs),
+        "scored": n,
+        "not_scored": {r["task"]: r["status"] for r in recs if r["status"] != "ok"},
+        "first_attempt_parse_rate": rate("first_parse"),
+        "first_attempt_check_rate": rate("first_check"),
+        "first_attempt_pass_rate": None if check_only else rate("first_pass"),
+        "pass_rate_within_n": rate("passed"),
+        "mean_iterations_to_green": round(sum(greens) / len(greens), 3) if greens else None,
+        "input_tokens": sum(r["input_tokens"] for r in scored),
+        "output_tokens": sum(r["output_tokens"] for r in scored),
+        "total_tokens": sum(r["total_tokens"] for r in scored),
+        "tokens_estimated": any(r["tokens_estimated"] for r in scored),
+        "ungranted_capability_attempts": sum(r0009) if r0009 else None,
+        "error_codes": dict(sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "first_attempt_error_codes": dict(sorted(first_codes.items(), key=lambda kv: (-kv[1], kv[0]))),
+    }
+
+
+def lang_report(lang, recs, check_only):
+    cats = {}
+    for c in CATEGORIES + sorted({r["category"] for r in recs} - set(CATEGORIES)):
+        rs = [r for r in recs if r["category"] == c]
+        if rs:
+            cats[c] = aggregate(rs, check_only)
+    return {"lang": lang, "overall": aggregate(recs, check_only), "categories": cats, "tasks": recs}
+
+
+def pct(x):
+    return "n/a" if x is None else f"{100 * x:.1f}%"
+
+
+def num(x):
+    return "n/a" if x is None else str(x)
+
+
+def markdown_summary(results):
+    cfg = results["config"]
+    out = [f"# AI-authoring benchmark results\n",
+           f"- Date: {cfg['started']}",
+           f"- Mode: {cfg['mode']}{' (check only)' if cfg['check_only'] else ''}",
+           f"- Model command: `{cfg.get('model_cmd') or '-'}`",
+           f"- Iterations: {cfg['iterations']}",
+           f"- Glass binary: `{cfg.get('glass') or '-'}`",
+           f"- Tokens: {'estimated as characters / 4 where the command reported none' if any(r['overall']['tokens_estimated'] for r in results['runs']) else 'as reported by the model command'}",
+           ""]
+    n = cfg["iterations"]
+    if len(results["runs"]) > 1:
+        out.append("## Overall comparison\n")
+        out.append("| Metric | " + " | ".join(r["lang"] for r in results["runs"]) + " |")
+        out.append("|---|" + "---|" * len(results["runs"]))
+        rows = [
+            ("First-attempt parse rate", "first_attempt_parse_rate", pct),
+            ("First-attempt check rate", "first_attempt_check_rate", pct),
+            ("First-attempt test pass rate", "first_attempt_pass_rate", pct),
+            (f"Pass rate within {n} iterations", "pass_rate_within_n", pct),
+            ("Mean iterations to green", "mean_iterations_to_green", num),
+            ("Total tokens", "total_tokens", num),
+            ("Ungranted capability attempts (R0009)", "ungranted_capability_attempts", num),
+        ]
+        for label, key, f in rows:
+            out.append(f"| {label} | " + " | ".join(f(r["overall"][key]) for r in results["runs"]) + " |")
+        out.append("")
+    for run in results["runs"]:
+        out.append(f"## {run['lang'].capitalize()}\n")
+        out.append(f"| Category | Tasks | Parse@1 | Check@1 | Pass@1 | Pass@{n} | Mean iters | Tokens | R0009 |")
+        out.append("|---|---|---|---|---|---|---|---|---|")
+        for name, a in list(run["categories"].items()) + [("**overall**", run["overall"])]:
+            out.append(f"| {name} | {a['scored']}/{a['tasks']} | {pct(a['first_attempt_parse_rate'])} | "
+                       f"{pct(a['first_attempt_check_rate'])} | {pct(a['first_attempt_pass_rate'])} | "
+                       f"{pct(a['pass_rate_within_n'])} | {num(a['mean_iterations_to_green'])} | "
+                       f"{a['total_tokens']} | {num(a['ungranted_capability_attempts'])} |")
+        out.append("")
+        out.append("| Task | Category | Difficulty | Result | Iterations | First-attempt errors |")
+        out.append("|---|---|---|---|---|---|")
+        for r in run["tasks"]:
+            if r["status"] != "ok":
+                result = f"not scored: {r['status']}"
+            elif r["passed"]:
+                result = "green"
+            else:
+                result = "failed"
+            codes = ", ".join(f"{c}×{k}" for c, k in sorted(r.get("first_error_codes", {}).items())) or "-"
+            out.append(f"| {r['task']} | {r['category']} | {r['difficulty']} | {result} | "
+                       f"{r.get('iterations_to_green') or r.get('attempts', 0)} | {codes} |")
+        out.append("")
+        codes = run["overall"]["error_codes"]
+        if codes:
+            out.append("Most frequent error codes (all iterations): "
+                       + ", ".join(f"`{c}` {k}" for c, k in list(codes.items())[:15]) + "\n")
+        if run["overall"]["not_scored"]:
+            out.append("Not scored: " + ", ".join(f"{t} ({s})" for t, s in run["overall"]["not_scored"].items()) + "\n")
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# --validate: check the task files themselves
+# ---------------------------------------------------------------------------
+
+
+def check_package(cfg, files):
+    """Runs `glass check --json` on a scratch package holding `files`. Returns (diagnostics, unavailable)."""
+    tmp = Path(tempfile.mkdtemp(prefix="glass-validate-"))
+    try:
+        (tmp / "glass.toml").write_text(GLASS_TOML, encoding="utf-8")
+        write_files(tmp, files)
+        r = run_cmd([cfg.glass, "check", "--json", "."], cwd=tmp, timeout=cfg.check_timeout)
+        objs = json_lines(r["stdout"]) + json_lines(r["stderr"])
+        unavailable = tool_unavailable(objs)
+        diags = find_diagnostics(objs)
+        for d in diags:
+            if isinstance(d.get("file"), str) and d["file"].startswith(str(tmp)):
+                d["file"] = d["file"][len(str(tmp)) + 1:]
+        return diags, unavailable
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def validate(tasks, cfg):
+    sys.path.insert(0, str(BENCH_DIR / "tools"))
+    import glass_lint  # noqa: E402
+
+    problems, warnings = [], []
+    counts = {}
+    gls_files = []
+    for t in tasks:
+        def bad(msg):
+            problems.append(f"{t.id}: {msg}")
+
+        m = t.meta
+        counts[t.category] = counts.get(t.category, 0) + 1
+        if m.get("id") != t.id:
+            bad(f"meta.json id {m.get('id')!r} doesn't match the directory")
+        if t.category not in CATEGORIES:
+            bad(f"unknown category {t.category!r}")
+        if t.difficulty not in DIFFICULTIES:
+            bad(f"unknown difficulty {t.difficulty!r}")
+        if not isinstance(m.get("allow"), list):
+            bad("meta.json needs an `allow` list")
+        if not isinstance(m.get("mock_server"), bool):
+            bad("meta.json needs a boolean `mock_server`")
+        for f in ("task.md", "baseline/task.md"):
+            if not (t.dir / f).is_file():
+                bad(f"missing {f}")
+        if not t.glass_files():
+            bad("meta.json `files` is empty")
+        ref = t.glass_reference()
+        for f in t.glass_files():
+            if not f.startswith("src/") or not f.endswith(".gls"):
+                bad(f"`files` entry {f} must be src/*.gls")
+            if f not in ref:
+                bad(f"reference/ has no {f}")
+            if (t.dir / "task.md").is_file() and f not in t.task_md:
+                bad(f"task.md never names {f}")
+        if not t.glass_tests():
+            bad("tests/ has no .gls files")
+        for rel in t.glass_tests():
+            if not rel.startswith("src/"):
+                bad(f"hidden test {rel} must be under tests/src/")
+            if rel in t.glass_files():
+                bad(f"hidden test {rel} collides with a solution file")
+        if t.category in ("bug_fix", "extension"):
+            if not t.glass_starter():
+                bad("bug_fix and extension tasks need starter/")
+            if not t.python_starter():
+                bad("bug_fix and extension tasks need baseline/starter/")
+        if t.needs_mock and not t.routes_file.is_file():
+            bad("mock_server is true but mock.json is missing")
+        if t.needs_mock:
+            try:
+                json.loads(t.routes_file.read_text(encoding="utf-8"))["routes"]
+            except (OSError, ValueError, KeyError) as e:
+                bad(f"mock.json is invalid: {e}")
+        if not t.python_tests():
+            bad("baseline/ has no test_*.py")
+        pref = t.python_reference()
+        for f in t.python_files():
+            if f not in pref:
+                bad(f"baseline/ has no reference {f}")
+        for p in list(pref.values()) + list(t.python_tests().values()) + list(t.python_starter().values()):
+            try:
+                compile(p.read_text(encoding="utf-8"), str(p), "exec")
+            except SyntaxError as e:
+                bad(f"{p.relative_to(t.dir)}: SyntaxError {e}")
+        for group, files in (("tests", t.glass_tests()), ("reference", ref), ("starter", t.glass_starter())):
+            for rel, p in files.items():
+                if p.suffix != ".gls":
+                    continue
+                gls_files.append(p)
+                lint_it = not (group == "starter" and t.category == "bug_fix")
+                if lint_it:
+                    for w in glass_lint.lint_file(p, extra=[q for q in ref.values() if q.suffix == ".gls"]):
+                        warnings.append(f"{t.id}: {p.relative_to(t.dir)}:{w}")
+
+    parse_errors, unformatted = [], []
+    if cfg.glass and gls_files:
+        for i in range(0, len(gls_files), 50):
+            chunk = gls_files[i:i + 50]
+            r = run_cmd([cfg.glass, "--json", "fmt", "--check", *map(str, chunk)], cwd=REPO_DIR, timeout=300)
+            for o in json_lines(r["stdout"]) + json_lines(r["stderr"]):
+                if "code" in o:
+                    parse_errors.append(f"{o.get('file')}:{(o.get('span') or {}).get('start', {}).get('line', '?')}: "
+                                        f"{o['code']} {o['message']}")
+                elif o.get("status") == "would-change":
+                    unformatted.append(o.get("file"))
+    # Type-check: reference + hidden tests (over the starter), and the starter alone.
+    check_errors, check_warnings, check_note = [], [], None
+    if cfg.glass:
+        for t in tasks:
+            if check_note:
+                break
+            combos = [("reference+tests", {**t.glass_starter(), **t.glass_reference(), **t.glass_tests()}, True)]
+            if t.glass_starter():
+                want = t.category == "extension" or bool(t.meta.get("starter_compiles", True))
+                combos.append(("starter", t.glass_starter(), want))
+            for label, files, want_clean in combos:
+                diags, unavailable = check_package(cfg, files)
+                if unavailable:
+                    check_note = f"glass check unavailable: {unavailable}"
+                    break
+                errs = [d for d in diags if d.get("severity") == "error"]
+                for d in diags:
+                    where = f"{d.get('file')}:{(d.get('span') or {}).get('start', {}).get('line', '?')}"
+                    line = f"{t.id} [{label}] {where}: {d['code']} {d['message']}"
+                    if d.get("severity") == "error" and want_clean:
+                        check_errors.append(line)
+                    elif d.get("severity") == "warning" and label != "starter":
+                        check_warnings.append(line)
+                if not want_clean and not errs:
+                    check_errors.append(f"{t.id} [{label}]: meta says the starter doesn't compile, but it checks clean")
+    report = {
+        "tasks": len(tasks),
+        "categories": counts,
+        "gls_files_parsed": len(gls_files) if cfg.glass else 0,
+        "parse_errors": parse_errors,
+        "unformatted": unformatted,
+        "check_errors": check_errors,
+        "check_warnings": check_warnings,
+        "check_note": check_note,
+        "problems": problems,
+        "lint_warnings": warnings,
+    }
+    print(json.dumps(report, indent=2))
+    ok = not problems and not parse_errors and not check_errors
+    log(f"validated {len(tasks)} tasks, {len(gls_files)} .gls files: "
+        f"{len(problems)} problem(s), {len(parse_errors)} parse error(s), {len(unformatted)} unformatted, "
+        f"{len(check_errors)} check error(s), {len(check_warnings)} check warning(s), "
+        f"{len(warnings)} lint warning(s)" + (f"; {check_note}" if check_note else ""))
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+
+def find_glass(explicit):
+    release, debug = REPO_DIR / "target" / "release" / "glass", REPO_DIR / "target" / "debug" / "glass"
+    for cand in (explicit, os.environ.get("GLASS"), release, debug):
+        if cand and Path(cand).is_file() and os.access(cand, os.X_OK):
+            if Path(cand) == release and debug.is_file() and debug.stat().st_mtime > release.stat().st_mtime:
+                log(f"warning: using {release}, but {debug} is newer; pass --glass or set $GLASS to choose")
+            return str(Path(cand).resolve())
+    return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="bench/ai/run",
+        description="Glass AI-authoring benchmark (PROMPT.md §10.1). See bench/ai/README.md.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--model-cmd", metavar="CMD", help="shell command: prompt on stdin, completion on stdout")
+    mode.add_argument("--score-dir", metavar="DIR", help="score attempts already on disk instead of calling a model")
+    mode.add_argument("--reference", action="store_true", help="score the reference solutions (checks the tests)")
+    mode.add_argument("--validate", action="store_true", help="check task layout, parse every .gls, lint")
+    ap.add_argument("--lang", choices=["glass", "python", "both"], default="glass")
+    ap.add_argument("--check-only", action="store_true", help="stop after `glass check` (Phase 3)")
+    ap.add_argument("--tasks", metavar="GLOB", default="*", help="task ids to run, comma-separated globs")
+    ap.add_argument("--iterations", type=int, default=5, help="model attempts per task (default 5)")
+    ap.add_argument("--out", metavar="DIR", help="output directory (default bench/ai/results/<timestamp>)")
+    ap.add_argument("--glass", metavar="PATH", help="glass binary (default $GLASS, then target/release/glass)")
+    ap.add_argument("--prompt-format", choices=["text", "text-nosystem", "json"], default="text",
+                    help="how the conversation is written to the model command's stdin")
+    ap.add_argument("--jobs", type=int, default=1, help="tasks to run at once")
+    ap.add_argument("--model-timeout", type=int, default=900, help="seconds per model call")
+    ap.add_argument("--model-retries", type=int, default=2, help="retries when the model command fails")
+    ap.add_argument("--check-timeout", type=int, default=120)
+    ap.add_argument("--test-timeout", type=int, default=300)
+    ap.add_argument("--keep-scratch", action="store_true", help="keep each task's scratch package")
+    cfg = ap.parse_args(argv)
+
+    tasks = load_tasks(cfg.tasks)
+    if not tasks:
+        ap.error(f"no tasks match {cfg.tasks!r} in {TASKS_DIR}")
+    cfg.glass = find_glass(cfg.glass)
+
+    if cfg.validate:
+        if not cfg.glass:
+            log("warning: no glass binary found; skipping the parse check")
+        return validate(tasks, cfg)
+
+    if not (cfg.model_cmd or cfg.score_dir or cfg.reference):
+        ap.error("give --model-cmd CMD (the model to measure), --score-dir DIR, --reference or --validate. "
+                 "The harness never substitutes a model of its own (PROMPT.md §10.1).")
+    langs = ["glass", "python"] if cfg.lang == "both" else [cfg.lang]
+    if "glass" in langs and not cfg.glass:
+        ap.error("no glass binary: set $GLASS, pass --glass, or build target/release/glass")
+    kind = "model" if cfg.model_cmd else ("score" if cfg.score_dir else "reference")
+
+    started = datetime.datetime.now()
+    out = Path(cfg.out) if cfg.out else BENCH_DIR / "results" / started.strftime("%Y%m%d-%H%M%S")
+    if kind == "score" and not cfg.out:
+        out = Path(cfg.score_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    cfg.scratch_root = tempfile.mkdtemp(prefix="glass-bench-")
+
+    results = {
+        "config": {
+            "started": started.isoformat(timespec="seconds"),
+            "mode": kind,
+            "model_cmd": cfg.model_cmd,
+            "score_dir": cfg.score_dir,
+            "langs": langs,
+            "check_only": cfg.check_only,
+            "iterations": cfg.iterations,
+            "tasks": [t.id for t in tasks],
+            "glass": cfg.glass,
+            "prompt_format": cfg.prompt_format,
+        },
+        "runs": [],
+    }
+    exit_code = 0
+    try:
+        for lang in langs:
+            if lang == "glass":
+                spec = run_cmd([cfg.glass, "spec"], cwd=REPO_DIR, timeout=60)
+                if spec["code"] != 0 or not spec["stdout"].strip():
+                    log(f"`glass spec` failed: {spec['stderr'].strip()}")
+                    return 2
+                system_text = spec["stdout"]
+            else:
+                system_text = ""
+            system_file = out / f"system_prompt_{lang}.txt"
+            system_file.write_text(system_text, encoding="utf-8")
+            recs = []
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, cfg.jobs)) as pool:
+                futs = [pool.submit(run_task, t, lang, cfg, kind, system_text, system_file, out) for t in tasks]
+                for f in futs:
+                    recs.append(f.result())
+            results["runs"].append(lang_report(lang, recs, cfg.check_only))
+            if kind == "reference":
+                failing = [r["task"] for r in recs if r["status"] != "ok" or not r["passed"]]
+                if failing:
+                    exit_code = 1
+                    log(f"[{lang}] reference solutions not green: {', '.join(failing)}")
+                else:
+                    log(f"[{lang}] all {len(recs)} reference solutions are green")
+    finally:
+        shutil.rmtree(cfg.scratch_root, ignore_errors=True)
+
+    (out / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    (out / "summary.md").write_text(markdown_summary(results), encoding="utf-8")
+    log(f"wrote {out / 'results.json'} and {out / 'summary.md'}")
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

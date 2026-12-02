@@ -1,0 +1,11 @@
+{
+  "id": "fix_moving_average",
+  "category": "bug_fix",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/stats.gls"],
+  "python_files": ["stats.py"],
+  "starter_compiles": true,
+  "summary": "Fix the logic bugs in a small statistics module (window off-by-one, integer division, unsorted median)."
+}

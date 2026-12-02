@@ -1,0 +1,48 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { path = "../textkit" }
+--- human
+error[E0907]: dependency `textkit` has the same name as the module `textkit` in this package
+ --> glass.toml:6:1
+  |
+6 | textkit = { path = "../textkit" }
+  | ^^^^^^^
+  |
+  = note: `use textkit.x` would be ambiguous; rename the dependency key or the module
+--- json
+[
+  {
+    "code": "E0907",
+    "explain": "glass explain E0907",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "dependency `textkit` has the same name as the module `textkit` in this package",
+    "notes": [
+      "`use textkit.x` would be ambiguous; rename the dependency key or the module"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { path = \"../textkit\" }",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 6
+      },
+      "start": {
+        "col": 1,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { path = "../textkit" }

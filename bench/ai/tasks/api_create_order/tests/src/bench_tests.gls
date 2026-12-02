@@ -1,0 +1,70 @@
+use std.env
+use solution.{NewOrder, OrderError, OrderLine, PlacedOrder, place_order}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+fn plain_order() -> NewOrder {
+    NewOrder {
+        customer_id: "c-7",
+        lines: [OrderLine { sku: "A-1", quantity: 2 }, OrderLine { sku: "B-9", quantity: 1 }],
+        gift_note: None,
+    }
+}
+
+test "places an order" {
+    let got = place_order(base_url: base_url(), token: "good-token", order: plain_order())
+    assert(got == Ok(PlacedOrder { order_id: "o-1001", status: "pending", total_cents: 4200 }))
+}
+
+test "sends the gift note" {
+    let order = NewOrder {
+        customer_id: "c-8",
+        lines: [OrderLine { sku: "GIFT-BOX", quantity: 1 }],
+        gift_note: Some("Happy birthday, Ada!"),
+    }
+    let got = place_order(base_url: base_url(), token: "good-token", order: order)
+    assert(got == Ok(PlacedOrder { order_id: "o-1002", status: "paid", total_cents: 1999 }))
+}
+
+test "a wrong token is Unauthorized" {
+    let got = place_order(base_url: base_url(), token: "expired-token", order: plain_order())
+    assert(got == Err(OrderError.Unauthorized))
+}
+
+test "validation errors carry the shop's reason" {
+    let zero = NewOrder {
+        customer_id: "c-7",
+        lines: [OrderLine { sku: "A-1", quantity: 0 }],
+        gift_note: None,
+    }
+    let got = place_order(base_url: base_url(), token: "good-token", order: zero)
+    assert(got == Err(OrderError.Rejected(reason: "quantity must be positive")))
+    let empty = NewOrder { customer_id: "c-9", lines: [], gift_note: None }
+    let got = place_order(base_url: base_url(), token: "good-token", order: empty)
+    assert(got == Err(OrderError.Rejected(reason: "an order needs at least one line")))
+}
+
+test "other statuses are reported with their code" {
+    let order = NewOrder {
+        customer_id: "c-500",
+        lines: [OrderLine { sku: "A-1", quantity: 1 }],
+        gift_note: None,
+    }
+    let got = place_order(base_url: base_url(), token: "good-token", order: order)
+    assert(got == Err(OrderError.Status(code: 500)))
+}
+
+test "a malformed 201 body is BadJson" {
+    let order = NewOrder {
+        customer_id: "c-garbled",
+        lines: [OrderLine { sku: "A-1", quantity: 1 }],
+        gift_note: None,
+    }
+    let is_bad_json = match place_order(base_url: base_url(), token: "good-token", order: order) {
+        Err(OrderError.BadJson(..)) => true,
+        _ => false,
+    }
+    assert(is_bad_json)
+}

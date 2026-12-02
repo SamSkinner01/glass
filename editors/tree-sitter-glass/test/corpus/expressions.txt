@@ -1,0 +1,1137 @@
+================================================================================
+Literals
+================================================================================
+
+fn f() {
+    let a = [42, 1_000_000, 0xFF, 0o17, 0b1010, 1.5, 2.0e9, true, false, 'a', '\n', '\u{1F600}', '\'']
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (list_expression
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)
+          (float_literal)
+          (float_literal)
+          (boolean_literal)
+          (boolean_literal)
+          (char_literal)
+          (char_literal)
+          (char_literal)
+          (char_literal))))))
+
+================================================================================
+Operator precedence
+================================================================================
+
+fn f() {
+    let a = 1 + 2 * 3 - 4 / 5 % 6
+    let b = x & 1 == 0
+    let c = a << 2 | b ^ c & d >> 1
+    let d = !ok && x < 3 || y >= 4
+    let e = -a.b?
+    let r = 0..n + 1
+    let s = a != b && c <= d
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (integer_literal)
+            right: (binary_expression
+              left: (integer_literal)
+              right: (integer_literal)))
+          right: (binary_expression
+            left: (binary_expression
+              left: (integer_literal)
+              right: (integer_literal))
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          right: (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          right: (binary_expression
+            left: (identifier)
+            right: (binary_expression
+              left: (identifier)
+              right: (binary_expression
+                left: (identifier)
+                right: (integer_literal))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (unary_expression
+              operand: (identifier))
+            right: (binary_expression
+              left: (identifier)
+              right: (integer_literal)))
+          right: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (unary_expression
+          operand: (try_expression
+            (field_expression
+              value: (identifier)
+              field: (field_identifier)))))
+      (let_declaration
+        pattern: (identifier)
+        value: (range_expression
+          start: (integer_literal)
+          end: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (binary_expression
+            left: (identifier)
+            right: (identifier)))))))
+
+================================================================================
+Unary operators
+================================================================================
+
+fn f() {
+    let a = -x
+    let b = !flag
+    let c = a - -b
+    let d = -r.stars
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (unary_expression
+          operand: (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (unary_expression
+          operand: (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (unary_expression
+            operand: (identifier))))
+      (let_declaration
+        pattern: (identifier)
+        value: (unary_expression
+          operand: (field_expression
+            value: (identifier)
+            field: (field_identifier)))))))
+
+================================================================================
+Calls with positional and named arguments
+================================================================================
+
+fn f() {
+    resize(img, width: 640, height: 480)
+    xs.insert(at: 0, value: x,)
+    f()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (identifier)
+            (named_argument
+              name: (identifier)
+              value: (integer_literal))
+            (named_argument
+              name: (identifier)
+              value: (integer_literal)))))
+      (expression_statement
+        (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (named_argument
+              name: (identifier)
+              value: (integer_literal))
+            (named_argument
+              name: (identifier)
+              value: (identifier)))))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments))))))
+
+================================================================================
+Field access, tuple fields, indexing and try
+================================================================================
+
+fn f() {
+    let a = p.x
+    let b = pair.0
+    let c = nested.0.1
+    let d = xs[i + 1]
+    let e = m["k"]
+    let g = parts.first()?.chars().first()?
+    let h = Int.MAX
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (field_expression
+          value: (identifier)
+          field: (field_identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (field_expression
+          value: (identifier)
+          field: (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (field_expression
+          value: (field_expression
+            value: (identifier)
+            field: (integer_literal))
+          field: (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (index_expression
+          value: (identifier)
+          index: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (index_expression
+          value: (identifier)
+          index: (string_literal
+            (string_content))))
+      (let_declaration
+        pattern: (identifier)
+        value: (try_expression
+          (call_expression
+            function: (field_expression
+              value: (call_expression
+                function: (field_expression
+                  value: (try_expression
+                    (call_expression
+                      function: (field_expression
+                        value: (identifier)
+                        field: (field_identifier))
+                      arguments: (arguments)))
+                  field: (field_identifier))
+                arguments: (arguments))
+              field: (field_identifier))
+            arguments: (arguments))))
+      (let_declaration
+        pattern: (identifier)
+        value: (field_expression
+          value: (identifier)
+          field: (field_identifier))))))
+
+================================================================================
+Method calls on literals
+================================================================================
+
+fn f() {
+    let a = 7.9.to_int()
+    let b = 1.max(2)
+    let c = (1..=5).to_list()
+    let d = [1, 2, 3].sum()
+    let e = "a,b".split(",")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (float_literal)
+            field: (field_identifier))
+          arguments: (arguments)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (integer_literal)
+            field: (field_identifier))
+          arguments: (arguments
+            (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (parenthesized_expression
+              (range_expression
+                start: (integer_literal)
+                end: (integer_literal)))
+            field: (field_identifier))
+          arguments: (arguments)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (list_expression
+              (integer_literal)
+              (integer_literal)
+              (integer_literal))
+            field: (field_identifier))
+          arguments: (arguments)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (string_literal
+              (string_content))
+            field: (field_identifier))
+          arguments: (arguments
+            (string_literal
+              (string_content))))))))
+
+================================================================================
+Lambdas
+================================================================================
+
+fn f() {
+    let double = fn(x: Int) => x * 2
+    let evens = xs.filter(fn(x) => x % 2 == 0)
+    let total = prices.fold(0.0, fn(sum, p) => sum + p)
+    let ignore = fn(_) => 0
+    let labels = xs.map(fn(x) => {
+        let kind = if x % 2 == 0 { "even" } else { "odd" }
+        kind
+    })
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (lambda_expression
+          parameters: (lambda_parameters
+            (lambda_parameter
+              name: (identifier)
+              type: (type_identifier)))
+          body: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (lambda_expression
+              parameters: (lambda_parameters
+                (lambda_parameter
+                  name: (identifier)))
+              body: (binary_expression
+                left: (binary_expression
+                  left: (identifier)
+                  right: (integer_literal))
+                right: (integer_literal))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (float_literal)
+            (lambda_expression
+              parameters: (lambda_parameters
+                (lambda_parameter
+                  name: (identifier))
+                (lambda_parameter
+                  name: (identifier)))
+              body: (binary_expression
+                left: (identifier)
+                right: (identifier))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (lambda_expression
+          parameters: (lambda_parameters
+            (lambda_parameter
+              name: (identifier)))
+          body: (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (lambda_expression
+              parameters: (lambda_parameters
+                (lambda_parameter
+                  name: (identifier)))
+              body: (block
+                (let_declaration
+                  pattern: (identifier)
+                  value: (if_expression
+                    condition: (binary_expression
+                      left: (binary_expression
+                        left: (identifier)
+                        right: (integer_literal))
+                      right: (integer_literal))
+                    consequence: (block
+                      (expression_statement
+                        (string_literal
+                          (string_content))))
+                    alternative: (else_clause
+                      (block
+                        (expression_statement
+                          (string_literal
+                            (string_content)))))))
+                (expression_statement
+                  (identifier))))))))))
+
+================================================================================
+If expressions
+================================================================================
+
+fn f() {
+    let label = if n > 0 { "positive" } else if n < 0 { "negative" } else { "zero" }
+    if x {}
+    if a == b {
+        1
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (if_expression
+          condition: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          consequence: (block
+            (expression_statement
+              (string_literal
+                (string_content))))
+          alternative: (else_clause
+            (if_expression
+              condition: (binary_expression
+                left: (identifier)
+                right: (integer_literal))
+              consequence: (block
+                (expression_statement
+                  (string_literal
+                    (string_content))))
+              alternative: (else_clause
+                (block
+                  (expression_statement
+                    (string_literal
+                      (string_content)))))))))
+      (expression_statement
+        (if_expression
+          condition: (identifier)
+          consequence: (block)))
+      (expression_statement
+        (if_expression
+          condition: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          consequence: (block
+            (expression_statement
+              (integer_literal))))))))
+
+================================================================================
+Match expressions
+================================================================================
+
+fn classify(n: Int) -> String {
+    match n {
+        0 => "zero",
+        x if x < 0 => "negative",
+        _ => "positive",
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (integer_literal))
+              value: (string_literal
+                (string_content)))
+            (match_arm
+              pattern: (match_pattern
+                (identifier)
+                guard: (binary_expression
+                  left: (identifier)
+                  right: (integer_literal)))
+              value: (string_literal
+                (string_content)))
+            (match_arm
+              pattern: (match_pattern
+                (wildcard_pattern))
+              value: (string_literal
+                (string_content)))))))))
+
+================================================================================
+Match arms with block bodies
+================================================================================
+
+fn f() {
+    match req.path {
+        "/health" => http.Response { status: 200, body: "ok" },
+        "/hello" => {
+            let name = "world"
+            name
+        },
+        "/bye" => {
+            1
+        }
+        _ => return 404,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (struct_expression
+                name: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                body: (field_initializer_list
+                  (field_initializer
+                    field: (field_identifier)
+                    value: (integer_literal))
+                  (field_initializer
+                    field: (field_identifier)
+                    value: (string_literal
+                      (string_content))))))
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (block
+                (let_declaration
+                  pattern: (identifier)
+                  value: (string_literal
+                    (string_content)))
+                (expression_statement
+                  (identifier))))
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (block
+                (expression_statement
+                  (integer_literal))))
+            (match_arm
+              pattern: (match_pattern
+                (wildcard_pattern))
+              value: (return_expression
+                value: (integer_literal)))))))))
+
+================================================================================
+Match arms with control flow
+================================================================================
+
+fn f() {
+    match io.read_line() {
+        Some(line) => print(line),
+        None => break,
+    }
+    match x {}
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (call_expression
+            function: (field_expression
+              value: (identifier)
+              field: (field_identifier))
+            arguments: (arguments))
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (variant_pattern
+                  type: (identifier)
+                  (identifier)))
+              value: (call_expression
+                function: (identifier)
+                arguments: (arguments
+                  (identifier))))
+            (match_arm
+              pattern: (match_pattern
+                (identifier))
+              value: (break_expression)))))
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block))))))
+
+================================================================================
+Match arms that assign
+================================================================================
+
+fn f() {
+    match args[i] {
+        "--ignore-case" => ignore_case = true,
+        "--count" => opts.count += 1,
+        "-n" if on => names[k] =
+            v,
+        _ => patterns.push(args[i]),
+    }
+    match x {
+        0 => a = 1
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (match_expression
+          value: (index_expression
+            value: (identifier)
+            index: (identifier))
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (assignment_statement
+                left: (identifier)
+                right: (boolean_literal)))
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content)))
+              value: (assignment_statement
+                left: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                right: (integer_literal)))
+            (match_arm
+              pattern: (match_pattern
+                (string_literal
+                  (string_content))
+                guard: (identifier))
+              value: (assignment_statement
+                left: (index_expression
+                  value: (identifier)
+                  index: (identifier))
+                right: (identifier)))
+            (match_arm
+              pattern: (match_pattern
+                (wildcard_pattern))
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (index_expression
+                    value: (identifier)
+                    index: (identifier))))))))
+      (expression_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (integer_literal))
+              value: (assignment_statement
+                left: (identifier)
+                right: (integer_literal)))))))))
+
+================================================================================
+Scope and spawn
+================================================================================
+
+fn f() -> (Int, Int) uses net {
+    scope {
+        let first = spawn status_of(a)
+        let tasks = urls.map(fn(url) => spawn http.get(url))
+        (first.join(), tasks.len())
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (tuple_type
+      (type_identifier)
+      (type_identifier))
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (expression_statement
+        (scope_expression
+          body: (block
+            (let_declaration
+              pattern: (identifier)
+              value: (spawn_expression
+                value: (call_expression
+                  function: (identifier)
+                  arguments: (arguments
+                    (identifier)))))
+            (let_declaration
+              pattern: (identifier)
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (lambda_expression
+                    parameters: (lambda_parameters
+                      (lambda_parameter
+                        name: (identifier)))
+                    body: (spawn_expression
+                      value: (call_expression
+                        function: (field_expression
+                          value: (identifier)
+                          field: (field_identifier))
+                        arguments: (arguments
+                          (identifier))))))))
+            (expression_statement
+              (tuple_expression
+                (call_expression
+                  function: (field_expression
+                    value: (identifier)
+                    field: (field_identifier))
+                  arguments: (arguments))
+                (call_expression
+                  function: (field_expression
+                    value: (identifier)
+                    field: (field_identifier))
+                  arguments: (arguments))))))))))
+
+================================================================================
+Return
+================================================================================
+
+fn f() -> Option[Int] {
+    if x {
+        return None
+    }
+    return
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    body: (block
+      (expression_statement
+        (if_expression
+          condition: (identifier)
+          consequence: (block
+            (expression_statement
+              (return_expression
+                value: (identifier))))))
+      (expression_statement
+        (return_expression)))))
+
+================================================================================
+Struct literals
+================================================================================
+
+fn f() {
+    let a = Point { x: 1.0, y: 2.0 }
+    let b = Point { x, y }
+    let c = http.Response {
+        status: 200,
+        headers: ["content-type": "application/json"],
+        body: body,
+    }
+    let d = Marker {}
+    Ok(Config { host, port })
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (struct_expression
+          name: (identifier)
+          body: (field_initializer_list
+            (field_initializer
+              field: (field_identifier)
+              value: (float_literal))
+            (field_initializer
+              field: (field_identifier)
+              value: (float_literal)))))
+      (let_declaration
+        pattern: (identifier)
+        value: (struct_expression
+          name: (identifier)
+          body: (field_initializer_list
+            (shorthand_field_initializer
+              (identifier))
+            (shorthand_field_initializer
+              (identifier)))))
+      (let_declaration
+        pattern: (identifier)
+        value: (struct_expression
+          name: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          body: (field_initializer_list
+            (field_initializer
+              field: (field_identifier)
+              value: (integer_literal))
+            (field_initializer
+              field: (field_identifier)
+              value: (map_expression
+                (map_entry
+                  key: (string_literal
+                    (string_content))
+                  value: (string_literal
+                    (string_content)))))
+            (field_initializer
+              field: (field_identifier)
+              value: (identifier)))))
+      (let_declaration
+        pattern: (identifier)
+        value: (struct_expression
+          name: (identifier)
+          body: (field_initializer_list)))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (struct_expression
+              name: (identifier)
+              body: (field_initializer_list
+                (shorthand_field_initializer
+                  (identifier))
+                (shorthand_field_initializer
+                  (identifier))))))))))
+
+================================================================================
+Struct literal in parentheses in a head
+================================================================================
+
+fn f() {
+    if p == (Point { x: 0, y: 0 }) {
+        1
+    }
+    match (Point { x, y }) {
+        _ => 0,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (expression_statement
+        (if_expression
+          condition: (binary_expression
+            left: (identifier)
+            right: (parenthesized_expression
+              (struct_expression
+                name: (identifier)
+                body: (field_initializer_list
+                  (field_initializer
+                    field: (field_identifier)
+                    value: (integer_literal))
+                  (field_initializer
+                    field: (field_identifier)
+                    value: (integer_literal))))))
+          consequence: (block
+            (expression_statement
+              (integer_literal)))))
+      (expression_statement
+        (match_expression
+          value: (parenthesized_expression
+            (struct_expression
+              name: (identifier)
+              body: (field_initializer_list
+                (shorthand_field_initializer
+                  (identifier))
+                (shorthand_field_initializer
+                  (identifier)))))
+          body: (match_block
+            (match_arm
+              pattern: (match_pattern
+                (wildcard_pattern))
+              value: (integer_literal))))))))
+
+================================================================================
+Collection literals
+================================================================================
+
+fn f() {
+    let a = [1, 2, 3]
+    let b = []
+    let c = ["a": 1, "b": 2,]
+    let d = [:]
+    let e = ()
+    let g = (1, "a")
+    let h = (x)
+    let i = Set.from([1, 2])
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (list_expression
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)))
+      (let_declaration
+        pattern: (identifier)
+        value: (list_expression))
+      (let_declaration
+        pattern: (identifier)
+        value: (map_expression
+          (map_entry
+            key: (string_literal
+              (string_content))
+            value: (integer_literal))
+          (map_entry
+            key: (string_literal
+              (string_content))
+            value: (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (map_expression))
+      (let_declaration
+        pattern: (identifier)
+        value: (unit_expression))
+      (let_declaration
+        pattern: (identifier)
+        value: (tuple_expression
+          (integer_literal)
+          (string_literal
+            (string_content))))
+      (let_declaration
+        pattern: (identifier)
+        value: (parenthesized_expression
+          (identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (list_expression
+              (integer_literal)
+              (integer_literal))))))))
+
+================================================================================
+Variant constructors
+================================================================================
+
+fn f() {
+    let c = Shape.Circle(radius: 2.0)
+    let e = Shape.Empty
+    let s = Some(1)
+    let n = None
+    let o = Ok(())
+    let r = Err(FetchError.Status(code: 404))
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (named_argument
+              name: (identifier)
+              value: (float_literal)))))
+      (let_declaration
+        pattern: (identifier)
+        value: (field_expression
+          value: (identifier)
+          field: (field_identifier)))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (integer_literal))))
+      (let_declaration
+        pattern: (identifier)
+        value: (identifier))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (unit_expression))))
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (call_expression
+              function: (field_expression
+                value: (identifier)
+                field: (field_identifier))
+              arguments: (arguments
+                (named_argument
+                  name: (identifier)
+                  value: (integer_literal))))))))))
+
+================================================================================
+Blocks as expressions
+================================================================================
+
+fn f() {
+    let x = {
+        let y = 1
+        y + 1
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (block
+          (let_declaration
+            pattern: (identifier)
+            value: (integer_literal))
+          (expression_statement
+            (binary_expression
+              left: (identifier)
+              right: (integer_literal))))))))

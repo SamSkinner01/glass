@@ -1,0 +1,406 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/catalogs/home/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "LMP-1",
+            "name": "Lmp-1",
+            "price": {
+              "amount": 2499,
+              "currency": "USD"
+            },
+            "inStock": true,
+            "tags": [
+              "sale",
+              "light"
+            ]
+          },
+          {
+            "sku": "CHR-2",
+            "name": "Chr-2",
+            "price": {
+              "amount": 8900,
+              "currency": "USD"
+            },
+            "inStock": false,
+            "tags": []
+          }
+        ],
+        "nextPage": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/home/products",
+      "query": {
+        "page": "2"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "MUG-3",
+            "name": "Mug-3",
+            "price": {
+              "amount": 1299,
+              "currency": "USD"
+            },
+            "inStock": true
+          },
+          {
+            "sku": "PEN-4",
+            "name": "Pen-4",
+            "price": null,
+            "inStock": true,
+            "tags": [
+              "sale"
+            ]
+          },
+          {
+            "sku": "BAG-5",
+            "name": "Bag-5",
+            "price": {
+              "amount": 4550,
+              "currency": "USD"
+            },
+            "tags": [
+              "sale"
+            ]
+          },
+          {
+            "sku": "CUP-6",
+            "name": "Cup-6",
+            "inStock": true,
+            "tags": []
+          }
+        ],
+        "nextPage": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/home/products",
+      "query": {
+        "page": "3"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "RUG-7",
+            "name": "Rug-7",
+            "price": {
+              "amount": 12000,
+              "currency": "USD"
+            },
+            "inStock": true,
+            "tags": [
+              "sale"
+            ],
+            "rating": 4.5
+          }
+        ],
+        "nextPage": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/single/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "ONE",
+            "name": "One",
+            "price": {
+              "amount": 500,
+              "currency": "USD"
+            },
+            "inStock": true,
+            "tags": [
+              "sale"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/empty/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [],
+        "nextPage": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/sparse/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "S-1",
+            "name": "S-1",
+            "price": {
+              "amount": 300,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/sparse/products",
+      "query": {
+        "page": "3"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "S-3",
+            "name": "S-3",
+            "price": {
+              "amount": 700,
+              "currency": "USD"
+            },
+            "inStock": true,
+            "tags": [
+              "new"
+            ]
+          }
+        ],
+        "nextPage": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/upto50/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "U-1",
+            "name": "U-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 50
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/upto50/products",
+      "query": {
+        "page": "50"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "U-50",
+            "name": "U-50",
+            "price": {
+              "amount": 250,
+              "currency": "USD"
+            },
+            "inStock": true,
+            "tags": [
+              "sale"
+            ]
+          }
+        ],
+        "nextPage": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/loop/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "L-1",
+            "name": "L-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/loop/products",
+      "query": {
+        "page": "2"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "L-2",
+            "name": "L-2",
+            "price": {
+              "amount": 200,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 1
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/stuck/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "K-1",
+            "name": "K-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 1
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/endless/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "E-1",
+            "name": "E-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 51
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/broken/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "B-1",
+            "name": "B-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/broken/products",
+      "query": {
+        "page": "2"
+      },
+      "status": 503,
+      "json": {
+        "items": [],
+        "nextPage": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/garbled/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "json": {
+        "items": [
+          {
+            "sku": "G-1",
+            "name": "G-1",
+            "price": {
+              "amount": 100,
+              "currency": "USD"
+            },
+            "inStock": true
+          }
+        ],
+        "nextPage": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/garbled/products",
+      "query": {
+        "page": "2"
+      },
+      "status": 200,
+      "text": "{\"items\": [{\"sku\": "
+    },
+    {
+      "method": "GET",
+      "path": "/catalogs/misshapen/products",
+      "query": {
+        "page": "1"
+      },
+      "status": 200,
+      "text": "{\"items\": {\"sku\": \"M-1\"}, \"nextPage\": null}"
+    }
+  ]
+}

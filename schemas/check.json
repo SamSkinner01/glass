@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/check.json",
+  "title": "glass check --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. A line is a diagnostic, or the final summary line (printed unless checking failed before any diagnostics could be produced), or an error object.",
+  "oneOf": [
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "object",
+          "required": [
+            "errors",
+            "warnings",
+            "fixed",
+            "effects",
+            "grants"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "warnings": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fixed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Certain fixes applied by --fix."
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "io",
+                  "fs",
+                  "net",
+                  "env",
+                  "clock",
+                  "random",
+                  "proc",
+                  "state"
+                ]
+              },
+              "uniqueItems": true,
+              "description": "The effects `main` uses: the --allow grants a run will need."
+            },
+            "grants": {
+              "type": "array",
+              "description": "Each --allow flag, in the order given (empty without --allow). A child process is limited only by the OS sandbox, so a `proc` grant is unbounded when the child could do more than the runtime allows the program: with an outgoing net grant (the OS sandbox can't check host names), with only net=listen grants on a kernel that can't restrict outgoing traffic, with an fs grant whose path doesn't exist yet (the OS sandbox grants its nearest existing parent instead), or on a system where the OS sandbox isn't enforced.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "grant",
+                  "unbounded"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "grant": {
+                    "type": "string",
+                    "description": "The flag as given, e.g. `proc=curl`."
+                  },
+                  "unbounded": {
+                    "type": "boolean",
+                    "description": "A child process could exceed what the grants allow the program. Only `proc` grants are ever unbounded."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why the grant is unbounded. Present only when it is."
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "unbounded": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "reason"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "reason"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

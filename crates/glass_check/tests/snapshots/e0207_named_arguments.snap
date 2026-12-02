@@ -1,0 +1,86 @@
+--- source
+fn resize(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area() -> Int {
+    resize(640, 480)
+}
+--- diagnostics
+[
+  {
+    "code": "E0207",
+    "explain": "glass explain E0207",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "width: ",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 6
+              },
+              "start": {
+                "col": 12,
+                "line": 6
+              }
+            }
+          },
+          {
+            "replacement": "height: ",
+            "span": {
+              "end": {
+                "col": 17,
+                "line": 6
+              },
+              "start": {
+                "col": 17,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "name the arguments"
+      }
+    ],
+    "labels": [],
+    "message": "arguments for `width` and `height` must be named: both parameters have type Int",
+    "notes": [
+      "signature: fn resize(width: Int, height: Int) -> Int  (case.gls:1)",
+      "positional arguments of the same type can be swapped without a type error"
+    ],
+    "severity": "error",
+    "snippet": "    resize(640, 480)",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 6
+      },
+      "start": {
+        "col": 12,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0207]: arguments for `width` and `height` must be named: both parameters have type Int
+ --> case.gls:6:12
+  |
+6 |     resize(640, 480)
+  |            ^^^^^^^^
+  |
+  = note: signature: fn resize(width: Int, height: Int) -> Int  (case.gls:1)
+  = note: positional arguments of the same type can be swapped without a type error
+  = fix: name the arguments: `width: `, `height: `
+--- after certain fixes
+fn resize(width: Int, height: Int) -> Int {
+    width * height
+}
+
+fn area() -> Int {
+    resize(width: 640, height: 480)
+}

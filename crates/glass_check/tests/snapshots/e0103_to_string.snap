@@ -1,0 +1,63 @@
+--- source
+fn label(n: Int) -> String {
+    n.to_string()
+}
+--- diagnostics
+[
+  {
+    "code": "E0103",
+    "explain": "glass explain E0103",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "\"${n}\"",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "interpolate"
+      }
+    ],
+    "labels": [],
+    "message": "`Int` has no method `to_string`: Glass converts values to strings with interpolation",
+    "notes": [
+      "methods: abs, min, max, clamp, pow, to_float, wrapping_add, wrapping_sub, wrapping_mul"
+    ],
+    "severity": "error",
+    "snippet": "    n.to_string()",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 2
+      },
+      "start": {
+        "col": 7,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0103]: `Int` has no method `to_string`: Glass converts values to strings with interpolation
+ --> case.gls:2:7
+  |
+2 |     n.to_string()
+  |       ^^^^^^^^^
+  |
+  = note: methods: abs, min, max, clamp, pow, to_float, wrapping_add, wrapping_sub, wrapping_mul
+  = fix: interpolate: `"${n}"`
+--- after certain fixes
+fn label(n: Int) -> String {
+    "${n}"
+}

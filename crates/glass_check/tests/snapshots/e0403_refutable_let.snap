@@ -1,0 +1,44 @@
+--- source
+fn first(xs: List[Int]) -> Int {
+    let Some(x) = xs.get(0)
+    x
+}
+--- diagnostics
+[
+  {
+    "code": "E0403",
+    "explain": "glass explain E0403",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "a `let` pattern must always match, but `None` isn't covered",
+    "notes": [
+      "use `match` for patterns that can fail"
+    ],
+    "severity": "error",
+    "snippet": "    let Some(x) = xs.get(0)",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0403]: a `let` pattern must always match, but `None` isn't covered
+ --> case.gls:2:9
+  |
+2 |     let Some(x) = xs.get(0)
+  |         ^^^^^^^
+  |
+  = note: use `match` for patterns that can fail
+--- after certain fixes
+fn first(xs: List[Int]) -> Int {
+    let Some(x) = xs.get(0)
+    x
+}

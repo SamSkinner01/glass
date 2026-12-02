@@ -1,0 +1,19 @@
+[package]
+name = "glass_runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["tls"]
+# HTTPS for the std.http client (rustls + ring, system roots with a bundled fallback).
+# Without it, `https://` URLs return `HttpError::Tls`.
+tls = ["dep:rustls", "dep:rustls-native-certs", "dep:webpki-roots"]
+
+[dependencies]
+regex = { workspace = true }
+indexmap = { workspace = true }
+httparse = { workspace = true }
+rustls = { workspace = true, optional = true }
+rustls-native-certs = { workspace = true, optional = true }
+webpki-roots = { workspace = true, optional = true }

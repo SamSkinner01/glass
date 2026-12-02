@@ -1,0 +1,73 @@
+--- source
+fn f(): Int {
+    1
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " ->",
+            "span": {
+              "end": {
+                "col": 8,
+                "line": 1
+              },
+              "start": {
+                "col": 7,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "use `->`"
+      }
+    ],
+    "labels": [],
+    "message": "return types follow `->`, not `:`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(): Int {",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 1
+      },
+      "start": {
+        "col": 7,
+        "line": 1
+      }
+    }
+  },
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected an item (`fn`, `struct`, `enum`, `impl`, `const`, `test` or `use`), found `:`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(): Int {",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 1
+      },
+      "start": {
+        "col": 7,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Int {
+    1
+}

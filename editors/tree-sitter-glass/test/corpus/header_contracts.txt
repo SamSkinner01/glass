@@ -1,0 +1,174 @@
+================================================================================
+Contract list broken after a comma
+================================================================================
+
+fn f(a: Int) -> Int
+    ensures a > 0,
+        a < 10
+{
+    a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (ensures_clause
+      (binary_expression
+        (identifier)
+        (integer_literal))
+      (binary_expression
+        (identifier)
+        (integer_literal)))
+    (block
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Contract list with a trailing comma on its own lines
+================================================================================
+
+fn f(a: Int) -> Int
+    requires a > 0,
+        a < 10,
+    ensures a == a,
+        a != 0,
+{
+    a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (requires_clause
+      (binary_expression
+        (identifier)
+        (integer_literal))
+      (binary_expression
+        (identifier)
+        (integer_literal)))
+    (ensures_clause
+      (binary_expression
+        (identifier)
+        (identifier))
+      (binary_expression
+        (identifier)
+        (integer_literal)))
+    (block
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Contract expressions on the line after the keyword
+================================================================================
+
+fn f(a: Int) -> Int
+    ensures
+        a > 0,
+        a.map(fn(t) => t.x) == 1
+{
+    a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (ensures_clause
+      (binary_expression
+        (identifier)
+        (integer_literal))
+      (binary_expression
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (lambda_expression
+              (lambda_parameters
+                (lambda_parameter
+                  (identifier)))
+              (field_expression
+                (identifier)
+                (field_identifier)))))
+        (integer_literal)))
+    (block
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Multi-line contract list in a body-less signature, then another item
+================================================================================
+
+fn f(a: Int) -> Int
+    ensures a > 0,
+        a < 10
+fn g()
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_signature
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (ensures_clause
+      (binary_expression
+        (identifier)
+        (integer_literal))
+      (binary_expression
+        (identifier)
+        (integer_literal))))
+  (function_signature
+    (identifier)
+    (parameters)))
+
+================================================================================
+Multi-line requires on a struct
+================================================================================
+
+struct S
+    requires a > 0,
+        b > 0
+{
+    a: Int,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (type_identifier)
+    (requires_clause
+      (binary_expression
+        (identifier)
+        (integer_literal))
+      (binary_expression
+        (identifier)
+        (integer_literal)))
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier)))))

@@ -1,0 +1,67 @@
+// Sort records: build N records (a struct with a few fields) from a seeded generator, then
+// sort them by key: score, then id.
+
+struct Record {
+    id: Int,
+    name: String,
+    score: Int,
+    balance: Float,
+}
+
+/// One step of a 64-bit linear congruential generator.
+fn next(seed: Int) -> Int {
+    seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+}
+
+/// The top 31 bits of a generator state, as a non-negative Int.
+fn bits(seed: Int) -> Int {
+    (seed >> 33) & 0x7FFFFFFF
+}
+
+fn names() -> List[String] {
+    let syllables = [
+        "ka", "lo", "mi", "re", "su", "ta", "ve", "no", "pi", "da", "go", "be", "zu", "ri", "an",
+        "el",
+    ]
+    var out: List[String] = []
+    for a in syllables {
+        for b in syllables {
+            for c in syllables {
+                out.push(a + b + c)
+            }
+        }
+    }
+    out
+}
+
+fn show(r: Record) -> String {
+    "${r.id} ${r.name} ${r.score} ${r.balance.to_fixed(2)}"
+}
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(a) => a.parse_int().unwrap_or(10000000)).unwrap_or(10000000)
+    let names = names()
+    var seed = 42
+    var records: List[Record] = []
+    for i in 0..n {
+        seed = next(seed)
+        let name = names[bits(seed) % names.len()]
+        seed = next(seed)
+        let score = bits(seed) % 1000000
+        seed = next(seed)
+        let balance = (bits(seed) % 10000000).to_float() / 100.0
+        records.push(Record { id: i, name: name, score: score, balance: balance })
+    }
+    let sorted = records.sorted_by(fn(r) => (r.score, r.id))
+    var checksum = 0
+    for r in sorted {
+        checksum = (checksum * 31 + r.id) % 1000000007
+    }
+    print("${sorted.len()} records, checksum ${checksum}")
+    for r in sorted.take(3) {
+        print(show(r))
+    }
+    for r in sorted.skip(sorted.len() - 3) {
+        print(show(r))
+    }
+}

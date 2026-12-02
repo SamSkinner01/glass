@@ -1,0 +1,15 @@
+fn sqrt_floor(n: Int) -> Int
+    requires n >= 0
+    ensures result * result <= n
+{
+    var r = 0
+    while (r + 1) * (r + 1) <= n {
+        r += 1
+    }
+    r
+}
+
+fn main() uses io {
+    print(sqrt_floor(50))
+    print(sqrt_floor(-4))
+}

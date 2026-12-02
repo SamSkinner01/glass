@@ -1,0 +1,54 @@
+/// Why a duration couldn't be parsed.
+pub enum DurationError {
+    Empty,
+    Invalid(position: Int),
+    Repeated(unit: String),
+    OutOfOrder(unit: String),
+}
+
+/// Parses `text` into whole seconds.
+pub fn parse_duration(text: String) -> Result[Int, DurationError] {
+    let chars = text.chars()
+    let units = ['d', 'h', 'm', 's']
+    let sizes = [86400, 3600, 60, 1]
+    var used = [false, false, false, false]
+    var last_rank = -1
+    var total = 0
+    var i = 0
+    while true {
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1
+        }
+        if i >= chars.len() {
+            break
+        }
+        let start = i
+        var value = 0
+        while i < chars.len() && chars[i].is_digit() {
+            value = value * 10 + chars[i].to_digit().expect("is_digit was checked")
+            i += 1
+        }
+        if i == start || i >= chars.len() {
+            return Err(DurationError.Invalid(position: i))
+        }
+        let rank = match units.index_of(chars[i]) {
+            Some(r) => r,
+            None => return Err(DurationError.Invalid(position: i)),
+        }
+        let unit = "${chars[i]}"
+        if used[rank] {
+            return Err(DurationError.Repeated(unit: unit))
+        }
+        if rank < last_rank {
+            return Err(DurationError.OutOfOrder(unit: unit))
+        }
+        used[rank] = true
+        last_rank = rank
+        total += value * sizes[rank]
+        i += 1
+    }
+    if last_rank < 0 {
+        return Err(DurationError.Empty)
+    }
+    Ok(total)
+}

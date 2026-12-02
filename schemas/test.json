@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/test.json",
+  "title": "glass test --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. A line is one test record (in run order), then one summary line. Compile problems before any test ran are diagnostics, with no summary.",
+  "oneOf": [
+    {
+      "type": "object",
+      "title": "test record",
+      "required": [
+        "test",
+        "status",
+        "cases",
+        "seed",
+        "duration_ms",
+        "failure",
+        "panic_code",
+        "counterexample",
+        "stdout",
+        "stderr"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "test": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed"
+          ]
+        },
+        "cases": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1 for an example test, the number of generated cases for a property test."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failure": {
+          "oneOf": [
+            {
+              "$ref": "diagnostic.json"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A diagnostic (T0001 for a test, T0002 for a property) when status is failed, else null."
+        },
+        "panic_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^R[0-9]{4}$",
+          "description": "The R-code of the panic behind the failure."
+        },
+        "counterexample": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The shrunk input of a failed property test, as `name = value` strings."
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "failure": {
+            "$ref": "diagnostic.json"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "failure": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "title": "summary",
+      "required": [
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "object",
+          "required": [
+            "passed",
+            "failed",
+            "filtered_out",
+            "seed",
+            "duration_ms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "filtered_out": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "duration_ms": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

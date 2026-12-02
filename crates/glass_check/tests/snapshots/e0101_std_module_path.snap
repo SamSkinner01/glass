@@ -1,0 +1,75 @@
+--- source
+fn f() -> String {
+    std.json.encode(1)
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "use std.json\n\n",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 1
+              },
+              "start": {
+                "col": 1,
+                "line": 1
+              }
+            }
+          },
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `json.` and import it"
+      }
+    ],
+    "labels": [],
+    "message": "`std.json` is an import path, not a value: after `use std.json`, write `json.`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    std.json.encode(1)",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0101]: `std.json` is an import path, not a value: after `use std.json`, write `json.`
+ --> case.gls:2:5
+  |
+2 |     std.json.encode(1)
+  |     ^^^
+  |
+  = fix: write `json.` and import it: `use std.json`
+--- after certain fixes
+use std.json
+
+fn f() -> String {
+    json.encode(1)
+}

@@ -1,0 +1,136 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "description": "A function",
+    "body": [
+      "fn ${1:name}(${2:param}: ${3:Type}) -> ${4:Type} {",
+      "    ${0:todo()}",
+      "}"
+    ]
+  },
+  "Public function": {
+    "prefix": "pfn",
+    "description": "A documented public function (pub items need a /// doc)",
+    "body": [
+      "/// ${5:What it does.}",
+      "pub fn ${1:name}(${2:param}: ${3:Type}) -> ${4:Type} {",
+      "    ${0:todo()}",
+      "}"
+    ]
+  },
+  "Function with effects": {
+    "prefix": "fnu",
+    "description": "A function that declares its effects",
+    "body": [
+      "fn ${1:name}(${2:param}: ${3:Type}) -> Result[${4:()}, ${5:String}] uses ${6|io,fs,net,env,clock,random,proc,state|} {",
+      "    ${0:todo()}",
+      "}"
+    ]
+  },
+  "Main": {
+    "prefix": "main",
+    "description": "The entry point",
+    "body": [
+      "fn main(args: List[String]) -> Result[(), String] uses io {",
+      "    ${0:print(\"Hello, world!\")}",
+      "    Ok(())",
+      "}"
+    ]
+  },
+  "Struct": {
+    "prefix": "struct",
+    "description": "A struct",
+    "body": [
+      "/// ${3:What it holds.}",
+      "pub struct ${1:Name} {",
+      "    ${2:field}: ${0:Type},",
+      "}"
+    ]
+  },
+  "Enum": {
+    "prefix": "enum",
+    "description": "An enum (payload fields are always named)",
+    "body": [
+      "/// ${4:What it represents.}",
+      "pub enum ${1:Name} {",
+      "    ${2:First}(${3:field}: ${5:Type}),",
+      "    ${0:Second},",
+      "}"
+    ]
+  },
+  "Impl": {
+    "prefix": "impl",
+    "description": "Methods for a type",
+    "body": [
+      "impl ${1:Type} {",
+      "    pub fn ${2:name}(self) -> ${3:Type} {",
+      "        ${0:todo()}",
+      "    }",
+      "}"
+    ]
+  },
+  "Match": {
+    "prefix": "match",
+    "description": "A match expression (must be exhaustive)",
+    "body": [
+      "match ${1:value} {",
+      "    ${2:pattern} => ${3:todo()},",
+      "    ${4:_} => ${0:todo()},",
+      "}"
+    ]
+  },
+  "Match on Result": {
+    "prefix": "matchr",
+    "description": "Match on a Result",
+    "body": [
+      "match ${1:value} {",
+      "    Ok(${2:v}) => ${3:v},",
+      "    Err(${4:e}) => ${0:todo()},",
+      "}"
+    ]
+  },
+  "Test": {
+    "prefix": "test",
+    "description": "An example test",
+    "body": [
+      "test \"${1:description}\" {",
+      "    assert(${0:condition})",
+      "}"
+    ]
+  },
+  "Property test": {
+    "prefix": "testfor",
+    "description": "A property test with generated inputs",
+    "body": [
+      "test \"${1:description}\" for ${2:x}: ${3:Int} in ${4:-1000}..${5:1000} {",
+      "    assert(${0:condition})",
+      "}"
+    ]
+  },
+  "Scope": {
+    "prefix": "scope",
+    "description": "Structured concurrency: spawn tasks and join them",
+    "body": [
+      "scope {",
+      "    let tasks = ${1:items}.map(fn(${2:item}) => spawn ${3:work}(${2:item}))",
+      "    tasks.map(fn(t) => t.join())",
+      "}"
+    ]
+  },
+  "For loop": {
+    "prefix": "for",
+    "description": "A for loop",
+    "body": [
+      "for ${1:x} in ${2:xs} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Lambda": {
+    "prefix": "lam",
+    "description": "A lambda",
+    "body": [
+      "fn(${1:x}) => ${0:x}"
+    ]
+  }
+}

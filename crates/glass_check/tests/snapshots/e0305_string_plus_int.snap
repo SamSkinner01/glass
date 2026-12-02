@@ -1,0 +1,63 @@
+--- source
+fn label(n: Int) -> String {
+    "count: " + n
+}
+--- diagnostics
+[
+  {
+    "code": "E0305",
+    "explain": "glass explain E0305",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "\"count: ${n}\"",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "interpolate"
+      }
+    ],
+    "labels": [],
+    "message": "`+` joins two Strings, but the right side is `Int`",
+    "notes": [
+      "use interpolation: `\"n=${n}\"`"
+    ],
+    "severity": "error",
+    "snippet": "    \"count: \" + n",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0305]: `+` joins two Strings, but the right side is `Int`
+ --> case.gls:2:5
+  |
+2 |     "count: " + n
+  |     ^^^^^^^^^^^^^
+  |
+  = note: use interpolation: `"n=${n}"`
+  = maybe: interpolate: `"count: ${n}"`
+--- after certain fixes
+fn label(n: Int) -> String {
+    "count: " + n
+}

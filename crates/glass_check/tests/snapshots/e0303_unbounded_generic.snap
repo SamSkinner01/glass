@@ -1,0 +1,42 @@
+--- source
+fn show[T](x: T) -> String {
+    "${x}"
+}
+--- diagnostics
+[
+  {
+    "code": "E0303",
+    "explain": "glass explain E0303",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "string interpolation needs `Show`, but `T` isn't: the type parameter `T` isn't declared `T: Show`",
+    "notes": [
+      "add the bound to the signature: `[T: Show]`"
+    ],
+    "severity": "error",
+    "snippet": "    \"${x}\"",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 8,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0303]: string interpolation needs `Show`, but `T` isn't: the type parameter `T` isn't declared `T: Show`
+ --> case.gls:2:8
+  |
+2 |     "${x}"
+  |        ^
+  |
+  = note: add the bound to the signature: `[T: Show]`
+--- after certain fixes
+fn show[T](x: T) -> String {
+    "${x}"
+}

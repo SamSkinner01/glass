@@ -1,0 +1,10 @@
+{
+  "id": "api_create_order",
+  "category": "json_api",
+  "difficulty": "medium",
+  "allow": ["env=BENCH_MOCK_URL", "net=127.0.0.1:{port}"],
+  "mock_server": true,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "POST a camelCase JSON order with a bearer token; decode the reply and map 401/422 to errors."
+}

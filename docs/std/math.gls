@@ -1,0 +1,16 @@
+// std.math
+/// The constant pi, 3.14159...
+///
+/// ```
+/// assert(math.PI > 3.14 && math.PI < 3.15)
+/// let area = math.PI * 2.0 * 2.0
+/// assert(area.to_fixed(2) == "12.57")
+/// ```
+const PI: Float
+/// Euler's number, 2.71828...
+///
+/// ```
+/// assert(math.E > 2.71 && math.E < 2.72)
+/// assert(math.E.ln().to_fixed(3) == "1.000")
+/// ```
+const E: Float

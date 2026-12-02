@@ -1,0 +1,65 @@
+// std.net (TCP). A Conn is a handle: copies refer to the same socket, which closes when the
+// last copy is dropped or on close().
+/// Why a TCP operation failed: `Refused`, `Timeout`, `Closed`, `Dns` (host not found) or `Io`.
+///
+/// ```
+/// assert("${net.NetError.Dns(host: "nope.invalid")}" == "NetError.Dns(host: \"nope.invalid\")")
+/// ```
+enum NetError { Refused, Timeout, Closed, Dns(host: String), Io(detail: String) }
+/// Opens a TCP connection to `host` and `port`. Needs `--allow net=HOST:PORT`.
+///
+/// ```no_run
+/// let conn = net.connect("example.com", 80).expect("reachable")
+/// conn.close()
+/// ```
+fn connect(host: String, port: Int, timeout_ms: Int = 30000) -> Result[Conn, NetError] uses net
+/// Accepts TCP connections on `port` and runs `handler` for each in its own task. Needs `--allow net=listen:PORT`.
+///
+/// ```no_run
+/// net.listen(port: 7000, handler: fn(conn) => {
+///     let _ = conn.write_text("hello\n")
+///     conn.close()
+/// }).expect("port is free")
+/// ```
+fn listen(port: Int, handler: fn(Conn) -> ()) -> Result[(), NetError] uses net   // a task per connection
+impl Conn {
+    /// Reads up to `max` bytes. Empty bytes mean the peer closed the connection.
+    ///
+    /// ```no_run
+    /// let conn = net.connect("example.com", 80).expect("reachable")
+    /// let data = conn.read(1024).expect("readable")
+    /// print(data.len())
+    /// ```
+    fn read(self, max: Int) -> Result[Bytes, NetError] uses net      // empty Bytes: the peer closed
+    /// Reads one line without its newline; `Ok(None)` when the peer closed.
+    ///
+    /// ```no_run
+    /// let conn = net.connect("example.com", 80).expect("reachable")
+    /// match conn.read_line() {
+    ///     Ok(Some(line)) => print(line),
+    ///     _ => print("closed"),
+    /// }
+    /// ```
+    fn read_line(self) -> Result[Option[String], NetError] uses net
+    /// Sends all of `data`.
+    ///
+    /// ```no_run
+    /// let conn = net.connect("example.com", 80).expect("reachable")
+    /// let _ = conn.write(Bytes.from([72, 105]))
+    /// ```
+    fn write(self, data: Bytes) -> Result[(), NetError] uses net
+    /// Sends `text` as UTF-8.
+    ///
+    /// ```no_run
+    /// let conn = net.connect("example.com", 80).expect("reachable")
+    /// let _ = conn.write_text("GET / HTTP/1.0\r\n\r\n")
+    /// ```
+    fn write_text(self, text: String) -> Result[(), NetError] uses net
+    /// Closes the socket now. It also closes when the last copy of the `Conn` is dropped.
+    ///
+    /// ```no_run
+    /// let conn = net.connect("example.com", 80).expect("reachable")
+    /// conn.close()
+    /// ```
+    fn close(self) uses net
+}

@@ -1,0 +1,516 @@
+================================================================================
+PROMPT.md §3: pure code, contracts and tests
+================================================================================
+
+/// One word and how often it appears.
+pub struct WordCount {
+    word: String,
+    count: Int,
+}
+
+/// Returns the `limit` most frequent words, most frequent first.
+/// Ties are broken alphabetically.
+pub fn top_words(text: String, limit: Int) -> List[WordCount]
+    requires limit >= 0
+    ensures result.len() <= limit
+{
+    var counts: Map[String, Int] = [:]
+    for word in text.to_lower().split_whitespace() {
+        counts[word] = counts.get(word).unwrap_or(0) + 1
+    }
+    counts.entries()
+        .map(fn(e) => WordCount { word: e.key, count: e.value })
+        .sorted_by(fn(w) => (-w.count, w.word))
+        .take(limit)
+}
+
+test "most frequent first, ties alphabetical" {
+    let got = top_words("b a b a c", limit: 2)
+    assert(got == [WordCount { word: "a", count: 2 }, WordCount { word: "b", count: 2 }])
+}
+
+test "never returns more than limit" for text: String, limit: Int in 0..100 {
+    assert(top_words(text, limit: limit).len() <= limit)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (doc_comment)
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))))
+  (doc_comment)
+  (doc_comment)
+  (function_item
+    (visibility_modifier)
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal)))
+    (ensures_clause
+      (binary_expression
+        left: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments))
+        right: (identifier)))
+    body: (block
+      (let_declaration
+        (mutable_specifier)
+        pattern: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)
+            (type_identifier)))
+        value: (map_expression))
+      (for_statement
+        pattern: (identifier)
+        value: (call_expression
+          function: (field_expression
+            value: (call_expression
+              function: (field_expression
+                value: (identifier)
+                field: (field_identifier))
+              arguments: (arguments))
+            field: (field_identifier))
+          arguments: (arguments))
+        body: (block
+          (assignment_statement
+            left: (index_expression
+              value: (identifier)
+              index: (identifier))
+            right: (binary_expression
+              left: (call_expression
+                function: (field_expression
+                  value: (call_expression
+                    function: (field_expression
+                      value: (identifier)
+                      field: (field_identifier))
+                    arguments: (arguments
+                      (identifier)))
+                  field: (field_identifier))
+                arguments: (arguments
+                  (integer_literal)))
+              right: (integer_literal)))))
+      (expression_statement
+        (call_expression
+          function: (field_expression
+            value: (call_expression
+              function: (field_expression
+                value: (call_expression
+                  function: (field_expression
+                    value: (call_expression
+                      function: (field_expression
+                        value: (identifier)
+                        field: (field_identifier))
+                      arguments: (arguments))
+                    field: (field_identifier))
+                  arguments: (arguments
+                    (lambda_expression
+                      parameters: (lambda_parameters
+                        (lambda_parameter
+                          name: (identifier)))
+                      body: (struct_expression
+                        name: (identifier)
+                        body: (field_initializer_list
+                          (field_initializer
+                            field: (field_identifier)
+                            value: (field_expression
+                              value: (identifier)
+                              field: (field_identifier)))
+                          (field_initializer
+                            field: (field_identifier)
+                            value: (field_expression
+                              value: (identifier)
+                              field: (field_identifier))))))))
+                field: (field_identifier))
+              arguments: (arguments
+                (lambda_expression
+                  parameters: (lambda_parameters
+                    (lambda_parameter
+                      name: (identifier)))
+                  body: (tuple_expression
+                    (unary_expression
+                      operand: (field_expression
+                        value: (identifier)
+                        field: (field_identifier)))
+                    (field_expression
+                      value: (identifier)
+                      field: (field_identifier))))))
+            field: (field_identifier))
+          arguments: (arguments
+            (identifier))))))
+  (test_item
+    name: (string_literal
+      (string_content))
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (string_literal
+              (string_content))
+            (named_argument
+              name: (identifier)
+              value: (integer_literal)))))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (identifier)
+              right: (list_expression
+                (struct_expression
+                  name: (identifier)
+                  body: (field_initializer_list
+                    (field_initializer
+                      field: (field_identifier)
+                      value: (string_literal
+                        (string_content)))
+                    (field_initializer
+                      field: (field_identifier)
+                      value: (integer_literal))))
+                (struct_expression
+                  name: (identifier)
+                  body: (field_initializer_list
+                    (field_initializer
+                      field: (field_identifier)
+                      value: (string_literal
+                        (string_content)))
+                    (field_initializer
+                      field: (field_identifier)
+                      value: (integer_literal)))))))))))
+  (test_item
+    name: (string_literal
+      (string_content))
+    inputs: (test_inputs
+      (test_input
+        name: (identifier)
+        type: (type_identifier))
+      (test_input
+        name: (identifier)
+        type: (type_identifier)
+        range: (range_expression
+          start: (integer_literal)
+          end: (integer_literal))))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (call_expression
+                function: (field_expression
+                  value: (call_expression
+                    function: (identifier)
+                    arguments: (arguments
+                      (identifier)
+                      (named_argument
+                        name: (identifier)
+                        value: (identifier))))
+                  field: (field_identifier))
+                arguments: (arguments))
+              right: (identifier))))))))
+
+================================================================================
+PROMPT.md §3: effects, errors and the entry point
+================================================================================
+
+use std.http
+use std.json
+
+/// A repository as the API returns it.
+pub struct Repo {
+    name: String,
+    stars: Int,
+}
+
+/// Why fetching repositories failed.
+pub enum FetchError {
+    Network(detail: String),
+    Status(code: Int),
+    BadJson(detail: String),
+}
+
+/// Fetches a user's repositories, most-starred first.
+pub fn fetch_repos(user: String) -> Result[List[Repo], FetchError] uses net {
+    let resp = http.get("https://api.example.com/users/${user}/repos")
+        .map_err(fn(e) => FetchError.Network(detail: "${e}"))?
+    if resp.status != 200 {
+        return Err(FetchError.Status(code: resp.status))
+    }
+    let repos: List[Repo] = json.decode(resp.body)
+        .map_err(fn(e) => FetchError.BadJson(detail: "${e}"))?
+    Ok(repos.sorted_by(fn(r) => -r.stars))
+}
+
+fn main(args: List[String]) -> Result[(), String] uses net, io {
+    let user = args.get(0).ok_or("usage: repos <user>")?
+    for repo in fetch_repos(user).map_err(fn(e) => "${e}")? {
+        print("${repo.name}: ${repo.stars}")
+    }
+    Ok(())
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (use_declaration
+    path: (scoped_identifier
+      path: (identifier)
+      name: (identifier)))
+  (use_declaration
+    path: (scoped_identifier
+      path: (identifier)
+      name: (identifier)))
+  (doc_comment)
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))))
+  (doc_comment)
+  (enum_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))))))
+  (doc_comment)
+  (function_item
+    (visibility_modifier)
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))
+        (type_identifier)))
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (try_expression
+          (call_expression
+            function: (field_expression
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (string_literal
+                    (string_content)
+                    (interpolation
+                      value: (identifier))
+                    (string_content))))
+              field: (field_identifier))
+            arguments: (arguments
+              (lambda_expression
+                parameters: (lambda_parameters
+                  (lambda_parameter
+                    name: (identifier)))
+                body: (call_expression
+                  function: (field_expression
+                    value: (identifier)
+                    field: (field_identifier))
+                  arguments: (arguments
+                    (named_argument
+                      name: (identifier)
+                      value: (string_literal
+                        (interpolation
+                          value: (identifier)))))))))))
+      (expression_statement
+        (if_expression
+          condition: (binary_expression
+            left: (field_expression
+              value: (identifier)
+              field: (field_identifier))
+            right: (integer_literal))
+          consequence: (block
+            (expression_statement
+              (return_expression
+                value: (call_expression
+                  function: (identifier)
+                  arguments: (arguments
+                    (call_expression
+                      function: (field_expression
+                        value: (identifier)
+                        field: (field_identifier))
+                      arguments: (arguments
+                        (named_argument
+                          name: (identifier)
+                          value: (field_expression
+                            value: (identifier)
+                            field: (field_identifier))))))))))))
+      (let_declaration
+        pattern: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))
+        value: (try_expression
+          (call_expression
+            function: (field_expression
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (field_expression
+                    value: (identifier)
+                    field: (field_identifier))))
+              field: (field_identifier))
+            arguments: (arguments
+              (lambda_expression
+                parameters: (lambda_parameters
+                  (lambda_parameter
+                    name: (identifier)))
+                body: (call_expression
+                  function: (field_expression
+                    value: (identifier)
+                    field: (field_identifier))
+                  arguments: (arguments
+                    (named_argument
+                      name: (identifier)
+                      value: (string_literal
+                        (interpolation
+                          value: (identifier)))))))))))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (call_expression
+              function: (field_expression
+                value: (identifier)
+                field: (field_identifier))
+              arguments: (arguments
+                (lambda_expression
+                  parameters: (lambda_parameters
+                    (lambda_parameter
+                      name: (identifier)))
+                  body: (unary_expression
+                    operand: (field_expression
+                      value: (identifier)
+                      field: (field_identifier)))))))))))
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (unit_type)
+        (type_identifier)))
+    effects: (uses_clause
+      (effect)
+      (effect))
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (try_expression
+          (call_expression
+            function: (field_expression
+              value: (call_expression
+                function: (field_expression
+                  value: (identifier)
+                  field: (field_identifier))
+                arguments: (arguments
+                  (integer_literal)))
+              field: (field_identifier))
+            arguments: (arguments
+              (string_literal
+                (string_content))))))
+      (for_statement
+        pattern: (identifier)
+        value: (try_expression
+          (call_expression
+            function: (field_expression
+              value: (call_expression
+                function: (identifier)
+                arguments: (arguments
+                  (identifier)))
+              field: (field_identifier))
+            arguments: (arguments
+              (lambda_expression
+                parameters: (lambda_parameters
+                  (lambda_parameter
+                    name: (identifier)))
+                body: (string_literal
+                  (interpolation
+                    value: (identifier)))))))
+        body: (block
+          (expression_statement
+            (call_expression
+              function: (identifier)
+              arguments: (arguments
+                (string_literal
+                  (interpolation
+                    value: (field_expression
+                      value: (identifier)
+                      field: (field_identifier)))
+                  (string_content)
+                  (interpolation
+                    value: (field_expression
+                      value: (identifier)
+                      field: (field_identifier)))))))))
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (unit_expression)))))))

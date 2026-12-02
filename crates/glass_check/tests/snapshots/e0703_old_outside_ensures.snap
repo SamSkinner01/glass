@@ -1,0 +1,43 @@
+--- source
+fn double(x: Int) -> Int
+    requires old(x) > 0
+{
+    x * 2
+}
+--- diagnostics
+[
+  {
+    "code": "E0703",
+    "explain": "glass explain E0703",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`old(expr)` is only available in `ensures` clauses",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    requires old(x) > 0",
+    "span": {
+      "end": {
+        "col": 17,
+        "line": 2
+      },
+      "start": {
+        "col": 14,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0703]: `old(expr)` is only available in `ensures` clauses
+ --> case.gls:2:14
+  |
+2 |     requires old(x) > 0
+  |              ^^^
+  |
+--- after certain fixes
+fn double(x: Int) -> Int
+    requires old(x) > 0
+{
+    x * 2
+}

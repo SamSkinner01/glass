@@ -1,0 +1,54 @@
+--- source
+struct Point {
+    pub x: Float,
+    y: Float,
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "remove `pub`"
+      }
+    ],
+    "labels": [],
+    "message": "fields can't be marked `pub`: the fields of a `pub struct` are public",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    pub x: Float,",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+struct Point {
+    x: Float,
+    y: Float,
+}

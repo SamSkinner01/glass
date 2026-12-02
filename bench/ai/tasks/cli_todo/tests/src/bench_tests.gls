@@ -1,0 +1,231 @@
+use std.fs
+use std.json
+use main.{run}
+
+/// One item as the database file stores it.
+struct StoredItem {
+    id: Int,
+    text: String,
+    done: Bool,
+}
+
+/// The database file's contents.
+struct Stored {
+    next_id: Int,
+    items: List[StoredItem],
+}
+
+fn usage() -> String {
+    "usage: todo <add|list|done|undo|remove|clear-done>"
+}
+
+fn ok(args: List[String], db: String) -> String uses fs {
+    run(args, db_path: db).expect("the command succeeds")
+}
+
+fn err(args: List[String], db: String) -> String uses fs {
+    match run(args, db_path: db) {
+        Ok(output) => panic("expected an error, got ${output}"),
+        Err(message) => message,
+    }
+}
+
+fn stored(db: String) -> Stored uses fs {
+    let text = fs.read_text(db).expect("the database was written")
+    let parsed: Stored = json.decode(text).expect("the database has the documented shape")
+    parsed
+}
+
+fn item(id: Int, text: String, done: Bool) -> StoredItem {
+    StoredItem { id, text, done }
+}
+
+fn fresh(db: String) uses fs {
+    if fs.exists(db) {
+        fs.remove(db).expect("the old database can be removed")
+    }
+}
+
+fn three_items(db: String) uses fs {
+    assert(ok(["add", "buy", "milk"], db: db) == "added 1: buy milk")
+    assert(ok(["add", "  call   mom  "], db: db) == "added 2: call   mom")
+    assert(ok(["add", "write report"], db: db) == "added 3: write report")
+}
+
+test "add and list" {
+    three_items("basic.json")
+    assert(ok(["list"], db: "basic.json") == "[ ] 1 buy milk\n[ ] 2 call   mom\n[ ] 3 write report")
+}
+
+test "done, undo and filters" {
+    let db = "filters.json"
+    three_items(db)
+    assert(ok(["done", "2"], db: db) == "done 2: call   mom")
+    assert(ok(["list"], db: db) == "[ ] 1 buy milk\n[x] 2 call   mom\n[ ] 3 write report")
+    assert(ok(["list", "--pending"], db: db) == "[ ] 1 buy milk\n[ ] 3 write report")
+    assert(ok(["list", "--done"], db: db) == "[x] 2 call   mom")
+    assert(ok(["done", "2"], db: db) == "done 2: call   mom")
+    assert(ok(["undo", "2"], db: db) == "undone 2: call   mom")
+    assert(ok(["undo", "2"], db: db) == "undone 2: call   mom")
+    assert(ok(["list", "--done"], db: db) == "no items")
+}
+
+test "remove, clear-done, and ids are never reused" {
+    let db = "reuse.json"
+    three_items(db)
+    assert(ok(["remove", "1"], db: db) == "removed 1: buy milk")
+    assert(ok(["list"], db: db) == "[ ] 2 call   mom\n[ ] 3 write report")
+    assert(ok(["add", "new"], db: db) == "added 4: new")
+    assert(ok(["done", "3"], db: db) == "done 3: write report")
+    assert(ok(["done", "4"], db: db) == "done 4: new")
+    assert(ok(["clear-done"], db: db) == "cleared 2")
+    assert(ok(["list"], db: db) == "[ ] 2 call   mom")
+    assert(ok(["clear-done"], db: db) == "cleared 0")
+    assert(ok(["add", "again"], db: db) == "added 5: again")
+    let expected = Stored {
+        next_id: 6,
+        items: [item(2, text: "call   mom", done: false), item(5, text: "again", done: false)],
+    }
+    assert(stored(db) == expected)
+}
+
+test "the database format" {
+    let db = "format.json"
+    let _ = ok(["add", "a"], db: db)
+    let _ = ok(["add", "b"], db: db)
+    let _ = ok(["done", "1"], db: db)
+    assert(
+        stored(db) ==
+            Stored {
+                next_id: 3,
+                items: [item(1, text: "a", done: true), item(2, text: "b", done: false)],
+            },
+    )
+}
+
+test "an existing database is read" {
+    let db = "existing.json"
+    let text = """
+        {
+          "items": [
+            {"done": true, "text": "old task", "id": 4},
+            {"text": "pending task", "id": 9, "done": false}
+          ],
+          "next_id": 12
+        }
+        """
+    fs.write_text(path: db, text: text).expect("the test directory is writable")
+    assert(ok(["list"], db: db) == "[x] 4 old task\n[ ] 9 pending task")
+    assert(ok(["add", "next"], db: db) == "added 12: next")
+    assert(ok(["done", "09"], db: db) == "done 9: pending task")
+    assert(err(["done", "007"], db: db) == "no item 7")
+    assert(ok(["list", "--done"], db: db) == "[x] 4 old task\n[x] 9 pending task")
+    let items = [
+        item(4, text: "old task", done: true),
+        item(9, text: "pending task", done: true),
+        item(12, text: "next", done: false),
+    ]
+    assert(stored(db) == Stored { next_id: 13, items })
+}
+
+test "a missing database is empty, and list doesn't create it" {
+    assert(ok(["list"], db: "missing.json") == "no items")
+    assert(ok(["list", "--done"], db: "missing.json") == "no items")
+    assert(!fs.exists("missing.json"))
+}
+
+test "usage errors" {
+    let db = "errors.json"
+    let none: List[String] = []
+    assert(err(none, db: db) == usage())
+    assert(err(["frobnicate"], db: db) == "unknown command: frobnicate")
+    assert(err(["LIST"], db: db) == "unknown command: LIST")
+    assert(err(["add"], db: db) == "nothing to add")
+    assert(err(["add", " ", ""], db: db) == "nothing to add")
+    assert(err(["done"], db: db) == "usage: todo done ID")
+    assert(err(["undo"], db: db) == "usage: todo undo ID")
+    assert(err(["remove", "1", "2"], db: db) == "usage: todo remove ID")
+    assert(err(["done", "abc"], db: db) == "not an id: abc")
+    assert(err(["done", "-1"], db: db) == "not an id: -1")
+    assert(err(["done", "+1"], db: db) == "not an id: +1")
+    assert(err(["done", ""], db: db) == "not an id: ")
+    assert(err(["undo", "7"], db: db) == "no item 7")
+    assert(err(["remove", "0"], db: db) == "no item 0")
+    assert(err(["list", "--all"], db: db) == "unknown option: --all")
+    assert(err(["list", "--done", "--pending"], db: db) == "usage: todo list [--pending|--done]")
+    assert(err(["clear-done", "now"], db: db) == "usage: todo clear-done")
+    assert(!fs.exists(db))
+}
+
+test "failed commands don't change the file" {
+    let db = "keep.json"
+    let _ = ok(["add", "keep me"], db: db)
+    let before = fs.read_text(db).expect("the database was written")
+    assert(err(["done", "5"], db: db) == "no item 5")
+    assert(err(["remove", "x"], db: db) == "not an id: x")
+    assert(err(["add"], db: db) == "nothing to add")
+    assert(err(["list", "--all"], db: db) == "unknown option: --all")
+    assert(fs.read_text(db) == Ok(before))
+}
+
+test "a corrupt database is an error" {
+    let db = "corrupt.json"
+    fs.write_text(path: db, text: "not json").expect("the test directory is writable")
+    assert(run(["list"], db_path: db).is_err())
+    assert(run(["add", "x"], db_path: db).is_err())
+    assert(run(["clear-done"], db_path: db).is_err())
+    assert(fs.read_text(db) == Ok("not json"))
+    assert(err(["done", "abc"], db: db) == "not an id: abc")
+    assert(err(["add"], db: db) == "nothing to add")
+    fs.write_text(path: db, text: "{\"items\": []}").expect("the test directory is writable")
+    assert(run(["list"], db_path: db).is_err())
+}
+
+test "text round-trips through the file" {
+    let db = "unicode.json"
+    let text = "say \"hi\" \\ and ünïcode 😀"
+    assert(ok(["add", text], db: db) == "added 1: ${text}")
+    assert(ok(["list"], db: db) == "[ ] 1 ${text}")
+    assert(stored(db) == Stored { next_id: 2, items: [item(1, text: text, done: false)] })
+}
+
+test "ids count up and are never reused" for n: Int in 1..20 {
+    let db = "count.json"
+    fresh(db)
+    for k in 1..=n {
+        assert(ok(["add", "task", "${k}"], db: db) == "added ${k}: task ${k}")
+    }
+    var expected: List[String] = []
+    for k in 1..=n {
+        if k % 2 == 1 {
+            assert(ok(["remove", "${k}"], db: db) == "removed ${k}: task ${k}")
+        } else {
+            expected.push("[ ] ${k} task ${k}")
+        }
+    }
+    let listing = if expected.is_empty() { "no items" } else { expected.join("\n") }
+    assert(ok(["list"], db: db) == listing)
+    assert(ok(["add", "last"], db: db) == "added ${n + 1}: last")
+}
+
+test "the filters split the list" for flags: List[Bool] {
+    let db = "split.json"
+    fresh(db)
+    var done: List[String] = []
+    var pending: List[String] = []
+    for (i, flag) in flags.enumerate() {
+        let id = i + 1
+        let _ = ok(["add", "item ${id}"], db: db)
+        if flag {
+            let _ = ok(["done", "${id}"], db: db)
+            done.push("[x] ${id} item ${id}")
+        } else {
+            pending.push("[ ] ${id} item ${id}")
+        }
+    }
+    let done_listing = if done.is_empty() { "no items" } else { done.join("\n") }
+    let pending_listing = if pending.is_empty() { "no items" } else { pending.join("\n") }
+    assert(ok(["list", "--done"], db: db) == done_listing)
+    assert(ok(["list", "--pending"], db: db) == pending_listing)
+    assert(ok(["clear-done"], db: db) == "cleared ${done.len()}")
+}

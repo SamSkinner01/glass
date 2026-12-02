@@ -1,0 +1,45 @@
+--- main.gls
+use geometry.{area}
+
+fn main() uses io {
+    print(area(2))
+}
+--- geometry.gls
+/// Area of a square.
+fn area(side: Int) -> Int {
+    side * side
+}
+--- diagnostics
+[
+  {
+    "code": "E0108",
+    "explain": "glass explain E0108",
+    "file": "main.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`area` is private to module `geometry`",
+    "notes": [
+      "declared at geometry.gls:2; mark it `pub` to use it from other modules"
+    ],
+    "severity": "error",
+    "snippet": "use geometry.{area}",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 1
+      },
+      "start": {
+        "col": 15,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0108]: `area` is private to module `geometry`
+ --> main.gls:1:15
+  |
+1 | use geometry.{area}
+  |               ^^^^
+  |
+  = note: declared at geometry.gls:2; mark it `pub` to use it from other modules

@@ -1,0 +1,81 @@
+// CSV group-by, written the way a model writes it: read rows from stdin, group them with
+// `groups[k].push(row)`, then aggregate each group.
+use std.io
+
+struct Sale {
+    region: String,
+    product: String,
+    qty: Int,
+    price: Float,
+}
+
+struct Summary {
+    region: String,
+    orders: Int,
+    units: Int,
+    revenue: Float,
+    top_product: String,
+}
+
+fn parse(line: String) -> Option[Sale] {
+    let f = line.split(",")
+    if f.len() != 5 {
+        return None
+    }
+    match (f[3].parse_int(), f[4].parse_float()) {
+        (Some(qty), Some(price)) => Some(
+            Sale { region: f[1], product: f[2], qty: qty, price: price },
+        ),
+        _ => None,
+    }
+}
+
+fn summarize(region: String, rows: List[Sale]) -> Summary {
+    var units = 0
+    var revenue = 0.0
+    var by_product: Map[String, Int] = [:]
+    for r in rows {
+        units += r.qty
+        revenue += r.qty.to_float() * r.price
+        by_product[r.product] = by_product.get(r.product).unwrap_or(0) + r.qty
+    }
+    var top = ""
+    var top_units = -1
+    for e in by_product.entries() {
+        if e.value > top_units || (e.value == top_units && e.key < top) {
+            top = e.key
+            top_units = e.value
+        }
+    }
+    Summary { region: region, orders: rows.len(), units: units, revenue: revenue, top_product: top }
+}
+
+fn main() uses io {
+    var groups: Map[String, List[Sale]] = [:]
+    var bad = 0
+    let _ = io.read_line()
+    var going = true
+    while going {
+        match io.read_line() {
+            Some(line) => match parse(line) {
+                Some(sale) => {
+                    if !groups.contains_key(sale.region) {
+                        groups[sale.region] = []
+                    }
+                    groups[sale.region].push(sale)
+                },
+                None => bad += 1,
+            },
+            None => going = false,
+        }
+    }
+    let summaries = groups.entries()
+        .map(fn(e) => summarize(region: e.key, rows: e.value))
+        .sorted_by(fn(s) => s.region)
+    for s in summaries {
+        print(
+            "${s.region}: ${s.orders} orders, ${s.units} units, revenue ${s.revenue.to_fixed(2)}, top ${s.top_product}",
+        )
+    }
+    print("skipped ${bad} bad rows")
+}

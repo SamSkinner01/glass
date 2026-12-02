@@ -1,0 +1,10 @@
+{
+  "id": "alg_lru_cache",
+  "category": "algorithms",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "An LRU cache as a struct with var self methods, checked against a model in property tests."
+}

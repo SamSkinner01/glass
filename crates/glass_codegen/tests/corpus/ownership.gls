@@ -1,0 +1,163 @@
+// Ownership stress: aliasing, copy-on-write through nested places, moves out of matches,
+// early exits from loops holding owned values, captured values, shadowing.
+
+struct Inventory {
+    name: String,
+    items: List[String],
+    counts: Map[String, Int],
+}
+
+impl Inventory {
+    fn add(var self, item: String) {
+        self.items.push(item)
+        self.counts[item] = self.counts.get(item).unwrap_or(0) + 1
+    }
+
+    fn renamed(self, name: String) -> Inventory {
+        var copy = self
+        copy.name = name
+        copy
+    }
+}
+
+enum Msg {
+    Text(body: String),
+    Batch(msgs: List[String]),
+    Quit,
+}
+
+fn describe(m: Msg) -> String {
+    match m {
+        Msg.Text(body) if body.len() > 5 => "long: ${body}",
+        Msg.Text(body) => body,
+        Msg.Batch(msgs) => msgs.join("+"),
+        Msg.Quit => "quit",
+    }
+}
+
+fn find_long(words: List[String]) -> Option[String] {
+    for w in words {
+        let upper = w.to_upper()
+        if upper.len() > 4 {
+            return Some(upper)
+        }
+    }
+    None
+}
+
+fn first_dup(words: List[String]) -> String {
+    var seen: Set[String] = Set.new()
+    var found = "none"
+    for w in words {
+        let key = w + "!"
+        if seen.contains(key) {
+            found = key
+            break
+        }
+        seen.insert(key)
+    }
+    found
+}
+
+fn take_and_return(xs: List[String]) -> List[String] {
+    xs
+}
+
+fn swap_pair(p: (String, String)) -> (String, String) {
+    (p.1, p.0)
+}
+
+fn main() uses io {
+    var inv = Inventory { name: "shop", items: [], counts: [:] }
+    inv.add("apple")
+    inv.add("pear")
+    inv.add("apple")
+    let snapshot = inv
+    inv.add("fig")
+    print(snapshot)
+    print(inv)
+    let other = inv.renamed("other")
+    print(other.name)
+    print(inv.name)
+
+    let msgs = [Msg.Text(body: "hi"), Msg.Text(body: "hello world"), Msg.Batch(msgs: ["a", "b"]), Msg.Quit]
+    for m in msgs {
+        print(describe(m))
+    }
+    print(msgs.map(describe))
+
+    print(find_long(["ab", "abc", "abcdef", "xyzzyx"]))
+    print(find_long(["a"]))
+    print(first_dup(["x", "y", "x", "z"]))
+    print(first_dup(["x"]))
+
+    var lists = [["a"], ["b", "c"]]
+    let alias = lists
+    lists[0].push("d")
+    lists[1][0] = "B"
+    print(lists)
+    print(alias)
+
+    let words = ["one", "two", "three"]
+    let same = take_and_return(words)
+    print(words == same)
+    print(swap_pair(("left side string", "right")))
+
+    var s = "start"
+    for i in 0..5 {
+        let s2 = s + "-${i}"
+        s = s2
+    }
+    print(s)
+    let s = s.len()
+    print(s)
+
+    let captured = ["cap1", "cap2"]
+    let f = fn(i: Int) => captured[i] + "!"
+    let g = f
+    print(f(0))
+    print(g(1))
+    print(captured)
+
+    var grid: Map[String, List[Int]] = [:]
+    grid["a"] = [1]
+    let before = grid
+    grid["a"].push(2)
+    grid["b"] = grid["a"]
+    grid["b"].push(3)
+    print(before)
+    print(grid)
+
+    var acc: List[String] = []
+    var i = 0
+    while true {
+        let item = "item${i}"
+        if i == 3 {
+            break
+        }
+        acc.push(item)
+        i += 1
+    }
+    print(acc)
+
+    var nested = [(1, "x"), (2, "y")]
+    nested[1] = (20, nested[0].1 + "z")
+    print(nested)
+
+    var opt: Option[List[String]] = None
+    for w in ["p", "q"] {
+        opt = match opt {
+            Some(xs) => Some(xs + [w]),
+            None => Some([w]),
+        }
+    }
+    print(opt)
+
+    var popped: List[String] = ["keep", "drop1", "drop2"]
+    let last = popped.pop()
+    print(last)
+    print(popped)
+    var copies = [popped, popped]
+    copies[0].push("more")
+    print(copies)
+}

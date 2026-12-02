@@ -1,0 +1,10 @@
+{
+  "id": "dt_sales_by_region",
+  "category": "data_transformation",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Group sales by region into totals and counts, sorted by total then name; refunds included."
+}

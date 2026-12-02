@@ -1,0 +1,23 @@
+use geometry.{area, perimeter}
+use shapes.{Shape}
+
+/// A short label such as "circle r=2.00" or "rect 3.00x4.50".
+pub fn label(shape: Shape) -> String {
+    match shape {
+        Shape.Circle(radius) => "circle r=${radius.to_fixed(2)}",
+        Shape.Rect(width, height) => "rect ${width.to_fixed(2)}x${height.to_fixed(2)}",
+    }
+}
+
+/// One line per shape, then a line with the total area.
+pub fn report(shapes: List[Shape]) -> String {
+    var lines: List[String] = []
+    for s in shapes {
+        let a = area(s).to_fixed(2)
+        let p = perimeter(s).to_fixed(2)
+        lines.push("${label(s).pad_right(20)} area=${a} perimeter=${p}")
+    }
+    let total = shapes.map(fn(s) => area(s)).sum()
+    lines.push("total area=${total.to_fixed(2)}")
+    lines.join("\n")
+}

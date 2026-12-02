@@ -1,0 +1,42 @@
+--- source
+fn parse(s: String) -> Int {
+    s.parse_int()?
+}
+--- diagnostics
+[
+  {
+    "code": "E0304",
+    "explain": "glass explain E0304",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`?` needs the enclosing function to return a Result or an Option, but it returns `Int`",
+    "notes": [
+      "handle the failure with `match` or `.expect(\"why this can't fail\")`"
+    ],
+    "severity": "error",
+    "snippet": "    s.parse_int()?",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0304]: `?` needs the enclosing function to return a Result or an Option, but it returns `Int`
+ --> case.gls:2:5
+  |
+2 |     s.parse_int()?
+  |     ^^^^^^^^^^^^^^
+  |
+  = note: handle the failure with `match` or `.expect("why this can't fail")`
+--- after certain fixes
+fn parse(s: String) -> Int {
+    s.parse_int()?
+}

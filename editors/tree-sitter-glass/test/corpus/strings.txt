@@ -1,0 +1,227 @@
+================================================================================
+Plain strings and escapes
+================================================================================
+
+fn f() {
+    let a = "Hi there\n"
+    let b = "tab\tquote\"backslash\\dollar\$brace\{"
+    let c = "\u{1F600} and \r\0\'"
+    let d = ""
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (escape_sequence)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (escape_sequence)
+          (escape_sequence)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal)))))
+
+================================================================================
+Interpolation
+================================================================================
+
+fn f() {
+    let a = "Hello, ${user}!"
+    let b = "${3 + 4} new"
+    let c = "${a}${b}"
+    let d = "${m["k"]} nested ${f("${x}")}"
+    let e = "\${user} is literal"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (interpolation
+            value: (identifier))
+          (string_content)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (interpolation
+            value: (binary_expression
+              left: (integer_literal)
+              right: (integer_literal)))
+          (string_content)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (interpolation
+            value: (identifier))
+          (interpolation
+            value: (identifier))))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (interpolation
+            value: (index_expression
+              value: (identifier)
+              index: (string_literal
+                (string_content))))
+          (string_content)
+          (interpolation
+            value: (call_expression
+              function: (identifier)
+              arguments: (arguments
+                (string_literal
+                  (interpolation
+                    value: (identifier))))))))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (escape_sequence)
+          (string_content))))))
+
+================================================================================
+Dollars and braces are ordinary text
+================================================================================
+
+fn f() {
+    let a = "$5"
+    let b = "{\"id\": 1}"
+    let c = "cost: $"
+    let d = "a $ b {} c"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (string_content)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)))
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content))))))
+
+================================================================================
+Multi-line strings
+================================================================================
+
+fn f() {
+    let html = """
+        <ul>
+          <li>${user}</li>
+          "quotes" and ""double"" need no escape
+        </ul>
+        """
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (multiline_string_literal
+          (string_content)
+          (interpolation
+            value: (identifier))
+          (string_content))))))
+
+================================================================================
+Raw strings
+================================================================================
+
+fn f() {
+    let pattern = r"\d{3}-\d{4}"
+    let path = r"C:\temp\new"
+    let url = r"https://example.com/${x}"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (raw_string_literal))
+      (let_declaration
+        pattern: (identifier)
+        value: (raw_string_literal))
+      (let_declaration
+        pattern: (identifier)
+        value: (raw_string_literal)))))
+
+================================================================================
+Strings containing comment markers
+================================================================================
+
+fn f() {
+    let url = "https://api.example.com/users/${user}/repos"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (interpolation
+            value: (identifier))
+          (string_content))))))

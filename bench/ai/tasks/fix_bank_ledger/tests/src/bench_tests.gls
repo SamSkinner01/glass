@@ -1,0 +1,200 @@
+use accounts.{apply, apply_all}
+use ledger.{LedgerError, Transaction, describe, interest_cents}
+use report.{StatementLine, Summary, statement, summarize}
+
+fn start() -> Map[String, Int] {
+    ["alice": 10000, "bob": 0]
+}
+
+fn overdraft(account: String, balance: Int, needed: Int) -> LedgerError {
+    LedgerError.Overdraft(account: account, balance_cents: balance, needed_cents: needed)
+}
+
+test "deposits and withdrawals" {
+    assert(
+        apply(start(), Transaction.Deposit(account: "bob", cents: 500)) == Ok(["alice": 10000, "bob": 500]),
+    )
+    assert(
+        apply(start(), Transaction.Withdraw(account: "alice", cents: 2500)) ==
+            Ok(["alice": 7500, "bob": 0]),
+    )
+    assert(
+        apply(start(), Transaction.Withdraw(account: "alice", cents: 10000)) == Ok(["alice": 0, "bob": 0]),
+    )
+    let too_much = apply(start(), Transaction.Withdraw(account: "alice", cents: 10001))
+    assert(too_much == Err(overdraft("alice", balance: 10000, needed: 10001)))
+    let empty = apply(start(), Transaction.Withdraw(account: "bob", cents: 1))
+    assert(empty == Err(overdraft("bob", balance: 0, needed: 1)))
+}
+
+test "amounts must be positive" {
+    let zero = apply(start(), Transaction.Deposit(account: "bob", cents: 0))
+    assert(zero == Err(LedgerError.InvalidAmount(cents: 0)))
+    let negative = apply(start(), Transaction.Withdraw(account: "alice", cents: -5))
+    assert(negative == Err(LedgerError.InvalidAmount(cents: -5)))
+    let transfer = apply(start(), Transaction.Transfer(source: "alice", target: "bob", cents: 0))
+    assert(transfer == Err(LedgerError.InvalidAmount(cents: 0)))
+}
+
+test "unknown accounts" {
+    let carol = Err(LedgerError.UnknownAccount(account: "carol"))
+    assert(apply(start(), Transaction.Deposit(account: "carol", cents: 100)) == carol)
+    assert(
+        apply(start(), Transaction.Transfer(source: "carol", target: "alice", cents: 100)) == carol,
+    )
+    assert(
+        apply(start(), Transaction.Transfer(source: "alice", target: "carol", cents: 100)) == carol,
+    )
+    let dave = apply(start(), Transaction.Interest(account: "dave", basis_points: 100))
+    assert(dave == Err(LedgerError.UnknownAccount(account: "dave")))
+}
+
+test "a transfer moves money from source to target" {
+    let some = apply(start(), Transaction.Transfer(source: "alice", target: "bob", cents: 2500))
+    assert(some == Ok(["alice": 7500, "bob": 2500]))
+    let all = apply(start(), Transaction.Transfer(source: "alice", target: "bob", cents: 10000))
+    assert(all == Ok(["alice": 0, "bob": 10000]))
+    let too_much = apply(start(), Transaction.Transfer(source: "bob", target: "alice", cents: 1))
+    assert(too_much == Err(overdraft("bob", balance: 0, needed: 1)))
+}
+
+test "interest rounds half up" {
+    assert(interest_cents(balance_cents: 1999, basis_points: 125) == 25)
+    assert(interest_cents(balance_cents: 10000, basis_points: 150) == 150)
+    assert(interest_cents(balance_cents: 0, basis_points: 500) == 0)
+    assert(interest_cents(balance_cents: 1, basis_points: 5000) == 1)
+    assert(interest_cents(balance_cents: 199, basis_points: 25) == 0)
+    assert(interest_cents(balance_cents: 200, basis_points: 25) == 1)
+    assert(interest_cents(balance_cents: 3, basis_points: 1666) == 0)
+}
+
+test "interest transactions" {
+    let alice = ["alice": 1999]
+    assert(
+        apply(alice, Transaction.Interest(account: "alice", basis_points: 125)) == Ok(["alice": 2024]),
+    )
+    assert(
+        apply(alice, Transaction.Interest(account: "alice", basis_points: 0)) == Ok(["alice": 1999]),
+    )
+    let negative = apply(alice, Transaction.Interest(account: "alice", basis_points: -1))
+    assert(negative == Err(LedgerError.InvalidRate(basis_points: -1)))
+}
+
+test "apply_all stops at the first failure" {
+    let txs = [
+        Transaction.Deposit(account: "bob", cents: 300),
+        Transaction.Transfer(source: "bob", target: "alice", cents: 300),
+    ]
+    assert(apply_all(start(), txs: txs) == Ok(["alice": 10300, "bob": 0]))
+    let bad = [
+        Transaction.Deposit(account: "bob", cents: 300),
+        Transaction.Withdraw(account: "bob", cents: 400),
+        Transaction.Deposit(account: "carol", cents: 1),
+    ]
+    assert(apply_all(start(), txs: bad) == Err(overdraft("bob", balance: 300, needed: 400)))
+    assert(apply_all(start(), txs: []) == Ok(start()))
+}
+
+test "describe" {
+    assert(describe(Transaction.Deposit(account: "bob", cents: 500)) == "deposit 500 to bob")
+    assert(
+        describe(Transaction.Withdraw(account: "alice", cents: 200)) == "withdraw 200 from alice",
+    )
+    let transfer = Transaction.Transfer(source: "alice", target: "bob", cents: 75)
+    assert(describe(transfer) == "transfer 75 from alice to bob")
+    assert(
+        describe(Transaction.Interest(account: "alice", basis_points: 125)) == "interest 125bp on alice",
+    )
+}
+
+test "a statement lists the account's transactions" {
+    let txs = [
+        Transaction.Deposit(account: "alice", cents: 500),
+        Transaction.Deposit(account: "bob", cents: 900),
+        Transaction.Transfer(source: "alice", target: "bob", cents: 200),
+        Transaction.Transfer(source: "bob", target: "alice", cents: 1000),
+        Transaction.Interest(account: "alice", basis_points: 100),
+    ]
+    let expected = [
+        StatementLine {
+            description: "deposit 500 to alice",
+            change_cents: 500,
+            balance_cents: 10500,
+        },
+        StatementLine {
+            description: "transfer 200 from alice to bob",
+            change_cents: -200,
+            balance_cents: 10300,
+        },
+        StatementLine {
+            description: "transfer 1000 from bob to alice",
+            change_cents: 1000,
+            balance_cents: 11300,
+        },
+        StatementLine {
+            description: "interest 100bp on alice",
+            change_cents: 113,
+            balance_cents: 11413,
+        },
+    ]
+    assert(statement(start(), account: "alice", txs: txs) == Ok(expected))
+    let zoe = statement(start(), account: "zoe", txs: txs)
+    assert(zoe == Err(LedgerError.UnknownAccount(account: "zoe")))
+}
+
+test "a summary adds up every line" {
+    let lines = [
+        StatementLine {
+            description: "deposit 500 to alice",
+            change_cents: 500,
+            balance_cents: 10500,
+        },
+        StatementLine {
+            description: "withdraw 200 from alice",
+            change_cents: -200,
+            balance_cents: 10300,
+        },
+        StatementLine {
+            description: "deposit 1000 to alice",
+            change_cents: 1000,
+            balance_cents: 11300,
+        },
+    ]
+    let expected = Summary { credits_cents: 1500, debits_cents: 200, closing_cents: 11300 }
+    assert(summarize(opening_cents: 10000, lines: lines) == expected)
+    let none = Summary { credits_cents: 0, debits_cents: 0, closing_cents: 42 }
+    assert(summarize(opening_cents: 42, lines: []) == none)
+}
+
+test "transfers conserve money" for a: Int in 0..100000, b: Int in 0..100000, x: Int in 1..100000 {
+    let got = apply(["a": a, "b": b], Transaction.Transfer(source: "a", target: "b", cents: x))
+    if x <= a {
+        assert(got == Ok(["a": a - x, "b": b + x]))
+    } else {
+        assert(got == Err(overdraft("a", balance: a, needed: x)))
+    }
+}
+
+test "a statement adds up" for amounts: List[Int] {
+    let opening = 1_000_000_000
+    let txs = amounts.enumerate()
+        .map(fn(p) => {
+            let cents = (p.1 % 10000 + 10000) % 10000 + 1
+            if p.0 % 2 == 0 {
+                Transaction.Deposit(account: "acct", cents: cents)
+            } else {
+                Transaction.Withdraw(account: "acct", cents: cents)
+            }
+        })
+    let lines = statement(["acct": opening], account: "acct", txs: txs)
+        .expect("the opening balance covers every withdrawal")
+    let summary = summarize(opening_cents: opening, lines: lines)
+    let closing = match lines.last() {
+        Some(line) => line.balance_cents,
+        None => opening,
+    }
+    let credits = lines.filter(fn(l) => l.change_cents > 0).map(fn(l) => l.change_cents).sum()
+    assert(summary.closing_cents == closing)
+    assert(summary.credits_cents == credits)
+    assert(summary.credits_cents - summary.debits_cents == closing - opening)
+}

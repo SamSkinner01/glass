@@ -1,0 +1,64 @@
+// Strings: concatenation, interpolation, slicing, searching and Unicode.
+
+fn shout(s: String) -> String {
+    s.to_upper() + "!"
+}
+
+fn main() uses io {
+    let a = "hello"
+    let b = "world"
+    let c = a + ", " + b
+    print(c)
+    print(c.len())
+    print(shout(b))
+    print("${a} has ${a.len()} chars; nested: ${[a, b]}")
+    var acc = ""
+    for i in 0..20 {
+        acc = acc + "${i},"
+    }
+    print(acc)
+    print(acc.len())
+    var s = "x"
+    s += "yz"
+    print(s)
+    let long = "The quick brown fox jumps over the lazy dog"
+    print(long.slice(start: 4, end: 9))
+    print(long.split(" "))
+    print(long.contains("fox"))
+    print(long.starts_with("The"))
+    print(long.ends_with("cat"))
+    print(long.index_of("brown"))
+    print(long.index_of("zebra"))
+    print("  padded  ".trim() + "|")
+    print("  padded  ".trim_start() + "|")
+    print("a,b,,c".split(","))
+    print("one two  three".split_whitespace())
+    print("l1\nl2\r\nl3".lines())
+    print("abc".replace(old: "b", new: "BB"))
+    print("ab".repeat(3))
+    print("7".pad_left(3, fill: '0'))
+    print("x".pad_right(4, fill: '.') + "|")
+    print("42".parse_int())
+    print("4x2".parse_int())
+    print("2.5".parse_float())
+    print("héllo wörld".len())
+    print("héllo wörld".to_upper())
+    print("héllo wörld".slice(start: 1, end: 7))
+    print("日本語テキスト".chars())
+    print(["x", "y", "z"].join("-"))
+    print('é')
+    print("tab\there \"quoted\"")
+    print(["tab\t", "q\"", "é"])
+    print("".is_empty())
+    print("abc" < "abd")
+    print("same" == "sa" + "me")
+    let words = "the cat sat on the mat with the hat".split(" ")
+    var longest = ""
+    for w in words {
+        if w.len() >= longest.len() {
+            longest = w
+        }
+    }
+    print(longest)
+    print("a long string that is definitely not inline, more than fifteen bytes".slice(start: 2, end: 30))
+}

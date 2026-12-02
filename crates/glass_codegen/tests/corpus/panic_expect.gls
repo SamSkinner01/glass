@@ -1,0 +1,10 @@
+fn find(xs: List[Int], x: Int) -> Option[Int] {
+    xs.index_of(x)
+}
+
+fn main() uses io {
+    print(find([4, 5], x: 5).expect("present"))
+    let r: Result[Int, String] = Err("nope")
+    print(r.unwrap_or(0))
+    print(find([4, 5], x: 6).expect("six is in the list"))
+}

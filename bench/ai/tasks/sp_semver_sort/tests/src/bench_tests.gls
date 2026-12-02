@@ -1,0 +1,150 @@
+use solution.{SemverError, Version, compare, parse_version, sort_versions}
+
+fn v(text: String) -> Version {
+    parse_version(text).expect("the test uses a valid version")
+}
+
+fn pool() -> List[String] {
+    [
+        "0.9.12",
+        "1.0.0",
+        "1.0.0+b",
+        "1.0.0-alpha",
+        "1.0.0-alpha.1",
+        "1.0.0-alpha.beta",
+        "1.0.0-beta.2",
+        "1.0.0-beta.11",
+        "1.0.0-rc.1",
+        "1.0.0-rc.1+x",
+        "1.0.0-2",
+        "1.0.0-10",
+        "1.2.0",
+        "1.10.0",
+        "2.0.0-0",
+    ]
+}
+
+fn pick(n: Int) -> String {
+    let p = pool()
+    p[(n % p.len() + p.len()) % p.len()]
+}
+
+test "plain versions" {
+    assert(
+        parse_version("1.2.3") == Ok(Version { major: 1, minor: 2, patch: 3, pre: [], build: [] }),
+    )
+    assert(
+        parse_version("10.20.30") == Ok(Version { major: 10, minor: 20, patch: 30, pre: [], build: [] }),
+    )
+    assert(
+        parse_version("0.0.0") == Ok(Version { major: 0, minor: 0, patch: 0, pre: [], build: [] }),
+    )
+}
+
+test "pre-release and build identifiers" {
+    assert(
+        v("1.0.0-alpha.1+build.5") ==
+            Version { major: 1, minor: 0, patch: 0, pre: ["alpha", "1"], build: ["build", "5"] },
+    )
+    assert(v("0.0.0-0.3.7").pre == ["0", "3", "7"])
+    assert(v("1.0.0-x-y-z.--").pre == ["x-y-z", "--"])
+    assert(v("1.0.0+001").build == ["001"])
+    assert(v("1.0.0-0a").pre == ["0a"])
+    assert(v("1.0.0-rc.1+exp.sha.5114f85").build == ["exp", "sha", "5114f85"])
+}
+
+test "the core must be three numbers" {
+    for text in ["", "1.2", "1.2.3.4", "v1.2.3", " 1.2.3", "1.2.x", "-1.2.3", "1..3"] {
+        assert(parse_version(text) == Err(SemverError.BadCore(text: text)))
+    }
+}
+
+test "numbers have no leading zeros" {
+    assert(parse_version("01.2.3") == Err(SemverError.LeadingZero(text: "01")))
+    assert(parse_version("1.02.3") == Err(SemverError.LeadingZero(text: "02")))
+    assert(parse_version("1.2.03") == Err(SemverError.LeadingZero(text: "03")))
+    assert(parse_version("1.2.3-01") == Err(SemverError.LeadingZero(text: "01")))
+}
+
+test "identifiers are non-empty and alphanumeric" {
+    assert(parse_version("1.2.3-alpha..1") == Err(SemverError.BadIdentifier(text: "")))
+    assert(parse_version("1.2.3-al_pha") == Err(SemverError.BadIdentifier(text: "al_pha")))
+    assert(parse_version("1.2.3-") == Err(SemverError.BadIdentifier(text: "")))
+    assert(parse_version("1.2.3+") == Err(SemverError.BadIdentifier(text: "")))
+    assert(parse_version("1.2.3+a+b") == Err(SemverError.BadIdentifier(text: "a+b")))
+    assert(parse_version("1.2.3-+b") == Err(SemverError.BadIdentifier(text: "")))
+}
+
+test "core first, then pre-release, then build" {
+    assert(parse_version("01.x.3") == Err(SemverError.BadCore(text: "01.x.3")))
+    assert(parse_version("1.2.3-01+x_y") == Err(SemverError.LeadingZero(text: "01")))
+    assert(parse_version("1.2.3-a+b..c") == Err(SemverError.BadIdentifier(text: "")))
+}
+
+test "precedence follows the SemVer examples" {
+    let chain = [
+        "1.0.0-alpha",
+        "1.0.0-alpha.1",
+        "1.0.0-alpha.beta",
+        "1.0.0-beta",
+        "1.0.0-beta.2",
+        "1.0.0-beta.11",
+        "1.0.0-rc.1",
+        "1.0.0",
+        "2.0.0",
+        "2.1.0",
+        "2.1.1",
+    ]
+    for i in 0..chain.len() - 1 {
+        assert(compare(a: v(chain[i]), b: v(chain[i + 1])) == -1)
+        assert(compare(a: v(chain[i + 1]), b: v(chain[i])) == 1)
+    }
+}
+
+test "build metadata is ignored" {
+    assert(compare(a: v("1.0.0+a"), b: v("1.0.0+b")) == 0)
+    assert(compare(a: v("1.0.0-rc.1+x"), b: v("1.0.0-rc.1")) == 0)
+}
+
+test "sorting" {
+    let got = sort_versions(
+        ["1.10.0", "1.2.0", "1.0.0", "1.0.0-rc.1", "0.9.12", "1.0.0-beta.11", "1.0.0-beta.2"],
+    )
+    assert(
+        got == Ok(["0.9.12", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.2.0", "1.10.0"]),
+    )
+}
+
+test "numeric identifiers compare as numbers, others in ASCII order" {
+    let got = sort_versions(["1.0.0-B", "1.0.0-a", "1.0.0-10", "1.0.0-2", "1.0.0-a10", "1.0.0-a2"])
+    assert(got == Ok(["1.0.0-2", "1.0.0-10", "1.0.0-B", "1.0.0-a", "1.0.0-a10", "1.0.0-a2"]))
+}
+
+test "equal precedence keeps the input order" {
+    let got = sort_versions(["1.0.0+b", "1.0.0", "1.0.0+a", "0.1.0+z"])
+    assert(got == Ok(["0.1.0+z", "1.0.0+b", "1.0.0", "1.0.0+a"]))
+}
+
+test "the first invalid version is reported" {
+    assert(sort_versions(["1.0.0", "bad", "01.0.0"]) == Err(SemverError.BadCore(text: "bad")))
+    let none: List[String] = []
+    assert(sort_versions(none) == Ok(none))
+}
+
+test "compare is antisymmetric" for x: Int, y: Int {
+    let a = v(pick(x))
+    let b = v(pick(y))
+    assert(compare(a: a, b: b) == -compare(a: b, b: a))
+    assert(compare(a: a, b: a) == 0)
+}
+
+test "sorted output is a permutation ordered by compare" for picks: List[Int] {
+    let texts = picks.map(fn(n) => pick(n))
+    let sorted = sort_versions(texts).expect("every pool entry is valid")
+    assert(sorted.sorted() == texts.sorted())
+    for i in 0..sorted.len() {
+        if i > 0 {
+            assert(compare(a: v(sorted[i - 1]), b: v(sorted[i])) <= 0)
+        }
+    }
+}

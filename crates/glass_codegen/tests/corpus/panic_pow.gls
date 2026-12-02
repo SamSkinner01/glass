@@ -1,0 +1,4 @@
+fn main() uses io {
+    print(3.pow(39))
+    print(3.pow(40))
+}

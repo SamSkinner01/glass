@@ -1,0 +1,21 @@
+use methods.{PaymentMethod}
+
+/// Replaces every character except the first `keep_start` and the last `keep_end` with `*`.
+/// A text no longer than `keep_start + keep_end` is masked completely.
+pub fn mask(text: String, keep_start: Int, keep_end: Int) -> String {
+    let n = text.len()
+    if n <= keep_start + keep_end {
+        return "*".repeat(n)
+    }
+    let head = text.slice(start: 0, end: keep_start)
+    let tail = text.slice(start: n - keep_end, end: n)
+    head + "*".repeat(n - keep_start - keep_end) + tail
+}
+
+/// A masked description for receipts: "VISA ****4242" or "bank DE89**************3000".
+pub fn label(method: PaymentMethod) -> String {
+    match method {
+        PaymentMethod.Card(last4, network) => "${network.to_upper()} ****${last4}",
+        PaymentMethod.BankTransfer(iban) => "bank ${mask(iban, keep_start: 4, keep_end: 4)}",
+    }
+}

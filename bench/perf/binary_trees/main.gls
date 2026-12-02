@@ -1,0 +1,40 @@
+// Binary trees (Benchmarks Game): allocation and freeing of many small recursive values.
+
+enum Tree {
+    Leaf,
+    Node(left: Tree, right: Tree),
+}
+
+fn make(depth: Int) -> Tree {
+    if depth == 0 {
+        Tree.Node(left: Tree.Leaf, right: Tree.Leaf)
+    } else {
+        Tree.Node(left: make(depth - 1), right: make(depth - 1))
+    }
+}
+
+fn check(t: Tree) -> Int {
+    match t {
+        Tree.Leaf => 0,
+        Tree.Node(left, right) => 1 + check(left) + check(right),
+    }
+}
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(a) => a.parse_int().unwrap_or(18)).unwrap_or(18)
+    let max_depth = n.max(6)
+    let stretch = max_depth + 1
+    print("stretch tree of depth ${stretch}\t check: ${check(make(stretch))}")
+    let long_lived = make(max_depth)
+    var depth = 4
+    while depth <= max_depth {
+        let iterations = 1 << (max_depth - depth + 4)
+        var sum = 0
+        for _ in 0..iterations {
+            sum += check(make(depth))
+        }
+        print("${iterations}\t trees of depth ${depth}\t check: ${sum}")
+        depth += 2
+    }
+    print("long lived tree of depth ${max_depth}\t check: ${check(long_lived)}")
+}

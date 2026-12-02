@@ -1,0 +1,73 @@
+--- source
+struct Point {
+    x: Int,
+    y: Int,
+}
+
+fn origin() -> Point {
+    Point { x: 0 }
+}
+--- diagnostics
+[
+  {
+    "code": "E0113",
+    "explain": "glass explain E0113",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": ", y: todo() ",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 7
+              },
+              "start": {
+                "col": 17,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "add the missing fields"
+      }
+    ],
+    "labels": [],
+    "message": "missing field `y` in `Point`",
+    "notes": [
+      "every field without a default must be given"
+    ],
+    "severity": "error",
+    "snippet": "    Point { x: 0 }",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 7
+      },
+      "start": {
+        "col": 5,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0113]: missing field `y` in `Point`
+ --> case.gls:7:5
+  |
+7 |     Point { x: 0 }
+  |     ^^^^^
+  |
+  = note: every field without a default must be given
+  = maybe: add the missing fields: `, y: todo() `
+--- after certain fixes
+struct Point {
+    x: Int,
+    y: Int,
+}
+
+fn origin() -> Point {
+    Point { x: 0 }
+}

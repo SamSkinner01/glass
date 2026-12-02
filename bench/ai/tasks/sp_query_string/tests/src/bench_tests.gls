@@ -1,0 +1,72 @@
+use solution.{QueryError, encode_query, parse_query}
+
+test "keys, values and bare keys in order" {
+    let got = parse_query("a=1&b=two&a=3&flag")
+    assert(got == Ok([("a", "1"), ("b", "two"), ("a", "3"), ("flag", "")]))
+}
+
+test "empty segments are skipped" {
+    let none: List[(String, String)] = []
+    assert(parse_query("") == Ok(none))
+    assert(parse_query("&") == Ok(none))
+    assert(parse_query("&&a=1&&") == Ok([("a", "1")]))
+}
+
+test "only the first = splits" {
+    assert(parse_query("eq=a=b&=v&k=") == Ok([("eq", "a=b"), ("", "v"), ("k", "")]))
+}
+
+test "plus signs and percent escapes" {
+    assert(parse_query("b=two%20words") == Ok([("b", "two words")]))
+    assert(parse_query("q=a+b%2Bc") == Ok([("q", "a b+c")]))
+    assert(parse_query("%41%62c=%7e") == Ok([("Abc", "~")]))
+    assert(parse_query("x=%c3%a9") == Ok([("x", "é")]))
+    assert(parse_query("name=J%C3%BCrgen") == Ok([("name", "Jürgen")]))
+    assert(parse_query("k%26=v%3D") == Ok([("k&", "v=")]))
+}
+
+test "other characters pass through" {
+    assert(parse_query("city=Zürich&emoji=😀") == Ok([("city", "Zürich"), ("emoji", "😀")]))
+}
+
+test "bad escapes report the position of the percent sign" {
+    assert(parse_query("a=%") == Err(QueryError.BadEscape(position: 2)))
+    assert(parse_query("a=%4") == Err(QueryError.BadEscape(position: 2)))
+    assert(parse_query("a=%4g") == Err(QueryError.BadEscape(position: 2)))
+    assert(parse_query("ok=1&b%zz=2") == Err(QueryError.BadEscape(position: 6)))
+    assert(parse_query("é=1&x=%G0") == Err(QueryError.BadEscape(position: 6)))
+}
+
+test "invalid UTF-8 reports where the key or value begins" {
+    assert(parse_query("a=%FF") == Err(QueryError.BadUtf8(position: 2)))
+    assert(parse_query("x=1&%C3=2") == Err(QueryError.BadUtf8(position: 4)))
+    assert(parse_query("%C3%A9=ok&v=%C3%28") == Err(QueryError.BadUtf8(position: 12)))
+    assert(parse_query("=%FF") == Err(QueryError.BadUtf8(position: 1)))
+}
+
+test "the first problem wins" {
+    assert(parse_query("%FF=%G") == Err(QueryError.BadUtf8(position: 0)))
+    assert(parse_query("a=%G&%FF=1") == Err(QueryError.BadEscape(position: 2)))
+}
+
+test "encoding" {
+    let none: List[(String, String)] = []
+    assert(encode_query(none) == "")
+    assert(encode_query([("a", "1"), ("b", "two words")]) == "a=1&b=two+words")
+    assert(encode_query([("flag", "")]) == "flag=")
+    assert(encode_query([("", "")]) == "=")
+    assert(encode_query([("k&=", "a+b/c?")]) == "k%26%3D=a%2Bb%2Fc%3F")
+    assert(
+        encode_query([("name", "Jürgen"), ("safe", "AZaz09-._~")]) == "name=J%C3%BCrgen&safe=AZaz09-._~",
+    )
+    assert(encode_query([("e", "😀")]) == "e=%F0%9F%98%80")
+}
+
+test "decoding undoes encoding" for pairs: List[(String, String)] {
+    assert(parse_query(encode_query(pairs)) == Ok(pairs))
+}
+
+test "encoded text uses only safe characters" for pairs: List[(String, String)] {
+    let allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+%=&"
+    assert(encode_query(pairs).chars().all(fn(c) => allowed.contains("${c}")))
+}

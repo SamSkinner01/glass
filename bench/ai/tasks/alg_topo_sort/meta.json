@@ -1,0 +1,10 @@
+{
+  "id": "alg_topo_sort",
+  "category": "algorithms",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Build order for steps with dependencies (alphabetical tie-break), reporting unknown dependencies and cycles."
+}

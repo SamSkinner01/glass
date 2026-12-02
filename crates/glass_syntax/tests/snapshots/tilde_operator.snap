@@ -1,0 +1,52 @@
+--- source
+fn f(x: Int) -> Int {
+    ~x
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "!",
+            "span": {
+              "end": {
+                "col": 6,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `!`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass flips bits with `!`, not `~`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    ~x",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(x: Int) -> Int {
+    !x
+}

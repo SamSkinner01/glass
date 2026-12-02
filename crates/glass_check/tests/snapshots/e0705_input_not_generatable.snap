@@ -1,0 +1,42 @@
+--- source
+test "functions can't be generated" for f: fn(Int) -> Int {
+    assert(f(1) == f(1))
+}
+--- diagnostics
+[
+  {
+    "code": "E0705",
+    "explain": "glass explain E0705",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "property inputs of type `fn(Int) -> Int` can't be generated: functions can't be generated",
+    "notes": [
+      "inputs are built from Int, Float, Bool, Char, String, Bytes, collections, options, tuples, and structs and enums of those"
+    ],
+    "severity": "error",
+    "snippet": "test \"functions can't be generated\" for f: fn(Int) -> Int {",
+    "span": {
+      "end": {
+        "col": 58,
+        "line": 1
+      },
+      "start": {
+        "col": 44,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0705]: property inputs of type `fn(Int) -> Int` can't be generated: functions can't be generated
+ --> case.gls:1:44
+  |
+1 | test "functions can't be generated" for f: fn(Int) -> Int {
+  |                                            ^^^^^^^^^^^^^^
+  |
+  = note: inputs are built from Int, Float, Bool, Char, String, Bytes, collections, options, tuples, and structs and enums of those
+--- after certain fixes
+test "functions can't be generated" for f: fn(Int) -> Int {
+    assert(f(1) == f(1))
+}

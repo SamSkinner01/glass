@@ -1,0 +1,97 @@
+use solution.{Interval, merge}
+
+fn iv(start: Int, end: Int) -> Interval {
+    Interval { start, end }
+}
+
+fn covers(intervals: List[Interval], x: Int) -> Bool {
+    intervals.any(fn(i) => i.start <= x && x <= i.end)
+}
+
+/// Deterministic pseudo-random intervals with starts in -50..=50 and lengths 0..=10.
+fn intervals_from_seed(seed: Int, count: Int) -> List[Interval] {
+    var state = seed
+    var out: List[Interval] = []
+    while out.len() < count {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        let r = (state >> 20) & 0xFFFFFFF
+        let start = r % 101 - 50
+        out.push(Interval { start, end: start + r / 101 % 11 })
+    }
+    out
+}
+
+fn is_minimal_and_sorted(intervals: List[Interval]) -> Bool {
+    var i = 1
+    while i < intervals.len() {
+        if intervals[i].start <= intervals[i - 1].end + 1 {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+test "overlapping intervals merge" {
+    let got = merge(
+        [iv(start: 8, end: 10), iv(start: 1, end: 3), iv(start: 2, end: 6), iv(start: 15, end: 18)],
+    )
+    assert(got == [iv(start: 1, end: 6), iv(start: 8, end: 10), iv(start: 15, end: 18)])
+}
+
+test "shared and adjacent endpoints merge, gaps don't" {
+    assert(merge([iv(start: 1, end: 3), iv(start: 3, end: 5)]) == [iv(start: 1, end: 5)])
+    assert(merge([iv(start: 1, end: 2), iv(start: 3, end: 4)]) == [iv(start: 1, end: 4)])
+    assert(
+        merge([iv(start: 1, end: 2), iv(start: 4, end: 5)]) == [iv(start: 1, end: 2), iv(start: 4, end: 5)],
+    )
+}
+
+test "containment, negatives and single points" {
+    let got = merge([iv(start: 5, end: 5), iv(start: 1, end: 10), iv(start: -3, end: -1)])
+    assert(got == [iv(start: -3, end: -1), iv(start: 1, end: 10)])
+    let points = merge(
+        [
+            iv(start: -5, end: -3),
+            iv(start: -10, end: -6),
+            iv(start: 7, end: 7),
+            iv(start: 6, end: 6),
+            iv(start: 9, end: 9),
+        ],
+    )
+    assert(points == [iv(start: -10, end: -3), iv(start: 6, end: 7), iv(start: 9, end: 9)])
+}
+
+test "empty and single inputs" {
+    let none: List[Interval] = []
+    assert(merge(none) == none)
+    assert(merge([iv(start: 0, end: 0)]) == [iv(start: 0, end: 0)])
+}
+
+test "large values" {
+    let got = merge(
+        [iv(start: 999_999_999, end: 1_000_000_000), iv(start: -1_000_000_000, end: 999_999_998)],
+    )
+    assert(got == [iv(start: -1_000_000_000, end: 1_000_000_000)])
+}
+
+test "same points, minimal, sorted" for seed: Int in 0..1_000_000, count: Int in 0..25 {
+    let input = intervals_from_seed(seed: seed, count: count)
+    let got = merge(input)
+    assert(is_minimal_and_sorted(got))
+    for x in -60..=70 {
+        assert(covers(got, x: x) == covers(input, x: x))
+    }
+    assert(merge(got) == got)
+    assert(merge(input.reversed()) == got)
+}
+
+test "three bounded intervals" for a: Int in -20..20, la: Int in 0..6, b: Int in -20..20, lb: Int in 0..6, c: Int in -20..20, lc: Int in 0..6 {
+    let input = [iv(start: a, end: a + la), iv(start: b, end: b + lb), iv(start: c, end: c + lc)]
+    let got = merge(input)
+    assert(got.len() >= 1 && got.len() <= 3)
+    assert(is_minimal_and_sorted(got))
+    for x in -25..=30 {
+        assert(covers(got, x: x) == covers(input, x: x))
+    }
+}

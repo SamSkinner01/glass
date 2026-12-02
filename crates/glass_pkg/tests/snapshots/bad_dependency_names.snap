@@ -1,0 +1,102 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+text-kit = { path = "../textkit" }
+std = { path = "../mystd" }
+--- human
+error[E0910]: invalid dependency name `text-kit`: names are snake_case: lowercase ASCII letters, digits and `_`, so `-` isn't allowed
+ --> glass.toml:6:1
+  |
+6 | text-kit = { path = "../textkit" }
+  | ^^^^^^^^
+  |
+  = note: the key is the name you import (`use textkit.wrap`)
+  = maybe: use `text_kit`
+
+error[E0907]: a dependency can't be named `std`
+ --> glass.toml:7:1
+  |
+7 | std = { path = "../mystd" }
+  | ^^^
+  |
+  = note: `std` is the standard library; pick another key
+--- json
+[
+  {
+    "code": "E0910",
+    "explain": "glass explain E0910",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "text_kit",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 6
+              },
+              "start": {
+                "col": 1,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "use `text_kit`"
+      }
+    ],
+    "labels": [],
+    "message": "invalid dependency name `text-kit`: names are snake_case: lowercase ASCII letters, digits and `_`, so `-` isn't allowed",
+    "notes": [
+      "the key is the name you import (`use textkit.wrap`)"
+    ],
+    "severity": "error",
+    "snippet": "text-kit = { path = \"../textkit\" }",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 6
+      },
+      "start": {
+        "col": 1,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0907",
+    "explain": "glass explain E0907",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "a dependency can't be named `std`",
+    "notes": [
+      "`std` is the standard library; pick another key"
+    ],
+    "severity": "error",
+    "snippet": "std = { path = \"../mystd\" }",
+    "span": {
+      "end": {
+        "col": 4,
+        "line": 7
+      },
+      "start": {
+        "col": 1,
+        "line": 7
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+text-kit = { path = "../textkit" }
+std = { path = "../mystd" }

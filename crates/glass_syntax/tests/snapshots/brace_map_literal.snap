@@ -1,0 +1,65 @@
+--- source
+fn f() -> Map[String, Int] {
+    {"a": 1, "b": 2}
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "[",
+            "span": {
+              "end": {
+                "col": 6,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          },
+          {
+            "replacement": "]",
+            "span": {
+              "end": {
+                "col": 21,
+                "line": 2
+              },
+              "start": {
+                "col": 20,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use `[...]`"
+      }
+    ],
+    "labels": [],
+    "message": "map literals use square brackets in Glass: `[\"a\": 1]`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    {\"a\": 1, \"b\": 2}",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Map[String, Int] {
+    ["a": 1, "b": 2]
+}

@@ -1,0 +1,36 @@
+// Regex log scan: read an application log from stdin, match each line against a regex for
+// failed API requests (status 5xx), and count the matches per service and status.
+use std.io
+use std.regex
+
+fn main() -> Result[(), String] uses io {
+    let re = regex.new(
+        r"\[([a-z]+)\] (GET|POST|PUT|DELETE) /api/v[0-9]+/([a-z]+)/[0-9]+ status=(5[0-9][0-9])",
+    )
+        .map_err(fn(e) => "${e}")?
+    var counts: Map[String, Int] = [:]
+    var lines = 0
+    var matched = 0
+    var going = true
+    while going {
+        match io.read_line() {
+            Some(line) => {
+                lines += 1
+                match re.captures(line) {
+                    Some(groups) => {
+                        matched += 1
+                        let key = "${groups[1]} ${groups[4]}"
+                        counts[key] = counts.get(key).unwrap_or(0) + 1
+                    },
+                    None => {},
+                }
+            },
+            None => going = false,
+        }
+    }
+    print("${lines} lines, ${matched} failed API requests")
+    for e in counts.entries().sorted_by(fn(e) => e.key) {
+        print("${e.key}: ${e.value}")
+    }
+    Ok(())
+}

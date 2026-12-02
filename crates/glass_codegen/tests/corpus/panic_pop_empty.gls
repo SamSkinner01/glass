@@ -1,0 +1,6 @@
+fn main() uses io {
+    var xs: List[Int] = [1]
+    print(xs.pop())
+    print(xs.pop())
+    xs.remove_at(0)
+}

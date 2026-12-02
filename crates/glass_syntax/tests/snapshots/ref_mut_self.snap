@@ -1,0 +1,56 @@
+--- source
+impl Point {
+    fn reset(&mut self) {
+        self.x = 0.0
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "var self",
+            "span": {
+              "end": {
+                "col": 23,
+                "line": 2
+              },
+              "start": {
+                "col": 14,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `var self`"
+      }
+    ],
+    "labels": [],
+    "message": "a method that changes its receiver takes `var self`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    fn reset(&mut self) {",
+    "span": {
+      "end": {
+        "col": 23,
+        "line": 2
+      },
+      "start": {
+        "col": 14,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+impl Point {
+    fn reset(var self) {
+        self.x = 0.0
+    }
+}

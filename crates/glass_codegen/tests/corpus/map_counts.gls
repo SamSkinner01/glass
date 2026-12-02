@@ -1,0 +1,54 @@
+// `m[k] = m.get(k).unwrap_or(d) op x`: the native backend looks the key up once (the get
+// inserts `d` when the key is missing, the store writes the slot). Every shape here must
+// print what the VM prints, including the ones that aren't fused.
+
+fn main() uses io {
+    var counts: Map[String, Int] = [:]
+    for w in "the cat and the dog and the bird".split(" ") {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    print(counts)
+    var scaled: Map[Int, Float] = [:]
+    for i in 0..10 {
+        scaled[i % 3] = scaled.get(i % 3).unwrap_or(0.5) * 2.0
+    }
+    print(scaled)
+    var flags: Map[String, Bool] = [:]
+    for w in ["a", "b", "a", "c", "a"] {
+        flags[w] = !flags.get(w).unwrap_or(false)
+    }
+    print(flags)
+    var plain: Map[String, Int] = [:]
+    for w in ["x", "y", "x"] {
+        plain[w] = plain.get(w).unwrap_or(10)
+    }
+    print(plain)
+    var sizes: Map[String, Int] = [:]
+    for w in ["p", "q", "p", "r"] {
+        sizes[w] = sizes.get(w).unwrap_or(0) + sizes.len()
+    }
+    print(sizes)
+    var lens: Map[String, Int] = [:]
+    for w in ["ab", "abc", "ab"] {
+        lens[w] = lens.get(w).unwrap_or(0) + w.len()
+    }
+    print(lens)
+    var consts: Map[String, Int] = [:]
+    consts["k"] = consts.get("k").unwrap_or(0) - 1
+    consts["k"] = consts.get("k").unwrap_or(0) - 1
+    print(consts)
+    let shared = counts
+    counts["the"] = counts.get("the").unwrap_or(0) + 100
+    print(shared.get("the"))
+    print(counts.get("the"))
+    var big: Map[Int, Int] = [:]
+    for i in 0..100000 {
+        big[i % 5000] = big.get(i % 5000).unwrap_or(0) + i
+    }
+    print(big.len())
+    print(big.get(4999))
+    var edge: Map[String, Int] = [:]
+    edge["max"] = 9223372036854775807
+    edge["max"] = edge.get("max").unwrap_or(0) + 1
+    print(edge)
+}

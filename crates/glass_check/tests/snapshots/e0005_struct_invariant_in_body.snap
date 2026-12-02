@@ -1,0 +1,89 @@
+--- source
+struct Repo {
+    name: String,
+    stars: Int,
+    requires stars >= 0
+}
+
+fn f(r: Repo) -> Int {
+    r.stars
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "\n    requires stars >= 0\n",
+            "span": {
+              "end": {
+                "col": 13,
+                "line": 1
+              },
+              "start": {
+                "col": 12,
+                "line": 1
+              }
+            }
+          },
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 24,
+                "line": 4
+              },
+              "start": {
+                "col": 16,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "move it into the header"
+      }
+    ],
+    "labels": [],
+    "message": "a struct's invariant goes in its header, before `{`",
+    "notes": [
+      "write `struct Name requires cond { fields }`, as with a function's `requires`"
+    ],
+    "severity": "error",
+    "snippet": "    requires stars >= 0",
+    "span": {
+      "end": {
+        "col": 24,
+        "line": 4
+      },
+      "start": {
+        "col": 5,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0005]: a struct's invariant goes in its header, before `{`
+ --> case.gls:4:5
+  |
+4 |     requires stars >= 0
+  |     ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: write `struct Name requires cond { fields }`, as with a function's `requires`
+  = fix: move it into the header: `requires stars >= 0`
+--- after certain fixes
+struct Repo
+    requires stars >= 0
+{
+    name: String,
+    stars: Int,
+}
+
+fn f(r: Repo) -> Int {
+    r.stars
+}

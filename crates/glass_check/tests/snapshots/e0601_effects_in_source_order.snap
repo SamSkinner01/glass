@@ -1,0 +1,175 @@
+--- source
+use std.fs
+
+fn show_file(path: String) -> Result[(), fs.FsError] {
+    let text = fs.read_text(path)?
+    print(text)
+    Ok(())
+}
+
+fn show_twice(path: String) -> Result[(), fs.FsError] uses io {
+    print("twice:")
+    show_file(path)?
+    show_file(path)
+}
+--- diagnostics
+[
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " uses fs, io",
+            "span": {
+              "end": {
+                "col": 53,
+                "line": 3
+              },
+              "start": {
+                "col": 53,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "add `uses fs, io`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 34,
+            "line": 4
+          },
+          "start": {
+            "col": 16,
+            "line": 4
+          }
+        },
+        "text": "`fs.read_text` uses fs"
+      },
+      {
+        "span": {
+          "end": {
+            "col": 16,
+            "line": 5
+          },
+          "start": {
+            "col": 5,
+            "line": 5
+          }
+        },
+        "text": "`print` uses io"
+      }
+    ],
+    "message": "`show_file` performs effects it doesn't declare: fs, io",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    let text = fs.read_text(path)?",
+    "span": {
+      "end": {
+        "col": 34,
+        "line": 4
+      },
+      "start": {
+        "col": 16,
+        "line": 4
+      }
+    }
+  },
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": ", fs",
+            "span": {
+              "end": {
+                "col": 62,
+                "line": 9
+              },
+              "start": {
+                "col": 62,
+                "line": 9
+              }
+            }
+          }
+        ],
+        "title": "add `fs` to `uses`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 20,
+            "line": 11
+          },
+          "start": {
+            "col": 5,
+            "line": 11
+          }
+        },
+        "text": "`show_file` uses fs"
+      }
+    ],
+    "message": "`show_twice` performs an effect it doesn't declare: fs",
+    "notes": [
+      "call chain: show_twice → show_file → `fs.read_text` uses fs"
+    ],
+    "severity": "error",
+    "snippet": "    show_file(path)?",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 11
+      },
+      "start": {
+        "col": 5,
+        "line": 11
+      }
+    }
+  }
+]
+--- human
+error[E0601]: `show_file` performs effects it doesn't declare: fs, io
+ --> case.gls:4:16
+  |
+4 |     let text = fs.read_text(path)?
+  |                ^^^^^^^^^^^^^^^^^^ `fs.read_text` uses fs
+5 |     print(text)
+  |     ----------- `print` uses io
+  |
+  = fix: add `uses fs, io`
+
+error[E0601]: `show_twice` performs an effect it doesn't declare: fs
+  --> case.gls:11:5
+   |
+11 |     show_file(path)?
+   |     ^^^^^^^^^^^^^^^ `show_file` uses fs
+   |
+  = note: call chain: show_twice → show_file → `fs.read_text` uses fs
+  = fix: add `fs` to `uses`
+--- after certain fixes
+use std.fs
+
+fn show_file(path: String) -> Result[(), fs.FsError] uses fs, io {
+    let text = fs.read_text(path)?
+    print(text)
+    Ok(())
+}
+
+fn show_twice(path: String) -> Result[(), fs.FsError] uses io, fs {
+    print("twice:")
+    show_file(path)?
+    show_file(path)
+}

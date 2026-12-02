@@ -1,0 +1,27 @@
+[package]
+name = "glass_spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: kept out of the repository workspace on purpose.
+[workspace]
+
+[features]
+# Sensitivity experiment only: replace glibc malloc with a mimalloc-like size-class allocator.
+fastalloc = []
+# Sensitivity experiment only: small strings (<= 22 bytes) stored inline in a 24-byte value.
+sso = []
+
+[lib]
+path = "src/lib.rs"
+
+# Glass release builds: overflow checks stay on (§4.2, §9.1 item 12), panics abort after
+# printing (§9.1 item 11). Whole-program optimization matches a monomorphizing compiler
+# that sees every call target (§9.1 items 2 and 9).
+[profile.release]
+overflow-checks = true
+panic = "abort"
+codegen-units = 1
+lto = "fat"
+debug = false

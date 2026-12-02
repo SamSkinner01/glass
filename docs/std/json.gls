@@ -1,0 +1,82 @@
+// std.json
+// Keys are field names, or the name given with `as "..."` (LANGUAGE.md §4). Option fields may be
+// missing or null, fields with defaults may be missing, and unknown keys are ignored. An enum value
+// is an object whose tag key (default "type") holds the variant name: {"type": "Circle", "radius": 1.0}.
+// Decoding checks struct invariants. Map[String, V] is an object; tuples are arrays. A number decodes
+// into an Int only if it is integral and in range: 8 and 8.0 work, 8.5 is a Shape error.
+/// A JSON document of any shape, for data whose structure isn't known in advance. Numbers are always `Float`.
+///
+/// ```
+/// let v: json.Value = json.decode("[1, null]").expect("valid json")
+/// assert(v == json.Value.Array(items: [json.Value.Number(value: 1.0), json.Value.Null]))
+/// ```
+enum Value {
+    Null,
+    Bool(value: Bool),
+    Number(value: Float),
+    Text(value: String),
+    Array(items: List[Value]),
+    Object(fields: Map[String, Value]),
+}
+/// Why decoding failed: `Syntax` for malformed text (with line and column), `Shape` when the JSON doesn't fit the target type (with a path like `$.repos[2].name`), and `Invariant` when decoded data breaks a struct's `requires`.
+///
+/// ```
+/// let r: Result[Int, json.JsonError] = json.decode("[")
+/// assert(r.is_err())
+/// let s: Result[Int, json.JsonError] = json.decode("\"x\"")
+/// match s {
+///     Err(json.JsonError.Shape(path, expected: _, found: _)) => assert(path == "$"),
+///     _ => assert(false),
+/// }
+/// ```
+enum JsonError {
+    Syntax(line: Int, col: Int, detail: String),
+    Shape(path: String, expected: String, found: String),     // path like "$.repos[2].name"
+    Invariant(path: String, detail: String),
+}
+/// Encodes any `Json` value as compact JSON (no spaces). Struct keys come in field order and map keys in insertion order. An enum value is an object whose `tag` key holds the variant name.
+///
+/// ```
+/// struct Point {
+///     x: Int,
+///     y: Int,
+/// }
+///
+/// test "encode a struct" {
+///     assert(json.encode(Point { x: 1, y: 2 }) == "{\"x\":1,\"y\":2}")
+///     assert(json.encode([1, 2]) == "[1,2]")
+///     assert(json.encode("hi") == "\"hi\"")
+/// }
+/// ```
+fn encode[T: Json](value: T, tag: String = "type") -> String
+    // compact (no spaces); struct keys in field order, map keys in insertion order
+/// Like `encode`, but indented over several lines for people to read.
+///
+/// ```
+/// let text = json.encode_pretty([1, 2])
+/// assert(text.contains("\n"))
+/// let back: List[Int] = json.decode(text).expect("valid json")
+/// assert(back == [1, 2])
+/// ```
+fn encode_pretty[T: Json](value: T, tag: String = "type") -> String
+/// Decodes JSON text into the type the context asks for, so annotate the binding. Unknown keys are ignored, `Option` fields may be missing or null, and fields with defaults may be missing. Struct invariants are checked.
+///
+/// ```
+/// struct Point {
+///     x: Int,
+///     y: Int = 0,
+/// }
+///
+/// test "decode a struct" {
+///     let p: Point = json.decode("{\"x\": 3, \"extra\": true}").expect("valid")
+///     assert(p == Point { x: 3, y: 0 })
+///     let xs: List[Int] = json.decode("[1, 2, 3]").expect("valid")
+///     assert(xs == [1, 2, 3])
+///     let bad: Result[Int, json.JsonError] = json.decode("8.5")
+///     assert(bad.is_err())
+/// }
+/// ```
+fn decode[T: Json](text: String, tag: String = "type") -> Result[T, JsonError]
+    // the target type comes from context, through map_err too:
+    // let repos: List[Repo] = json.decode(text).map_err(fn(e) => "${e}")?
+

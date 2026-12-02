@@ -1,0 +1,60 @@
+--- source
+enum AppError {
+    Bad,
+}
+
+fn load(s: String) -> Result[Int, AppError] {
+    let n = parse(s)?
+    Ok(n)
+}
+
+fn parse(s: String) -> Result[Int, String] {
+    s.parse_int().ok_or("not a number")
+}
+--- diagnostics
+[
+  {
+    "code": "E0304",
+    "explain": "glass explain E0304",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`?` would return an error of type `String`, but the enclosing function returns errors of type `AppError`",
+    "notes": [
+      "Glass never converts errors implicitly: convert it first with `.map_err(...)`"
+    ],
+    "severity": "error",
+    "snippet": "    let n = parse(s)?",
+    "span": {
+      "end": {
+        "col": 22,
+        "line": 6
+      },
+      "start": {
+        "col": 13,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0304]: `?` would return an error of type `String`, but the enclosing function returns errors of type `AppError`
+ --> case.gls:6:13
+  |
+6 |     let n = parse(s)?
+  |             ^^^^^^^^^
+  |
+  = note: Glass never converts errors implicitly: convert it first with `.map_err(...)`
+--- after certain fixes
+enum AppError {
+    Bad,
+}
+
+fn load(s: String) -> Result[Int, AppError] {
+    let n = parse(s)?
+    Ok(n)
+}
+
+fn parse(s: String) -> Result[Int, String] {
+    s.parse_int().ok_or("not a number")
+}

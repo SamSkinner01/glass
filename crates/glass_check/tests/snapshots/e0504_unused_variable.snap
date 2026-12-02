@@ -1,0 +1,65 @@
+--- source
+fn area(w: Int, h: Int) -> Int {
+    let unused = w + 1
+    w * h
+}
+--- diagnostics
+[
+  {
+    "code": "E0504",
+    "explain": "glass explain E0504",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "_unused",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 2
+              },
+              "start": {
+                "col": 9,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "prefix it with `_`"
+      }
+    ],
+    "labels": [],
+    "message": "`unused` is never used",
+    "notes": [
+      "remove it, or start its name with `_` to keep it"
+    ],
+    "severity": "error",
+    "snippet": "    let unused = w + 1",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0504]: `unused` is never used
+ --> case.gls:2:9
+  |
+2 |     let unused = w + 1
+  |         ^^^^^^
+  |
+  = note: remove it, or start its name with `_` to keep it
+  = fix: prefix it with `_`: `_unused`
+--- after certain fixes
+fn area(w: Int, h: Int) -> Int {
+    let _unused = w + 1
+    w * h
+}

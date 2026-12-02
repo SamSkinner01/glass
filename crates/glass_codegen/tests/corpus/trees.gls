@@ -1,0 +1,78 @@
+// Recursive enums (boxed automatically) and a binary-trees style workload.
+
+enum Tree {
+    Leaf,
+    Node(left: Tree, right: Tree),
+}
+
+fn make(depth: Int) -> Tree {
+    if depth == 0 { Tree.Leaf } else { Tree.Node(left: make(depth - 1), right: make(depth - 1)) }
+}
+
+fn check(t: Tree) -> Int {
+    match t {
+        Tree.Leaf => 1,
+        Tree.Node(left, right) => 1 + check(left) + check(right),
+    }
+}
+
+enum Expr {
+    Num(value: Int),
+    Add(left: Expr, right: Expr),
+    Mul(left: Expr, right: Expr),
+}
+
+fn eval(e: Expr) -> Int {
+    match e {
+        Expr.Num(value) => value,
+        Expr.Add(left, right) => eval(left) + eval(right),
+        Expr.Mul(left, right) => eval(left) * eval(right),
+    }
+}
+
+enum Chain {
+    End,
+    Link(value: Int, next: Chain),
+}
+
+fn build(n: Int) -> Chain {
+    var c = Chain.End
+    for i in 0..n {
+        c = Chain.Link(value: i, next: c)
+    }
+    c
+}
+
+fn total(c: Chain) -> Int {
+    var sum = 0
+    var cur = c
+    var going = true
+    while going {
+        match cur {
+            Chain.End => going = false,
+            Chain.Link(value, next) => {
+                sum += value
+                cur = next
+            },
+        }
+    }
+    sum
+}
+
+fn main() uses io {
+    let long_lived = make(10)
+    for d in [4, 6, 8] {
+        var sum = 0
+        for _ in 0..20 {
+            sum += check(make(d))
+        }
+        print("depth ${d}: ${sum}")
+    }
+    print(check(long_lived))
+    let e = Expr.Add(left: Expr.Num(value: 2), right: Expr.Mul(left: Expr.Num(value: 3), right: Expr.Num(value: 4)))
+    print(eval(e))
+    print(e)
+    print(make(2))
+    print(total(build(1000)))
+    print(make(3) == make(3))
+}

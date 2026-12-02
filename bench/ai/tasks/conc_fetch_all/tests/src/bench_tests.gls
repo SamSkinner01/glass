@@ -1,0 +1,87 @@
+use std.env
+use std.http
+use std.json
+use solution.{FetchError, Item, fetch_all}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+/// One group's counters from the mock server's /__stats.
+struct GroupStats {
+    requests: Int,
+    max_in_flight: Int,
+}
+
+/// The mock server's counters for one group of routes.
+fn stats_for(group: String) -> GroupStats uses env, net {
+    let resp = http.get("${base_url()}/__stats").expect("the mock server answers /__stats")
+    let stats: Map[String, GroupStats] = json.decode(resp.body).expect("/__stats returns JSON")
+    stats.get(group).unwrap_or(GroupStats { requests: 0, max_in_flight: 0 })
+}
+
+/// The item the mock server serves for `id`.
+fn item(id: Int) -> Item {
+    Item { id, name: "item-${id}", price_cents: id * 100 + 99 }
+}
+
+/// Every id fetched successfully, in order.
+fn all_ok(ids: List[Int]) -> List[Result[Item, FetchError]] {
+    ids.map(fn(id) => Ok(item(id)))
+}
+
+test "results keep the order of the ids" {
+    let ids = [3, 1, 6, 2, 5, 4]
+    let got = fetch_all(base_url: base_url(), ids: ids, max_parallel: 3)
+    assert(got == all_ok(ids))
+    let stats = stats_for("order")
+    assert(stats.requests == 6)
+    assert(stats.max_in_flight <= 3)
+}
+
+test "max_parallel 1 runs one request at a time" {
+    let ids = [14, 12, 11, 13]
+    let got = fetch_all(base_url: base_url(), ids: ids, max_parallel: 1)
+    assert(got == all_ok(ids))
+    let stats = stats_for("one-at-a-time")
+    assert(stats.requests == 4)
+    assert(stats.max_in_flight == 1)
+}
+
+test "the limit holds for many ids" {
+    let ids = (31..43).to_list()
+    let got = fetch_all(base_url: base_url(), ids: ids, max_parallel: 4)
+    assert(got == all_ok(ids))
+    let stats = stats_for("wide")
+    assert(stats.requests == 12)
+    assert(stats.max_in_flight <= 4)
+}
+
+test "a limit above the number of ids" {
+    let got = fetch_all(base_url: base_url(), ids: [52, 51], max_parallel: 10)
+    assert(got == all_ok([52, 51]))
+    assert(stats_for("few").requests == 2)
+}
+
+test "no ids, no requests" {
+    let got = fetch_all(base_url: base_url(), ids: [], max_parallel: 2)
+    assert(got.is_empty())
+}
+
+test "each id fails on its own" {
+    let got = fetch_all(base_url: base_url(), ids: [21, 22, 23, 24, 25], max_parallel: 2)
+    assert(got.len() == 5)
+    let expected = [
+        Ok(item(21)),
+        Err(FetchError.NotFound(id: 22)),
+        Err(FetchError.Status(id: 23, code: 500)),
+        Ok(item(24)),
+    ]
+    assert(got.take(4) == expected)
+    let bad_json = match got[4] {
+        Err(FetchError.BadJson(id: 25, ..)) => true,
+        _ => false,
+    }
+    assert(bad_json)
+    assert(stats_for("errors").requests == 5)
+}

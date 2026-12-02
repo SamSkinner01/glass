@@ -1,0 +1,64 @@
+/// Why INI text couldn't be parsed. Line numbers start at 1.
+pub enum IniError {
+    BadSection(line: Int),
+    MissingEquals(line: Int),
+    EmptyKey(line: Int),
+}
+
+/// Parses INI text into sections of key/value pairs.
+pub fn parse_ini(text: String) -> Result[Map[String, Map[String, String]], IniError] {
+    var result: Map[String, Map[String, String]] = [:]
+    var current = ""
+    for (i, raw) in text.split("\n").enumerate() {
+        let number = i + 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with(";") || line.starts_with("#") {
+            continue
+        }
+        if line.starts_with("[") {
+            if !line.ends_with("]") || line.len() < 2 {
+                return Err(IniError.BadSection(line: number))
+            }
+            let name = line.slice(start: 1, end: line.len() - 1).trim()
+            if name.is_empty() {
+                return Err(IniError.BadSection(line: number))
+            }
+            current = name
+            if !result.contains_key(current) {
+                result[current] = [:]
+            }
+            continue
+        }
+        let eq = match line.index_of("=") {
+            Some(p) => p,
+            None => return Err(IniError.MissingEquals(line: number)),
+        }
+        let key = line.slice(start: 0, end: eq).trim()
+        if key.is_empty() {
+            return Err(IniError.EmptyKey(line: number))
+        }
+        let raw_value = line.slice(start: eq + 1, end: line.len()).trim()
+        let quoted = raw_value.len() >= 2 &&
+            raw_value.starts_with("\"") &&
+            raw_value.ends_with("\"")
+        let value = if quoted {
+            raw_value.slice(start: 1, end: raw_value.len() - 1)
+        } else {
+            raw_value
+        }
+        if !result.contains_key(current) {
+            result[current] = [:]
+        }
+        result[current][key] = value
+    }
+    Ok(result)
+}
+
+/// The value of `key` in `section`, or None if either is missing.
+pub fn lookup(
+    ini: Map[String, Map[String, String]],
+    section: String,
+    key: String,
+) -> Option[String] {
+    ini.get(section).and_then(fn(s) => s.get(key))
+}

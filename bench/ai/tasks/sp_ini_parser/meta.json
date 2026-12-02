@@ -1,0 +1,10 @@
+{
+  "id": "sp_ini_parser",
+  "category": "string_parsing",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Parse INI text into nested maps: sections, comments, quotes, merging, line-numbered errors."
+}

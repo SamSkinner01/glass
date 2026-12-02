@@ -1,0 +1,42 @@
+--- source
+[package]
+name = "app"
+language = "2.0"
+--- human
+error[E0901]: unknown language version `2.0`
+ --> glass.toml:3:12
+  |
+3 | language = "2.0"
+  |            ^^^^^
+  |
+  = note: this toolchain implements language 0.1
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "unknown language version `2.0`",
+    "notes": [
+      "this toolchain implements language 0.1"
+    ],
+    "severity": "error",
+    "snippet": "language = \"2.0\"",
+    "span": {
+      "end": {
+        "col": 17,
+        "line": 3
+      },
+      "start": {
+        "col": 12,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "2.0"

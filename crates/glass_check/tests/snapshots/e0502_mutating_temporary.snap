@@ -1,0 +1,50 @@
+--- source
+fn numbers() -> List[Int] {
+    [1, 2]
+}
+
+fn grow() {
+    numbers().push(3)
+}
+--- diagnostics
+[
+  {
+    "code": "E0502",
+    "explain": "glass explain E0502",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`push` changes its receiver (`var self`), so it must be called on a `var` place",
+    "notes": [
+      "store the value in a `var` first: `var xs = ...` then `xs.push(x)`"
+    ],
+    "severity": "error",
+    "snippet": "    numbers().push(3)",
+    "span": {
+      "end": {
+        "col": 14,
+        "line": 6
+      },
+      "start": {
+        "col": 5,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0502]: `push` changes its receiver (`var self`), so it must be called on a `var` place
+ --> case.gls:6:5
+  |
+6 |     numbers().push(3)
+  |     ^^^^^^^^^
+  |
+  = note: store the value in a `var` first: `var xs = ...` then `xs.push(x)`
+--- after certain fixes
+fn numbers() -> List[Int] {
+    [1, 2]
+}
+
+fn grow() {
+    numbers().push(3)
+}

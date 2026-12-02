@@ -1,0 +1,59 @@
+--- source
+[dependencies]
+--- human
+error[E0901]: glass.toml has no `[package]` section
+ --> glass.toml:1:1
+  |
+1 | [dependencies]
+  | ^
+  |
+  = note: every package declares its name and language version
+  = maybe: add a `[package]` section: `[package] name = "nonexistent" language = "0.1"`
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "[package]\nname = \"nonexistent\"\nlanguage = \"0.1\"\n\n",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 1
+              },
+              "start": {
+                "col": 1,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "add a `[package]` section"
+      }
+    ],
+    "labels": [],
+    "message": "glass.toml has no `[package]` section",
+    "notes": [
+      "every package declares its name and language version"
+    ],
+    "severity": "error",
+    "snippet": "[dependencies]",
+    "span": {
+      "end": {
+        "col": 1,
+        "line": 1
+      },
+      "start": {
+        "col": 1,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+[dependencies]

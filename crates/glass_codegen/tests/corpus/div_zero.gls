@@ -1,0 +1,8 @@
+fn divide(a: Int, b: Int) -> Int {
+    a / b
+}
+
+fn main() uses io {
+    print(divide(a: 10, b: 3))
+    print(divide(a: 1, b: 0))
+}

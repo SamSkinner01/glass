@@ -1,0 +1,10 @@
+{
+  "id": "ext_inventory_rename",
+  "category": "extension",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/commands.gls", "src/parse.gls", "src/store.gls"],
+  "python_files": ["commands.py", "parse.py", "store.py"],
+  "summary": "Add a Rename command to a five-module inventory tool: enum variant, parser, store error, messages."
+}

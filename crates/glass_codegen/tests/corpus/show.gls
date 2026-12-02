@@ -1,0 +1,63 @@
+// How values print: floats, nesting, escapes, unit, empty values.
+
+struct Empty {}
+
+struct Wrapper {
+    inner: Option[Option[Int]],
+    res: Result[List[Char], String],
+}
+
+enum Unit2 {
+    A,
+    B(x: ()),
+}
+
+fn main() uses io {
+    print(1.0e21)
+    print(1.0e20)
+    print(1.0e-7)
+    print(0.1 + 0.2)
+    print(123456789.125)
+    print(-1.5e-300)
+    print(0.0 / 0.0)
+    print(-1.0 / 0.0)
+    print(Int.MIN)
+    print(Int.MAX)
+    print(())
+    print(Empty {})
+    print(Wrapper { inner: Some(None), res: Ok(['a', '\n', '\'']) })
+    print(Wrapper { inner: Some(Some(3)), res: Err("bad \"thing\"\t") })
+    print([Unit2.A, Unit2.B(x: ())])
+    print([Some(1.5), None])
+    print(["k": [Some("v")]])
+    print(Set.from(["s"]))
+    print(((1, 2), (3, (4,))))
+    print([[], [1]])
+    print("${1.0} ${2.5} ${-0.0} ${[1.0]}")
+    print("unicode: ${'é'} ${['ü']} ${"ß"}")
+    let e: List[Int] = []
+    print(e)
+    let m: Map[Int, String] = [:]
+    print(m)
+    print(Set.from(e))
+    print(1.0e15)
+    print(1.0e16)
+    print(5.0e-324)
+    print(1.7976931348623157e308)
+    print(100.0)
+    print(1234567.0)
+    print(0.000001)
+    print(0.0000001)
+    print('\u{1F600}')
+    print("\u{1F600}".len())
+    print([1.0 / 3.0])
+    print((2.0).pow(0.5))
+    print(3.7.floor())
+    print(3.2.ceil())
+    print((-7.5).abs())
+    print(1.0.min(2.0))
+    print(Int.MAX.to_float())
+    print((0.1).to_fixed(20))
+    print((2.5).to_fixed(0))
+    print((-1.005).to_fixed(2))
+}

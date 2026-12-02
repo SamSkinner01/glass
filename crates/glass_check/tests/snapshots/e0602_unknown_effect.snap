@@ -1,0 +1,59 @@
+--- source
+fn fetch() uses network {}
+--- diagnostics
+[
+  {
+    "code": "E0602",
+    "explain": "glass explain E0602",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "net",
+            "span": {
+              "end": {
+                "col": 24,
+                "line": 1
+              },
+              "start": {
+                "col": 17,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "use `net`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown effect `network`",
+    "notes": [
+      "the effects are io, fs, net, env, clock, random, proc and state"
+    ],
+    "severity": "error",
+    "snippet": "fn fetch() uses network {}",
+    "span": {
+      "end": {
+        "col": 24,
+        "line": 1
+      },
+      "start": {
+        "col": 17,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0602]: unknown effect `network`
+ --> case.gls:1:17
+  |
+1 | fn fetch() uses network {}
+  |                 ^^^^^^^
+  |
+  = note: the effects are io, fs, net, env, clock, random, proc and state
+  = fix: use `net`
+--- after certain fixes
+fn fetch() uses net {}

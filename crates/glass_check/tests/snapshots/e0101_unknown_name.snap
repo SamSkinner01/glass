@@ -1,0 +1,60 @@
+--- source
+fn total(count: Int) -> Int {
+    cout + 1
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "count",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use `count`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown name `cout`: did you mean `count`?",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    cout + 1",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0101]: unknown name `cout`: did you mean `count`?
+ --> case.gls:2:5
+  |
+2 |     cout + 1
+  |     ^^^^
+  |
+  = maybe: use `count`
+--- after certain fixes
+fn total(count: Int) -> Int {
+    cout + 1
+}

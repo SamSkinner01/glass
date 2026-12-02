@@ -1,0 +1,169 @@
+use display.{label, mask}
+use fees.{fee_cents}
+use methods.{PaymentMethod, decode_method, encode_method, method_name, validate}
+use receipt.{Charge, dollars, receipt, receipt_line}
+
+fn card() -> PaymentMethod {
+    PaymentMethod.Card(last4: "4242", network: "visa")
+}
+
+fn bank() -> PaymentMethod {
+    PaymentMethod.BankTransfer(iban: "DE89370400440532013000")
+}
+
+fn paypal() -> PaymentMethod {
+    PaymentMethod.Wallet(provider: "paypal", account: "jane@example.com")
+}
+
+fn venmo() -> PaymentMethod {
+    PaymentMethod.Wallet(provider: "venmo", account: "+15551234567")
+}
+
+fn wallet_json(provider: String, account: String) -> String {
+    "\{\"method\": \"wallet\", \"provider\": \"${provider}\", \"account\": \"${account}\"}"
+}
+
+fn is_json_error(result: Result[PaymentMethod, String]) -> Bool {
+    match result {
+        Err(message) => message.starts_with("invalid JSON: "),
+        Ok(_) => false,
+    }
+}
+
+test "existing methods unchanged" {
+    assert(fee_cents(card(), amount_cents: 1234) == 66)
+    assert(
+        fee_cents(PaymentMethod.Card(last4: "0005", network: "amex"), amount_cents: 10000) == 380,
+    )
+    assert(fee_cents(bank(), amount_cents: 1000) == 8)
+    assert(fee_cents(bank(), amount_cents: 250000) == 500)
+    assert(label(card()) == "VISA ****4242")
+    assert(label(bank()) == "bank DE89**************3000")
+    assert(method_name(card()) == "card")
+    assert(method_name(bank()) == "bank_transfer")
+    assert(
+        decode_method("\{\"method\": \"card\", \"last4\": \"4242\", \"network\": \"visa\"}") == Ok(card()),
+    )
+    assert(
+        decode_method("\{\"method\": \"card\", \"last4\": \"42\", \"network\": \"visa\"}") ==
+            Err("card last4 must be 4 digits"),
+    )
+    assert(
+        decode_method("\{\"method\": \"bank_transfer\", \"iban\": \"de89\"}") == Err("invalid IBAN"),
+    )
+    assert(mask("abcdefgh", keep_start: 2, keep_end: 1) == "ab*****h")
+    assert(dollars(5) == "0.05")
+}
+
+test "wallet name and decode" {
+    assert(method_name(paypal()) == "wallet")
+    assert(
+        decode_method(wallet_json(provider: "paypal", account: "jane@example.com")) == Ok(paypal()),
+    )
+    assert(
+        decode_method(
+            "\{\"account\":\"+15551234567\",\"provider\":\"venmo\",\"method\":\"wallet\"}",
+        ) ==
+            Ok(venmo()),
+    )
+}
+
+test "wallet validation" {
+    assert(validate(paypal()) == Ok(()))
+    assert(validate(venmo()) == Ok(()))
+    let bad_providers = ["PayPal", "pay pal", "", "paypal2"]
+    for provider in bad_providers {
+        let method = PaymentMethod.Wallet(provider: provider, account: "jane@example.com")
+        assert(validate(method) == Err("invalid wallet provider `${provider}`"))
+    }
+    for account in ["", "jane doe", "jane\t1"] {
+        let method = PaymentMethod.Wallet(provider: "paypal", account: account)
+        assert(validate(method) == Err("invalid wallet account"))
+    }
+    let both_bad = PaymentMethod.Wallet(provider: "Bad", account: "")
+    assert(validate(both_bad) == Err("invalid wallet provider `Bad`"))
+}
+
+test "wallet decode errors" {
+    let bad_provider = wallet_json(provider: "PayPal", account: "jane@example.com")
+    assert(decode_method(bad_provider) == Err("invalid wallet provider `PayPal`"))
+    assert(
+        decode_method(wallet_json(provider: "paypal", account: "jane doe")) ==
+            Err("invalid wallet account"),
+    )
+    assert(is_json_error(decode_method("\{\"method\": \"wallet\", \"provider\": \"paypal\"}")))
+    assert(
+        is_json_error(
+            decode_method("\{\"method\": \"wallet\", \"provider\": \"paypal\", \"account\": 7}"),
+        ),
+    )
+    assert(is_json_error(decode_method("\{\"method\": \"crypto\", \"account\": \"x\"}")))
+}
+
+test "wallet round trip" {
+    let text = encode_method(paypal())
+    assert(text.contains("\"method\":\"wallet\""))
+    assert(text.contains("\"provider\":\"paypal\""))
+    assert(text.contains("\"account\":\"jane@example.com\""))
+    assert(decode_method(text) == Ok(paypal()))
+    for method in [card(), bank(), venmo()] {
+        assert(decode_method(encode_method(method)) == Ok(method))
+    }
+}
+
+test "wallet fees" {
+    let expected = [
+        (0, 10),
+        (100, 10),
+        (666, 10),
+        (700, 11),
+        (1000, 15),
+        (1100, 17),
+        (1234, 19),
+        (99999, 1500),
+    ]
+    for (amount, fee) in expected {
+        assert(fee_cents(paypal(), amount_cents: amount) == fee)
+    }
+}
+
+test "wallet fee is 1.5 percent rounded half up, at least 10" for amount: Int in 0..10_000_000 {
+    let fee = fee_cents(venmo(), amount_cents: amount)
+    assert(fee >= 10)
+    if fee > 10 {
+        assert(
+            2 * fee * 10000 - 10000 <= 2 * amount * 150 && 2 * amount * 150 < 2 * fee * 10000 + 10000,
+        )
+    } else {
+        assert(amount * 150 < 105000)
+    }
+}
+
+test "wallet labels" {
+    assert(label(paypal()) == "paypal wallet j***@example.com")
+    assert(label(venmo()) == "venmo wallet ********4567")
+    assert(label(PaymentMethod.Wallet(provider: "cash", account: "abc")) == "cash wallet ***")
+    assert(label(PaymentMethod.Wallet(provider: "cash", account: "12345")) == "cash wallet *2345")
+    assert(label(PaymentMethod.Wallet(provider: "x", account: "@handle")) == "x wallet ***ndle")
+    assert(label(PaymentMethod.Wallet(provider: "x", account: "a@b.c")) == "x wallet *@b.c")
+    assert(label(PaymentMethod.Wallet(provider: "x", account: "ab@cd@ef")) == "x wallet a*@cd@ef")
+}
+
+test "receipt with wallets" {
+    let line = receipt_line(Charge { amount_cents: 1000, paid_with: paypal() })
+    assert(line == "paypal wallet j***@example.com: 10.00 + fee 0.15 = 10.15")
+    let charges = [
+        Charge { amount_cents: 1234, paid_with: card() },
+        Charge { amount_cents: 250000, paid_with: bank() },
+        Charge { amount_cents: 1000, paid_with: paypal() },
+        Charge { amount_cents: 500, paid_with: venmo() },
+    ]
+    let expected = [
+        "VISA ****4242: 12.34 + fee 0.66 = 13.00",
+        "bank DE89**************3000: 2500.00 + fee 5.00 = 2505.00",
+        "paypal wallet j***@example.com: 10.00 + fee 0.15 = 10.15",
+        "venmo wallet ********4567: 5.00 + fee 0.10 = 5.10",
+        "total fees: 5.91",
+    ]
+    assert(receipt(charges) == expected.join("\n"))
+}

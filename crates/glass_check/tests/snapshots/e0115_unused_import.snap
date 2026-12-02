@@ -1,0 +1,65 @@
+--- source
+use std.json
+use std.math
+
+fn circle(r: Float) -> Float {
+    math.PI * r * r
+}
+--- diagnostics
+[
+  {
+    "code": "E0115",
+    "explain": "glass explain E0115",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 2
+              },
+              "start": {
+                "col": 1,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "remove the import"
+      }
+    ],
+    "labels": [],
+    "message": "unused import: module `std.json` is never used",
+    "notes": [],
+    "severity": "error",
+    "snippet": "use std.json",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 1
+      },
+      "start": {
+        "col": 5,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0115]: unused import: module `std.json` is never used
+ --> case.gls:1:5
+  |
+1 | use std.json
+  |     ^^^^^^^^
+  |
+  = fix: remove the import
+--- after certain fixes
+use std.math
+
+fn circle(r: Float) -> Float {
+    math.PI * r * r
+}

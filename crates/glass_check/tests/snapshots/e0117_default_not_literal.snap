@@ -1,0 +1,42 @@
+--- source
+fn wait(ms: Int = 60 * 1000) -> Int {
+    ms
+}
+--- diagnostics
+[
+  {
+    "code": "E0117",
+    "explain": "glass explain E0117",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "default values and constants must be literal constants",
+    "notes": [
+      "allowed: numbers, strings without interpolation, chars, `true`/`false`, `[]`, `[:]`, `None`, `Some(literal)`, unit variants, and lists, maps and tuples of those"
+    ],
+    "severity": "error",
+    "snippet": "fn wait(ms: Int = 60 * 1000) -> Int {",
+    "span": {
+      "end": {
+        "col": 28,
+        "line": 1
+      },
+      "start": {
+        "col": 19,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0117]: default values and constants must be literal constants
+ --> case.gls:1:19
+  |
+1 | fn wait(ms: Int = 60 * 1000) -> Int {
+  |                   ^^^^^^^^^
+  |
+  = note: allowed: numbers, strings without interpolation, chars, `true`/`false`, `[]`, `[:]`, `None`, `Some(literal)`, unit variants, and lists, maps and tuples of those
+--- after certain fixes
+fn wait(ms: Int = 60 * 1000) -> Int {
+    ms
+}

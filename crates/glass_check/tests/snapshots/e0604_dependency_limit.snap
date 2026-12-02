@@ -1,0 +1,60 @@
+--- main.gls
+use textkit.wrap
+
+fn main() uses io {
+    print(wrap.shout("hi"))
+}
+--- textkit.wrap.gls
+/// Shouts.
+pub fn shout(s: String) -> String {
+    print(s)
+    s.to_upper()
+}
+--- diagnostics
+[
+  {
+    "code": "E0604",
+    "explain": "glass explain E0604",
+    "file": "textkit.wrap.gls",
+    "fixes": [],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 13,
+            "line": 3
+          },
+          "start": {
+            "col": 5,
+            "line": 3
+          }
+        },
+        "text": "`print` uses io"
+      }
+    ],
+    "message": "`shout` uses io, which this dependency's `effects` limit doesn't allow",
+    "notes": [
+      "the root package's glass.toml gives this dependency `effects = []`: its own code must be pure"
+    ],
+    "severity": "error",
+    "snippet": "    print(s)",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0604]: `shout` uses io, which this dependency's `effects` limit doesn't allow
+ --> textkit.wrap.gls:3:5
+  |
+3 |     print(s)
+  |     ^^^^^^^^ `print` uses io
+  |
+  = note: the root package's glass.toml gives this dependency `effects = []`: its own code must be pure

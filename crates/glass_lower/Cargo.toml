@@ -1,0 +1,16 @@
+[package]
+name = "glass_lower"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_check = { path = "../glass_check" }
+glass_diag = { path = "../glass_diag" }
+glass_ir = { path = "../glass_ir" }
+glass_syntax = { path = "../glass_syntax" }
+rustc-hash = { workspace = true }
+
+[dev-dependencies]
+glass_vm = { path = "../glass_vm" }
+glass_runtime = { path = "../glass_runtime" }

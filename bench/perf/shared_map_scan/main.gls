@@ -1,0 +1,48 @@
+// Shared map scan: build one large Map[Int, Int], then one task per worker (run.py passes the
+// number of cores) looks up its share of keys in it, read-only and in parallel.
+
+/// The key stored for entry i: a scrambled 32-bit number, so the keys aren't a dense range.
+fn key(i: Int) -> Int {
+    i * 2654435761 % 4294967296
+}
+
+/// Looks up the keys of queries from..to; half of them are in the table.
+fn scan(table: Map[Int, Int], from: Int, to: Int, size: Int) -> (Int, Int) {
+    var hits = 0
+    var sum = 0
+    for q in from..to {
+        match table.get(key(q * 7 % (2 * size))) {
+            Some(v) => {
+                hits += 1
+                sum += v
+            },
+            None => {},
+        }
+    }
+    (hits, sum)
+}
+
+fn main(args: List[String]) uses io {
+    let size = args.get(0).and_then(fn(a) => a.parse_int()).unwrap_or(4000000)
+    let workers = args.get(1).and_then(fn(a) => a.parse_int()).unwrap_or(8)
+    var table: Map[Int, Int] = [:]
+    for i in 0..size {
+        table[key(i)] = i % 1000
+    }
+    let lookups = 16 * size
+    let results = scope {
+        let tasks = (0..workers).to_list()
+            .map(
+                fn(w) => spawn scan(
+                    table,
+                    from: w * lookups / workers,
+                    to: (w + 1) * lookups / workers,
+                    size: size,
+                ),
+            )
+        tasks.map(fn(t) => t.join())
+    }
+    let hits = results.map(fn(r) => r.0).sum()
+    let sum = results.map(fn(r) => r.1).sum()
+    print("${size} entries, ${lookups} lookups, ${hits} hits, sum ${sum}")
+}

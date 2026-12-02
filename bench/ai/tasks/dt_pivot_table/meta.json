@@ -1,0 +1,10 @@
+{
+  "id": "dt_pivot_table",
+  "category": "data_transformation",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Pivot (date, category, cents) rows into per-date columns with an other column, totals and CSV output."
+}

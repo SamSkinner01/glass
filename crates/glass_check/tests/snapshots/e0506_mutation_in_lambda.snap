@@ -1,0 +1,52 @@
+--- source
+fn total(xs: List[Int]) -> Int {
+    var sum = 0
+    let _ = xs.map(fn(x) => {
+        sum += x
+        x
+    })
+    sum
+}
+--- diagnostics
+[
+  {
+    "code": "E0506",
+    "explain": "glass explain E0506",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "a lambda can't assign to `sum`, which belongs to the enclosing function",
+    "notes": [
+      "lambdas capture values, not variables: return the new value instead, or use `fold`"
+    ],
+    "severity": "error",
+    "snippet": "        sum += x",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 4
+      },
+      "start": {
+        "col": 9,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0506]: a lambda can't assign to `sum`, which belongs to the enclosing function
+ --> case.gls:4:9
+  |
+4 |         sum += x
+  |         ^^^
+  |
+  = note: lambdas capture values, not variables: return the new value instead, or use `fold`
+--- after certain fixes
+fn total(xs: List[Int]) -> Int {
+    var sum = 0
+    let _ = xs.map(fn(x) => {
+        sum += x
+        x
+    })
+    sum
+}

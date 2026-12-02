@@ -1,0 +1,10 @@
+{
+  "id": "sp_semver_sort",
+  "category": "string_parsing",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Parse SemVer 2.0.0 strictly, compare by precedence (pre-release rules), and sort stably."
+}

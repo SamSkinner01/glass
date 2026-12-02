@@ -1,0 +1,50 @@
+/// A word and how many times it appears.
+pub struct WordCount {
+    word: String,
+    count: Int,
+}
+
+/// Counts the words in `docs`, using up to `workers` parallel tasks.
+pub fn word_frequencies(docs: List[String], workers: Int) -> List[WordCount]
+    requires workers >= 1
+{
+    let n = docs.len()
+    let size = (n + workers - 1) / workers
+    let chunks = (0..workers).to_list()
+        .map(fn(i) => docs.slice(start: (i * size).min(n), end: (i * size + size).min(n)))
+        .filter(fn(chunk) => !chunk.is_empty())
+    let partials = chunks.par_map(fn(chunk) => count_chunk(chunk), max_tasks: workers)
+    var total: Map[String, Int] = [:]
+    for part in partials {
+        for e in part.entries() {
+            total.update(key: e.key, default: 0, fn(c) => c + e.value)
+        }
+    }
+    total.entries()
+        .map(fn(e) => WordCount { word: e.key, count: e.value })
+        .sorted_by(fn(w) => (-w.count, w.word))
+}
+
+fn is_word_char(c: Char) -> Bool {
+    let k = c.code()
+    (k >= 48 && k <= 57) || (k >= 65 && k <= 90) || (k >= 97 && k <= 122)
+}
+
+fn count_chunk(docs: List[String]) -> Map[String, Int] {
+    var counts: Map[String, Int] = [:]
+    for doc in docs {
+        var word = ""
+        for c in doc.chars() {
+            if is_word_char(c) {
+                word = word + "${c.to_lower()}"
+            } else if !word.is_empty() {
+                counts.update(key: word, default: 0, fn(k) => k + 1)
+                word = ""
+            }
+        }
+        if !word.is_empty() {
+            counts.update(key: word, default: 0, fn(k) => k + 1)
+        }
+    }
+    counts
+}

@@ -1,0 +1,4 @@
+fn main() uses io {
+    print((1.0e18).to_int())
+    print((1.0e19).to_int())
+}

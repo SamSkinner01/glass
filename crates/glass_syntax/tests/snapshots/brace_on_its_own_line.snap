@@ -1,0 +1,61 @@
+--- source
+fn f(x: Int) -> Int {
+    if x > 0
+    {
+        return x
+    }
+    0
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " ",
+            "span": {
+              "end": {
+                "col": 5,
+                "line": 3
+              },
+              "start": {
+                "col": 13,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "move `{` to the end of the previous line"
+      }
+    ],
+    "labels": [],
+    "message": "put the `{` on the same line: a line break here ends the statement",
+    "notes": [
+      "only item headers (`fn`, `struct`, `enum`, `impl`, `test`) may put `{` on its own line"
+    ],
+    "severity": "error",
+    "snippet": "    {",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(x: Int) -> Int {
+    if x > 0 {
+        return x
+    }
+    0
+}

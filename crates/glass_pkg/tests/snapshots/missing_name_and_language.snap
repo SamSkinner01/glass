@@ -1,0 +1,69 @@
+--- source
+[package]
+--- human
+error[E0901]: `[package]` has no `name`
+ --> glass.toml:1:1
+  |
+1 | [package]
+  | ^^^^^^^^^
+  |
+  = note: add `name = "my_package"` (snake_case)
+
+error[E0901]: `[package]` has no `language`
+ --> glass.toml:1:1
+  |
+1 | [package]
+  | ^^^^^^^^^
+  |
+  = note: add `language = "0.1"`, the language version this package is written in
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "`[package]` has no `name`",
+    "notes": [
+      "add `name = \"my_package\"` (snake_case)"
+    ],
+    "severity": "error",
+    "snippet": "[package]",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 1
+      },
+      "start": {
+        "col": 1,
+        "line": 1
+      }
+    }
+  },
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "`[package]` has no `language`",
+    "notes": [
+      "add `language = \"0.1\"`, the language version this package is written in"
+    ],
+    "severity": "error",
+    "snippet": "[package]",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 1
+      },
+      "start": {
+        "col": 1,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]

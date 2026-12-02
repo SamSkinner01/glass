@@ -1,0 +1,15 @@
+enum AppError {
+    Bad(code: Int, why: String),
+}
+
+fn check(n: Int) -> Result[Int, AppError] {
+    if n > 3 { Err(AppError.Bad(code: n, why: "too big")) } else { Ok(n * 2) }
+}
+
+fn main() -> Result[(), AppError] uses io {
+    let a = check(2)?
+    print(a)
+    let b = check(9)?
+    print(b)
+    Ok(())
+}

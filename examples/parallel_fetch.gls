@@ -1,0 +1,163 @@
+// Structured concurrency: a crawler that fetches each level of a site in parallel with
+// `scope` and `spawn`, then checksums the pages with `par_map`. The site is a mock, so the
+// program and its tests are deterministic.
+
+/// A fetched page: where it was, its body and the links on it.
+pub struct Page {
+    path: String,
+    body: String,
+    links: List[String],
+}
+
+/// Why a page couldn't be fetched.
+pub enum FetchError {
+    NotFound(path: String),
+    Timeout(path: String),
+}
+
+impl FetchError {
+    /// The path that failed.
+    pub fn path(self) -> String {
+        match self {
+            FetchError.NotFound(path) | FetchError.Timeout(path) => path,
+        }
+    }
+
+    /// The failure in words, for people.
+    pub fn describe(self) -> String {
+        match self {
+            FetchError.NotFound(path) => "${path}: not found",
+            FetchError.Timeout(path) => "${path}: timed out",
+        }
+    }
+}
+
+/// What a crawl found, in the order the pages were reached.
+pub struct Crawl {
+    pages: List[Page],
+    failures: List[FetchError],
+}
+
+/// Crawls breadth first from `start`, fetching at most `max_pages` pages. Each level's pages
+/// are fetched at the same time, one task per page, and joined in order, so the result
+/// doesn't depend on which task finishes first. `crawl` has whatever effects `fetch` has:
+/// it is pure with `mock_fetch` and would use `net` with a fetcher built on `std.http`.
+pub fn crawl(start: String, max_pages: Int, fetch: fn(String) -> Result[Page, FetchError]) -> Crawl
+    requires max_pages > 0
+    ensures result.pages.len() <= max_pages
+{
+    var seen = Set.from([start])
+    var level = [start]
+    var pages: List[Page] = []
+    var failures: List[FetchError] = []
+    while !level.is_empty() && pages.len() < max_pages {
+        let batch = level.take(max_pages - pages.len())
+        let results = scope {
+            let tasks = batch.map(fn(path) => spawn fetch(path))
+            tasks.map(fn(t) => t.join())
+        }
+        var next: List[String] = []
+        for r in results {
+            match r {
+                Ok(page) => {
+                    for link in page.links {
+                        if !seen.contains(link) {
+                            seen.insert(link)
+                            next.push(link)
+                        }
+                    }
+                    pages.push(page)
+                },
+                Err(e) => failures.push(e),
+            }
+        }
+        level = next
+    }
+    Crawl { pages, failures }
+}
+
+/// A 63-bit FNV-1a hash of `text`, rehashed `rounds` times to stand in for real work.
+pub fn checksum(text: String, rounds: Int) -> Int
+    requires rounds >= 1
+    ensures result >= 0
+{
+    var h = -3750763034362895579
+    for _ in 0..rounds {
+        for b in text.bytes().to_list() {
+            h = (h ^ b).wrapping_mul(1099511628211)
+        }
+    }
+    h & Int.MAX
+}
+
+/// Checksums every page body in parallel, at most `max_tasks` at once. The results keep
+/// the order of `pages`.
+pub fn checksums(pages: List[Page], max_tasks: Int) -> List[Int] {
+    pages.par_map(fn(p) => checksum(p.body, rounds: 200), max_tasks: max_tasks)
+}
+
+/// A small web site held in memory: each path and the links on its page.
+/// "/slow" always times out, and nothing serves "/old-post".
+pub fn mock_fetch(path: String) -> Result[Page, FetchError] {
+    let site: Map[String, List[String]] = [
+        "/": ["/docs", "/blog", "/about"],
+        "/docs": ["/docs/install", "/docs/tour", "/"],
+        "/docs/install": ["/docs"],
+        "/docs/tour": ["/docs", "/slow"],
+        "/blog": ["/blog/glass-0.1", "/old-post"],
+        "/blog/glass-0.1": ["/docs/tour"],
+        "/about": [],
+        "/slow": [],
+    ]
+    if path == "/slow" {
+        return Err(FetchError.Timeout(path: path))
+    }
+    match site.get(path) {
+        Some(links) => {
+            let body = "<h1>${path}</h1>" + links.map(fn(l) => "<a href=\"${l}\">${l}</a>").join("")
+            Ok(Page { path, body, links })
+        },
+        None => Err(FetchError.NotFound(path: path)),
+    }
+}
+
+fn main() uses io {
+    let result = crawl("/", max_pages: 20, fetch: mock_fetch)
+    let sums = checksums(result.pages, max_tasks: 4)
+    for (page, sum) in result.pages.zip(sums) {
+        let size = "${page.body.len()}".pad_left(4)
+        let short = "${sum % 1_000_000}".pad_left(6, fill: '0')
+        print("${page.path.pad_right(16)} ${size} bytes  checksum ...${short}")
+    }
+    for e in result.failures {
+        print("failed: ${e.describe()}")
+    }
+}
+
+test "crawls level by level and reports failures" {
+    let result = crawl("/", max_pages: 20, fetch: mock_fetch)
+    let want = ["/", "/docs", "/blog", "/about", "/docs/install", "/docs/tour", "/blog/glass-0.1"]
+    assert(result.pages.map(fn(p) => p.path) == want)
+    let failed = [FetchError.NotFound(path: "/old-post"), FetchError.Timeout(path: "/slow")]
+    assert(result.failures == failed)
+}
+
+test "stops at max_pages" for n: Int in 1..10 {
+    let result = crawl("/", max_pages: n, fetch: mock_fetch)
+    assert(result.pages.len() == n.min(7))
+}
+
+test "every page is fetched once and every link is followed" for i: Int in 0..7 {
+    let starts = ["/", "/docs", "/blog", "/about", "/docs/tour", "/slow", "/old-post"]
+    let result = crawl(starts[i], max_pages: 20, fetch: mock_fetch)
+    let paths = result.pages.map(fn(p) => p.path)
+    assert(paths.unique() == paths)
+    let reached = paths + result.failures.map(fn(e) => e.path())
+    assert(result.pages.all(fn(p) => p.links.all(fn(l) => reached.contains(l))))
+}
+
+test "parallel checksums match sequential ones" for bodies: List[String], tasks: Int in 1..5 {
+    let pages = bodies.map(fn(b) => Page { path: "/", body: b, links: [] })
+    let sequential = pages.map(fn(p) => checksum(p.body, rounds: 200))
+    assert(checksums(pages, max_tasks: tasks) == sequential)
+}

@@ -1,0 +1,8 @@
+[package]
+name = "glass_ir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_diag = { path = "../glass_diag" }

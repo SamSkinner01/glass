@@ -1,0 +1,74 @@
+--- source
+fn greet(name: String) {
+    print("hello ${name}")
+}
+--- diagnostics
+[
+  {
+    "code": "E0601",
+    "explain": "glass explain E0601",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " uses io",
+            "span": {
+              "end": {
+                "col": 23,
+                "line": 1
+              },
+              "start": {
+                "col": 23,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "add `uses io`"
+      }
+    ],
+    "labels": [
+      {
+        "span": {
+          "end": {
+            "col": 27,
+            "line": 2
+          },
+          "start": {
+            "col": 5,
+            "line": 2
+          }
+        },
+        "text": "`print` uses io"
+      }
+    ],
+    "message": "`greet` performs an effect it doesn't declare: io",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    print(\"hello ${name}\")",
+    "span": {
+      "end": {
+        "col": 27,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0601]: `greet` performs an effect it doesn't declare: io
+ --> case.gls:2:5
+  |
+2 |     print("hello ${name}")
+  |     ^^^^^^^^^^^^^^^^^^^^^^ `print` uses io
+  |
+  = fix: add `uses io`
+--- after certain fixes
+fn greet(name: String) uses io {
+    print("hello ${name}")
+}

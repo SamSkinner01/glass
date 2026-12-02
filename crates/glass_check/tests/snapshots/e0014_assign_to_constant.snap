@@ -1,0 +1,46 @@
+--- source
+const LIMIT: Int = 3
+
+fn reset() {
+    LIMIT = 4
+}
+--- diagnostics
+[
+  {
+    "code": "E0014",
+    "explain": "glass explain E0014",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "only places can be assigned: a `var` binding followed by `.field` and `[index]`",
+    "notes": [
+      "to change a value returned by a call, store it in a `var` first"
+    ],
+    "severity": "error",
+    "snippet": "    LIMIT = 4",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 4
+      },
+      "start": {
+        "col": 5,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0014]: only places can be assigned: a `var` binding followed by `.field` and `[index]`
+ --> case.gls:4:5
+  |
+4 |     LIMIT = 4
+  |     ^^^^^
+  |
+  = note: to change a value returned by a call, store it in a `var` first
+--- after certain fixes
+const LIMIT: Int = 3
+
+fn reset() {
+    LIMIT = 4
+}

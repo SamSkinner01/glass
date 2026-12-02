@@ -1,0 +1,67 @@
+--- source
+fn main() uses io {
+    let name = "Ada"
+    print("hello {name}")
+}
+--- diagnostics
+[
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "${name}",
+            "span": {
+              "end": {
+                "col": 24,
+                "line": 3
+              },
+              "start": {
+                "col": 18,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "write `${name}`"
+      }
+    ],
+    "labels": [],
+    "message": "`{name}` prints literally; interpolation in Glass is `${name}`",
+    "notes": [
+      "`name` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the braces, escape the first one: `\\{name}`"
+    ],
+    "severity": "error",
+    "snippet": "    print(\"hello {name}\")",
+    "span": {
+      "end": {
+        "col": 24,
+        "line": 3
+      },
+      "start": {
+        "col": 18,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0007]: `{name}` prints literally; interpolation in Glass is `${name}`
+ --> case.gls:3:18
+  |
+3 |     print("hello {name}")
+  |                  ^^^^^^
+  |
+  = note: `name` is a variable in scope, so this is almost certainly meant to interpolate
+  = note: to print the braces, escape the first one: `\{name}`
+  = fix: write `${name}`
+--- after certain fixes
+fn main() uses io {
+    let name = "Ada"
+    print("hello ${name}")
+}

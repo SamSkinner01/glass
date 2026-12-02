@@ -1,0 +1,57 @@
+// Atom[T] is the one shared, mutable thing in Glass: copies of an Atom refer to the same cell.
+// Use it for state that tasks or HTTP handlers share: counters, caches. T can't contain an Atom
+// or a function value. Import it with `use std.sync.{Atom}`.
+impl Atom[T] {
+    /// Creates a cell holding `value`. `T` can't contain an `Atom` or a function.
+    ///
+    /// ```
+    /// use std.sync.{Atom}
+    ///
+    /// let hits = Atom.new(0)
+    /// assert(hits.get() == 0)
+    /// ```
+    fn new(value: T) -> Atom[T]
+    /// A snapshot of the current value; later updates don't change it.
+    ///
+    /// ```
+    /// use std.sync.{Atom}
+    ///
+    /// let a = Atom.new("x")
+    /// let before = a.get()
+    /// a.set("y")
+    /// assert(before == "x")
+    /// assert(a.get() == "y")
+    /// ```
+    fn get(self) -> T uses state                     // a snapshot; later updates don't change it
+    /// Replaces the value. Every copy of the `Atom` sees it.
+    ///
+    /// ```
+    /// use std.sync.{Atom}
+    ///
+    /// let a = Atom.new(1)
+    /// let b = a
+    /// b.set(5)
+    /// assert(a.get() == 5)
+    /// ```
+    fn set(self, value: T) uses state
+    /// Replaces the value with `f(value)` atomically, so concurrent updates never get lost. `f` must be pure.
+    ///
+    /// ```
+    /// use std.sync.{Atom}
+    ///
+    /// let counter = Atom.new(0)
+    /// counter.update(fn(n) => n + 1)
+    /// counter.update(fn(n) => n + 1)
+    /// assert(counter.get() == 2)
+    /// ```
+    fn update(self, f: fn(T) -> T) uses state        // atomic; f must be pure
+    /// Like `update`, and returns the new value.
+    ///
+    /// ```
+    /// use std.sync.{Atom}
+    ///
+    /// let counter = Atom.new(10)
+    /// assert(counter.update_and_get(fn(n) => n + 1) == 11)
+    /// ```
+    fn update_and_get(self, f: fn(T) -> T) -> T uses state
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fp_env_rewrite",
+  "category": "file_processing",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Apply set/remove updates to a KEY=VALUE file in place, preserving comments and order."
+}

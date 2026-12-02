@@ -1,0 +1,39 @@
+--- source
+fn f() -> List[Int] {
+    [1, 2].map(fn() => 0)
+}
+--- diagnostics
+[
+  {
+    "code": "E0201",
+    "explain": "glass explain E0201",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "this lambda takes 0 parameter(s), but a function with 1 is expected",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    [1, 2].map(fn() => 0)",
+    "span": {
+      "end": {
+        "col": 25,
+        "line": 2
+      },
+      "start": {
+        "col": 16,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0201]: this lambda takes 0 parameter(s), but a function with 1 is expected
+ --> case.gls:2:16
+  |
+2 |     [1, 2].map(fn() => 0)
+  |                ^^^^^^^^^
+  |
+--- after certain fixes
+fn f() -> List[Int] {
+    [1, 2].map(fn() => 0)
+}

@@ -1,0 +1,43 @@
+use std.io
+
+/// Counts the lines, words and characters of `input`, as selected by the flags in `args`.
+pub fn run(args: List[String], input: String) -> Result[String, String] uses io {
+    var lines = false
+    var words = false
+    var chars = false
+    for arg in args {
+        match arg {
+            "--lines" => {
+                lines = true
+            },
+            "--words" => {
+                words = true
+            },
+            "--chars" => {
+                chars = true
+            },
+            other => return Err("unknown argument: ${other}"),
+        }
+    }
+    let all = !lines && !words && !chars
+    let line_count = input.split("\n").len() - 1
+    let word_count = input.split_whitespace().len()
+    let char_count = input.chars().len()
+    var parts: List[String] = []
+    if all || lines {
+        parts.push("${line_count}")
+    }
+    if all || words {
+        parts.push("${word_count}")
+    }
+    if all || chars {
+        parts.push("${char_count}")
+    }
+    Ok(parts.join(" "))
+}
+
+fn main(args: List[String]) -> Result[(), String] uses io {
+    let output = run(args, input: io.read_all())?
+    print(output)
+    Ok(())
+}

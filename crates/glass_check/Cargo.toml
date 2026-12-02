@@ -1,0 +1,15 @@
+[package]
+name = "glass_check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_diag = { path = "../glass_diag" }
+glass_syntax = { path = "../glass_syntax" }
+glass_pkg = { path = "../glass_pkg" }
+indexmap = { workspace = true }
+rustc-hash = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]

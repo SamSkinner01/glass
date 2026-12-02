@@ -1,0 +1,77 @@
+use solution.{WordCount, word_frequencies}
+
+/// A sequential count of the same words, written differently.
+fn oracle(docs: List[String]) -> List[WordCount] {
+    var counts: Map[String, Int] = [:]
+    var current = ""
+    for c in (docs.join(" ") + " ").chars() {
+        let k = c.code()
+        if (k >= 48 && k <= 57) || (k >= 65 && k <= 90) || (k >= 97 && k <= 122) {
+            current = current + "${c}".to_lower()
+        } else {
+            if current != "" {
+                counts[current] = counts.get(current).unwrap_or(0) + 1
+            }
+            current = ""
+        }
+    }
+    counts.entries()
+        .map(fn(e) => WordCount { word: e.key, count: e.value })
+        .sorted_by(fn(w) => (-w.count, w.word))
+}
+
+fn wc(word: String, count: Int) -> WordCount {
+    WordCount { word, count }
+}
+
+test "counts words case-insensitively, most frequent first" {
+    let docs = ["The cat sat.", "the CAT ran", "a dog; a cat!"]
+    let expected = [
+        wc("cat", count: 3),
+        wc("a", count: 2),
+        wc("the", count: 2),
+        wc("dog", count: 1),
+        wc("ran", count: 1),
+        wc("sat", count: 1),
+    ]
+    assert(word_frequencies(docs, workers: 2) == expected)
+}
+
+test "only ASCII letters and digits make words" {
+    let docs = ["don't stop-me now", "x2 2x 42", "naïve café"]
+    let words = word_frequencies(docs, workers: 3).map(fn(w) => w.word)
+    assert(words == ["2x", "42", "caf", "don", "me", "na", "now", "stop", "t", "ve", "x2"])
+}
+
+test "words never span documents" {
+    let got = word_frequencies(["ab", "cd", "ab"], workers: 2)
+    assert(got == [wc("ab", count: 2), wc("cd", count: 1)])
+}
+
+test "no words" {
+    let none: List[WordCount] = []
+    assert(word_frequencies([], workers: 4) == none)
+    assert(word_frequencies(["", "  ", "!?", "—"], workers: 2) == none)
+}
+
+test "the number of workers doesn't change the result" {
+    let docs = ["one two two", "three three three", "Two one", "four"]
+    let one = word_frequencies(docs, workers: 1)
+    assert(
+        one == [wc("three", count: 3), wc("two", count: 3), wc("one", count: 2), wc("four", count: 1)],
+    )
+    for workers in [2, 3, 4, 10] {
+        assert(word_frequencies(docs, workers: workers) == one)
+    }
+}
+
+test "matches a sequential count" for docs: List[String], workers: Int in 1..9 {
+    assert(word_frequencies(docs, workers: workers) == oracle(docs))
+}
+
+test "matches a sequential count on repeated words" for seeds: List[Int], workers: Int in 1..7 {
+    let docs = seeds.map(
+        fn(x) => "w${((x % 7) + 7) % 7} W${((x % 5) + 5) % 5}! x-${((x % 3) + 3) % 3}",
+    )
+    assert(word_frequencies(docs, workers: workers) == oracle(docs))
+}

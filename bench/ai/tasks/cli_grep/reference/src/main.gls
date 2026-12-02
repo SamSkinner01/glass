@@ -1,0 +1,57 @@
+use std.io
+use std.regex
+
+/// Selects the lines of `input` that match the pattern given in `args`, and formats them.
+pub fn run(args: List[String], input: String) -> Result[String, String] uses io {
+    var ignore_case = false
+    var invert = false
+    var count = false
+    var numbers = false
+    var patterns: List[String] = []
+    for arg in args {
+        if arg.starts_with("-") {
+            match arg {
+                "--ignore-case" => {
+                    ignore_case = true
+                },
+                "--invert-match" => {
+                    invert = true
+                },
+                "--count" => {
+                    count = true
+                },
+                "--line-number" => {
+                    numbers = true
+                },
+                _ => return Err("unknown flag: ${arg}"),
+            }
+        } else {
+            patterns.push(arg)
+        }
+    }
+    if patterns.len() != 1 {
+        return Err("expected exactly one PATTERN")
+    }
+    let source = if ignore_case { "(?i)" + patterns[0] } else { patterns[0] }
+    let re = regex.new(source).map_err(fn(e) => "invalid pattern: ${e}")?
+    var lines = input.split("\n")
+    if lines.last() == Some("") {
+        let _ = lines.pop()
+    }
+    var selected: List[String] = []
+    for (i, line) in lines.enumerate() {
+        if re.is_match(line) != invert {
+            selected.push(if numbers { "${i + 1}:${line}" } else { line })
+        }
+    }
+    if count {
+        return Ok("${selected.len()}")
+    }
+    Ok(selected.join("\n"))
+}
+
+fn main(args: List[String]) -> Result[(), String] uses io {
+    let output = run(args, input: io.read_all())?
+    print(output)
+    Ok(())
+}

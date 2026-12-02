@@ -1,0 +1,200 @@
+// A bank ledger: accounts in a `Map`, a status state machine and all-or-nothing requests.
+
+/// Where an account is in its life. Every account starts `Open`.
+pub enum Status {
+    Open,
+    Frozen(reason: String),
+    Closed,
+}
+
+/// One account. Amounts are in cents, and a new account starts empty.
+pub struct Account
+    requires balance >= 0
+{
+    owner: String,
+    balance: Int = 0,
+    status: Status,
+}
+
+/// Something that changes an account's status.
+pub enum Event {
+    Freeze(reason: String),
+    Unfreeze,
+    Close,
+}
+
+/// A request to the ledger.
+pub enum Op {
+    Open(id: String, owner: String),
+    Deposit(id: String, amount: Int),
+    Withdraw(id: String, amount: Int),
+    Transfer(from: String, to: String, amount: Int),
+    Change(id: String, event: Event),
+}
+
+/// Why the ledger refused a request.
+pub enum LedgerError {
+    UnknownAccount(id: String),
+    DuplicateAccount(id: String),
+    NotPositive(amount: Int),
+    InsufficientFunds(id: String, balance: Int, needed: Int),
+    Frozen(id: String, reason: String),
+    Closed(id: String),
+    NotFrozen(id: String),
+    BalanceNotZero(id: String, balance: Int),
+}
+
+/// Every account, by id.
+pub struct Ledger {
+    accounts: Map[String, Account],
+}
+
+impl Ledger {
+    /// The money held across all accounts, in cents.
+    pub fn total(self) -> Int {
+        self.accounts.values().map(fn(a) => a.balance).sum()
+    }
+
+    /// Applies `op` completely or not at all: a refused request changes nothing.
+    pub fn apply(var self, op: Op) -> Result[(), LedgerError]
+        ensures result.is_ok() || self == old(self)
+    {
+        match op {
+            Op.Open(id, ..) if self.accounts.contains_key(id) => {
+                return Err(LedgerError.DuplicateAccount(id: id))
+            },
+            Op.Open(id, owner) => self.accounts[id] = Account { owner, status: Status.Open },
+            Op.Deposit(id, amount) => {
+                let _ = self.usable(id, amount: amount)?
+                self.accounts[id].balance += amount
+            },
+            Op.Withdraw(id, amount) => self.debit(id, amount: amount)?,
+            Op.Transfer(from, to, amount) => {
+                let _ = self.usable(to, amount: amount)?
+                self.debit(from, amount: amount)?
+                self.accounts[to].balance += amount
+            },
+            Op.Change(id, event) => {
+                let account = self.accounts.get(id).ok_or(LedgerError.UnknownAccount(id: id))?
+                self.accounts[id].status = transition(id, account: account, event: event)?
+            },
+        }
+        Ok(())
+    }
+
+    /// The open account `id`, if `amount` is a positive number of cents.
+    fn usable(self, id: String, amount: Int) -> Result[Account, LedgerError] {
+        if amount <= 0 {
+            return Err(LedgerError.NotPositive(amount: amount))
+        }
+        let account = self.accounts.get(id).ok_or(LedgerError.UnknownAccount(id: id))?
+        match account.status {
+            Status.Open => Ok(account),
+            Status.Frozen(reason) => Err(LedgerError.Frozen(id: id, reason: reason)),
+            Status.Closed => Err(LedgerError.Closed(id: id)),
+        }
+    }
+
+    /// Takes `amount` out of account `id`, if it is usable and holds enough.
+    fn debit(var self, id: String, amount: Int) -> Result[(), LedgerError] {
+        let have = self.usable(id, amount: amount)?.balance
+        if have < amount {
+            return Err(LedgerError.InsufficientFunds(id: id, balance: have, needed: amount))
+        }
+        self.accounts[id].balance -= amount
+        Ok(())
+    }
+}
+
+/// The state machine: the status `event` moves `account` to, or why it can't. Neither match
+/// has a `_` arm, so a new status or event won't compile until this function handles it.
+pub fn transition(id: String, account: Account, event: Event) -> Result[Status, LedgerError] {
+    match account.status {
+        Status.Open => match event {
+            Event.Freeze(reason) => Ok(Status.Frozen(reason: reason)),
+            Event.Unfreeze => Err(LedgerError.NotFrozen(id: id)),
+            Event.Close if account.balance == 0 => Ok(Status.Closed),
+            Event.Close => Err(LedgerError.BalanceNotZero(id: id, balance: account.balance)),
+        },
+        Status.Frozen(reason) => match event {
+            Event.Unfreeze => Ok(Status.Open),
+            Event.Freeze(..) | Event.Close => Err(LedgerError.Frozen(id: id, reason: reason)),
+        },
+        Status.Closed => Err(LedgerError.Closed(id: id)),
+    }
+}
+
+/// Formats cents as dollars: 1234 becomes "12.34".
+fn dollars(cents: Int) -> String {
+    "${cents / 100}.${"${cents % 100}".pad_left(2, fill: '0')}"
+}
+
+fn main() uses io {
+    let ops = [
+        Op.Open(id: "acc-1", owner: "Ada"),
+        Op.Open(id: "acc-2", owner: "Grace"),
+        Op.Deposit(id: "acc-1", amount: 50_00),
+        Op.Transfer(from: "acc-1", to: "acc-2", amount: 20_00),
+        Op.Transfer(from: "acc-2", to: "acc-1", amount: 99_00),
+        Op.Change(id: "acc-2", event: Event.Freeze(reason: "lost card")),
+        Op.Withdraw(id: "acc-2", amount: 5_00),
+        Op.Change(id: "acc-2", event: Event.Unfreeze),
+        Op.Change(id: "acc-1", event: Event.Close),
+    ]
+    var ledger = Ledger { accounts: [:] }
+    for op in ops {
+        match ledger.apply(op) {
+            Ok(()) => print("ok       ${op}"),
+            Err(e) => print("refused  ${op}\n         because ${e}"),
+        }
+    }
+    for e in ledger.accounts.entries() {
+        print("${e.key} ${e.value.owner.pad_right(6)} ${dollars(e.value.balance).pad_left(8)}")
+    }
+    print("${"total".pad_right(12)} ${dollars(ledger.total()).pad_left(8)}")
+}
+
+/// Two open accounts, "a" and "b", holding 100.00 each.
+fn two_accounts() -> Ledger {
+    let open = fn(owner: String) => Account { owner, balance: 100_00, status: Status.Open }
+    Ledger { accounts: ["a": open("Ada"), "b": open("Bo")] }
+}
+
+test "transfers move money; refused requests change nothing" {
+    var ledger = two_accounts()
+    assert(ledger.apply(Op.Transfer(from: "a", to: "b", amount: 30_00)) == Ok(()))
+    assert(ledger.accounts["a"].balance == 70_00 && ledger.accounts["b"].balance == 130_00)
+    let before = ledger
+    let short = LedgerError.InsufficientFunds(id: "a", balance: 70_00, needed: 70_01)
+    assert(ledger.apply(Op.Withdraw(id: "a", amount: 70_01)) == Err(short))
+    let unknown = Err(LedgerError.UnknownAccount(id: "zed"))
+    assert(ledger.apply(Op.Transfer(from: "a", to: "zed", amount: 1)) == unknown)
+    let taken = Err(LedgerError.DuplicateAccount(id: "b"))
+    assert(ledger.apply(Op.Open(id: "b", owner: "Cy")) == taken)
+    assert(ledger == before)
+}
+
+test "the status machine allows only its transitions" {
+    var ledger = two_accounts()
+    let change = fn(event: Event) => Op.Change(id: "a", event: event)
+    let frozen = Err(LedgerError.Frozen(id: "a", reason: "audit"))
+    assert(ledger.apply(change(Event.Unfreeze)) == Err(LedgerError.NotFrozen(id: "a")))
+    assert(ledger.apply(change(Event.Freeze(reason: "audit"))) == Ok(()))
+    assert(ledger.apply(Op.Deposit(id: "a", amount: 1)) == frozen)
+    assert(ledger.apply(change(Event.Close)) == frozen)
+    assert(ledger.apply(change(Event.Unfreeze)) == Ok(()))
+    let not_empty = Err(LedgerError.BalanceNotZero(id: "a", balance: 100_00))
+    assert(ledger.apply(change(Event.Close)) == not_empty)
+    assert(ledger.apply(Op.Transfer(from: "a", to: "b", amount: 100_00)) == Ok(()))
+    assert(ledger.apply(change(Event.Close)) == Ok(()))
+    assert(ledger.apply(Op.Deposit(id: "a", amount: 1)) == Err(LedgerError.Closed(id: "a")))
+}
+
+test "transfers never create or destroy money" for amounts: List[Int] {
+    var ledger = two_accounts()
+    for (i, amount) in amounts.enumerate() {
+        let (from, to) = if i % 2 == 0 { ("a", "b") } else { ("b", "a") }
+        let _ = ledger.apply(Op.Transfer(from: from, to: to, amount: amount % 300_00))
+        assert(ledger.total() == 200_00)
+    }
+}

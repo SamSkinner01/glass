@@ -1,0 +1,48 @@
+--- source
+use std.json as j
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "use std.{json as j}",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 1
+              },
+              "start": {
+                "col": 1,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "move the name into braces"
+      }
+    ],
+    "labels": [],
+    "message": "`as` renames items inside braces: `use a.{b as c}`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "use std.json as j",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 1
+      },
+      "start": {
+        "col": 14,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+use std.{json as j}

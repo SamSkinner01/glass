@@ -1,0 +1,164 @@
+--- source
+fn sumAll(xs: List[Int]) -> Int {
+    var runningTotal = 0
+    for x in xs {
+        runningTotal += x
+    }
+    runningTotal
+}
+
+fn report(xs: List[Int]) -> Int {
+    sumAll(xs)
+}
+--- diagnostics
+[
+  {
+    "code": "E0116",
+    "explain": "glass explain E0116",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "sum_all",
+            "span": {
+              "end": {
+                "col": 10,
+                "line": 1
+              },
+              "start": {
+                "col": 4,
+                "line": 1
+              }
+            }
+          },
+          {
+            "replacement": "sum_all",
+            "span": {
+              "end": {
+                "col": 11,
+                "line": 10
+              },
+              "start": {
+                "col": 5,
+                "line": 10
+              }
+            }
+          }
+        ],
+        "title": "rename to `sum_all`"
+      }
+    ],
+    "labels": [],
+    "message": "function names are snake_case: `sumAll` should be `sum_all`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn sumAll(xs: List[Int]) -> Int {",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 1
+      },
+      "start": {
+        "col": 4,
+        "line": 1
+      }
+    }
+  },
+  {
+    "code": "E0116",
+    "explain": "glass explain E0116",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "running_total",
+            "span": {
+              "end": {
+                "col": 21,
+                "line": 2
+              },
+              "start": {
+                "col": 9,
+                "line": 2
+              }
+            }
+          },
+          {
+            "replacement": "running_total",
+            "span": {
+              "end": {
+                "col": 21,
+                "line": 4
+              },
+              "start": {
+                "col": 9,
+                "line": 4
+              }
+            }
+          },
+          {
+            "replacement": "running_total",
+            "span": {
+              "end": {
+                "col": 17,
+                "line": 6
+              },
+              "start": {
+                "col": 5,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "rename to `running_total`"
+      }
+    ],
+    "labels": [],
+    "message": "variable names are snake_case: `runningTotal` should be `running_total`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    var runningTotal = 0",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0116]: function names are snake_case: `sumAll` should be `sum_all`
+ --> case.gls:1:4
+  |
+1 | fn sumAll(xs: List[Int]) -> Int {
+  |    ^^^^^^
+  |
+  = fix: rename to `sum_all`
+
+error[E0116]: variable names are snake_case: `runningTotal` should be `running_total`
+ --> case.gls:2:9
+  |
+2 |     var runningTotal = 0
+  |         ^^^^^^^^^^^^
+  |
+  = fix: rename to `running_total`
+--- after certain fixes
+fn sum_all(xs: List[Int]) -> Int {
+    var running_total = 0
+    for x in xs {
+        running_total += x
+    }
+    running_total
+}
+
+fn report(xs: List[Int]) -> Int {
+    sum_all(xs)
+}

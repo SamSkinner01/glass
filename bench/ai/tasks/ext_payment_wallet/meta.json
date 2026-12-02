@@ -1,0 +1,10 @@
+{
+  "id": "ext_payment_wallet",
+  "category": "extension",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/methods.gls", "src/fees.gls", "src/display.gls"],
+  "python_files": ["methods.py", "fees.py", "display.py"],
+  "summary": "Add a Wallet payment method to a five-module receipt printer: JSON-tagged enum variant, validation, fee rule, masked label."
+}

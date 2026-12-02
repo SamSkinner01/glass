@@ -1,0 +1,60 @@
+/// One expense: `date` is "YYYY-MM-DD".
+pub struct Row {
+    date: String,
+    category: String,
+    cents: Int,
+}
+
+/// One line of the pivot table.
+pub struct PivotRow {
+    label: String,
+    amounts: List[Int],
+    total: Int,
+}
+
+/// One line per date, oldest first, then a "TOTAL" line.
+pub fn pivot(rows: List[Row], categories: List[String]) -> List[PivotRow] {
+    let width = categories.len() + 1
+    var by_date: Map[String, List[Int]] = [:]
+    for r in rows {
+        let col = categories.index_of(r.category).unwrap_or(width - 1)
+        if !by_date.contains_key(r.date) {
+            by_date[r.date] = zeros(width)
+        }
+        by_date[r.date][col] += r.cents
+    }
+    var out: List[PivotRow] = []
+    var totals = zeros(width)
+    for date in by_date.keys().sorted() {
+        let amounts = by_date[date]
+        for (i, a) in amounts.enumerate() {
+            totals[i] += a
+        }
+        out.push(PivotRow { label: date, amounts, total: amounts.sum() })
+    }
+    out.push(PivotRow { label: "TOTAL", amounts: totals, total: totals.sum() })
+    out
+}
+
+fn zeros(n: Int) -> List[Int] {
+    (0..n).to_list().map(fn(_) => 0)
+}
+
+/// Formats cents as dollars: 1234 is "12.34", -5 is "-0.05".
+pub fn dollars(cents: Int) -> String {
+    let sign = if cents < 0 { "-" } else { "" }
+    let abs = cents.abs()
+    let rest = "${abs % 100}".pad_left(2, fill: '0')
+    "${sign}${abs / 100}.${rest}"
+}
+
+/// The table as CSV text, amounts in dollars.
+pub fn to_csv(table: List[PivotRow], categories: List[String]) -> String {
+    let header = (["date"] + categories + ["other", "total"]).join(",")
+    var lines = [header]
+    for row in table {
+        let cells = [row.label] + row.amounts.map(fn(a) => dollars(a)) + [dollars(row.total)]
+        lines.push(cells.join(","))
+    }
+    lines.join("\n")
+}

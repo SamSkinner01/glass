@@ -1,0 +1,6 @@
+fn main() uses io {
+    let xs = [1, 2, 3]
+    print(xs[2])
+    let i = xs.len()
+    print(xs[i])
+}

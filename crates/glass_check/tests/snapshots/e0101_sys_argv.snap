@@ -1,0 +1,65 @@
+--- source
+fn main(args: List[String]) uses io {
+    print(sys.argv[1])
+    print(args.len())
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "args",
+            "span": {
+              "end": {
+                "col": 19,
+                "line": 2
+              },
+              "start": {
+                "col": 11,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use `args` (indexes shift by one)"
+      }
+    ],
+    "labels": [],
+    "message": "`sys.argv` doesn't exist in Glass: command-line arguments are a parameter of `main`",
+    "notes": [
+      "declare `fn main(args: List[String])`; `args` excludes the program name, so `sys.argv[1]` is `args[0]`"
+    ],
+    "severity": "error",
+    "snippet": "    print(sys.argv[1])",
+    "span": {
+      "end": {
+        "col": 19,
+        "line": 2
+      },
+      "start": {
+        "col": 11,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0101]: `sys.argv` doesn't exist in Glass: command-line arguments are a parameter of `main`
+ --> case.gls:2:11
+  |
+2 |     print(sys.argv[1])
+  |           ^^^^^^^^
+  |
+  = note: declare `fn main(args: List[String])`; `args` excludes the program name, so `sys.argv[1]` is `args[0]`
+  = maybe: use `args` (indexes shift by one)
+--- after certain fixes
+fn main(args: List[String]) uses io {
+    print(sys.argv[1])
+    print(args.len())
+}

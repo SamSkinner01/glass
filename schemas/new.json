@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/new.json",
+  "title": "glass new --json",
+  "description": "One JSON document, or one diagnostic (e.g. the directory exists).",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "created",
+        "dir",
+        "files"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "type": "string",
+          "description": "The package name."
+        },
+        "dir": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    }
+  ]
+}

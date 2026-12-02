@@ -1,0 +1,10 @@
+{
+  "id": "api_paginate",
+  "category": "json_api",
+  "difficulty": "medium",
+  "allow": ["env=BENCH_MOCK_URL", "net=127.0.0.1:{port}"],
+  "mock_server": true,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Follow nextPage links through a paged JSON catalog and total the in-stock items."
+}

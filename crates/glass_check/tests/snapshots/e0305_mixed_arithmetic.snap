@@ -1,0 +1,63 @@
+--- source
+fn total(price: Float) -> Float {
+    price * 2
+}
+--- diagnostics
+[
+  {
+    "code": "E0305",
+    "explain": "glass explain E0305",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "2.0",
+            "span": {
+              "end": {
+                "col": 14,
+                "line": 2
+              },
+              "start": {
+                "col": 13,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write a Float literal"
+      }
+    ],
+    "labels": [],
+    "message": "`*` can't mix `Float` and `Int`",
+    "notes": [
+      "Glass has no implicit numeric conversions"
+    ],
+    "severity": "error",
+    "snippet": "    price * 2",
+    "span": {
+      "end": {
+        "col": 14,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0305]: `*` can't mix `Float` and `Int`
+ --> case.gls:2:5
+  |
+2 |     price * 2
+  |     ^^^^^^^^^
+  |
+  = note: Glass has no implicit numeric conversions
+  = fix: write a Float literal: `2.0`
+--- after certain fixes
+fn total(price: Float) -> Float {
+    price * 2.0
+}

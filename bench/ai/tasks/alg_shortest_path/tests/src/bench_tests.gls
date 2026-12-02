@@ -1,0 +1,175 @@
+use solution.{Edge, Route, shortest_path}
+
+fn edge(source: String, target: String, cost: Int) -> Edge {
+    Edge { source, target, cost }
+}
+
+fn city() -> List[Edge] {
+    [
+        edge(source: "home", target: "a", cost: 4),
+        edge(source: "home", target: "b", cost: 1),
+        edge(source: "b", target: "a", cost: 2),
+        edge(source: "a", target: "c", cost: 1),
+        edge(source: "b", target: "c", cost: 5),
+        edge(source: "c", target: "work", cost: 3),
+        edge(source: "b", target: "d", cost: 8),
+        edge(source: "d", target: "work", cost: 1),
+        edge(source: "work", target: "home", cost: 1),
+        edge(source: "a", target: "home", cost: 7),
+    ]
+}
+
+fn next_state(state: Int) -> Int {
+    state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+}
+
+/// Pseudo-random edges between n0..n5 with costs 0..9.
+fn edges_from_seed(seed: Int, count: Int) -> List[Edge] {
+    var state = seed
+    var out: List[Edge] = []
+    while out.len() < count {
+        state = next_state(state)
+        let r = (state >> 20) & 0xFFFFFFF
+        out.push(edge(source: "n${r % 6}", target: "n${r / 6 % 6}", cost: r / 36 % 10))
+    }
+    out
+}
+
+/// Cheapest costs from `start` by Bellman-Ford relaxation.
+fn oracle(edges: List[Edge], start: String) -> Map[String, Int] {
+    var dist: Map[String, Int] = [start: 0]
+    var changed = true
+    while changed {
+        changed = false
+        for e in edges {
+            match dist.get(e.source) {
+                Some(d) => {
+                    let better = match dist.get(e.target) {
+                        Some(old) => d + e.cost < old,
+                        None => true,
+                    }
+                    if better {
+                        dist[e.target] = d + e.cost
+                        changed = true
+                    }
+                },
+                None => {},
+            }
+        }
+    }
+    dist
+}
+
+/// The cost of walking `nodes` using the cheapest edge for each hop, if every hop exists.
+fn path_cost(edges: List[Edge], nodes: List[String]) -> Option[Int] {
+    var total = 0
+    var i = 1
+    while i < nodes.len() {
+        let from_node = nodes[i - 1]
+        let to_node = nodes[i]
+        let hop = edges.filter(fn(e) => e.source == from_node && e.target == to_node)
+            .map(fn(e) => e.cost)
+            .min()
+        match hop {
+            Some(c) => {
+                total += c
+            },
+            None => return None,
+        }
+        i += 1
+    }
+    Some(total)
+}
+
+test "cheapest routes through the city" {
+    let edges = city()
+    assert(
+        shortest_path(edges, start: "home", goal: "work") ==
+            Some(Route { cost: 7, nodes: ["home", "b", "a", "c", "work"] }),
+    )
+    assert(
+        shortest_path(edges, start: "home", goal: "c") ==
+            Some(Route { cost: 4, nodes: ["home", "b", "a", "c"] }),
+    )
+    assert(
+        shortest_path(edges, start: "work", goal: "a") ==
+            Some(Route { cost: 4, nodes: ["work", "home", "b", "a"] }),
+    )
+    assert(
+        shortest_path(edges, start: "b", goal: "home") ==
+            Some(Route { cost: 7, nodes: ["b", "a", "c", "work", "home"] }),
+    )
+    assert(
+        shortest_path(edges, start: "d", goal: "home") ==
+            Some(Route { cost: 2, nodes: ["d", "work", "home"] }),
+    )
+}
+
+test "start equals goal" {
+    assert(
+        shortest_path(city(), start: "home", goal: "home") == Some(Route { cost: 0, nodes: ["home"] }),
+    )
+    let none: List[Edge] = []
+    assert(
+        shortest_path(none, start: "ghost", goal: "ghost") == Some(Route { cost: 0, nodes: ["ghost"] }),
+    )
+}
+
+test "unreachable and unknown nodes" {
+    assert(shortest_path(city(), start: "home", goal: "nowhere").is_none())
+    assert(shortest_path(city(), start: "nowhere", goal: "home").is_none())
+    let one_way = [edge(source: "x", target: "y", cost: 1)]
+    assert(shortest_path(one_way, start: "y", goal: "x").is_none())
+}
+
+test "zero costs and parallel edges" {
+    let zero = [
+        edge(source: "x", target: "y", cost: 0),
+        edge(source: "y", target: "z", cost: 0),
+        edge(source: "x", target: "z", cost: 1),
+        edge(source: "z", target: "x", cost: 0),
+    ]
+    assert(
+        shortest_path(zero, start: "x", goal: "z") == Some(Route { cost: 0, nodes: ["x", "y", "z"] }),
+    )
+    let parallel = [
+        edge(source: "p", target: "q", cost: 9),
+        edge(source: "p", target: "q", cost: 3),
+        edge(source: "q", target: "r", cost: 2),
+        edge(source: "p", target: "r", cost: 6),
+    ]
+    assert(
+        shortest_path(parallel, start: "p", goal: "r") == Some(Route { cost: 5, nodes: ["p", "q", "r"] }),
+    )
+}
+
+test "a long chain" {
+    var edges: List[Edge] = []
+    for i in 0..300 {
+        edges.push(edge(source: "c${i}", target: "c${i + 1}", cost: 1))
+        edges.push(edge(source: "c${i}", target: "c${i + 2}", cost: 3))
+    }
+    let route = shortest_path(edges, start: "c0", goal: "c300")
+        .expect("the chain connects c0 to c300")
+    assert(route.cost == 300)
+    assert(route.nodes.len() == 301)
+}
+
+test "agrees with a brute-force oracle" for seed: Int in 0..1_000_000, count: Int in 0..16 {
+    let edges = edges_from_seed(seed: seed, count: count)
+    let names = ["n0", "n1", "n2", "n3", "n4", "n5"]
+    for start in names {
+        let best = oracle(edges, start: start)
+        for goal in names {
+            match shortest_path(edges, start: start, goal: goal) {
+                Some(route) => {
+                    assert(best.get(goal) == Some(route.cost))
+                    assert(route.nodes.first() == Some(start))
+                    assert(route.nodes.last() == Some(goal))
+                    assert(path_cost(edges, nodes: route.nodes) == Some(route.cost))
+                },
+                None => assert(best.get(goal).is_none()),
+            }
+        }
+    }
+}

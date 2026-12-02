@@ -1,0 +1,28 @@
+// std.proc. A non-zero exit status isn't an error: check `status`.
+/// What a finished program produced: its exit `status` and everything it wrote to `stdout` and `stderr`.
+///
+/// ```no_run
+/// let out = proc.run("echo", ["hi"]).expect("echo exists")
+/// assert(out.status == 0)
+/// assert(out.stdout == "hi\n")
+/// ```
+struct Output { status: Int, stdout: String, stderr: String }
+/// Why a program couldn't be run: `NotFound` when there is no such program, `Failed` for any other launch problem. A non-zero exit status is not an error.
+///
+/// ```no_run
+/// match proc.run("no-such-program") {
+///     Ok(_) => print("ran"),
+///     Err(proc.ProcError.NotFound(program)) => print("missing ${program}"),
+///     Err(e) => print("${e}"),
+/// }
+/// ```
+enum ProcError { NotFound(program: String), Failed(detail: String) }
+/// Runs `program` with `args`, waits for it, and returns its status and captured output. A non-zero exit status is still `Ok`; check `status`. Needs a grant: `--allow proc=PROGRAM`.
+///
+/// ```no_run
+/// let out = proc.run("ls", ["-l"]).expect("ls exists")
+/// if out.status != 0 {
+///     eprint(out.stderr)
+/// }
+/// ```
+fn run(program: String, args: List[String] = []) -> Result[Output, ProcError] uses proc

@@ -1,0 +1,66 @@
+use std.json
+
+/// How a customer pays. In JSON the variant name is stored under the key "method".
+pub enum PaymentMethod {
+    Card(last4: String, network: String) as "card",
+    BankTransfer(iban: String) as "bank_transfer",
+}
+
+/// The JSON name of the method: "card" or "bank_transfer".
+pub fn method_name(method: PaymentMethod) -> String {
+    match method {
+        PaymentMethod.Card(..) => "card",
+        PaymentMethod.BankTransfer(..) => "bank_transfer",
+    }
+}
+
+/// Checks the method's fields; the error is a message for people.
+pub fn validate(method: PaymentMethod) -> Result[(), String] {
+    match method {
+        PaymentMethod.Card(last4, network) => {
+            if last4.len() != 4 || !last4.chars().all(fn(c) => c.is_digit()) {
+                return Err("card last4 must be 4 digits")
+            }
+            if !["visa", "mastercard", "amex"].contains(network) {
+                return Err("unknown card network `${network}`")
+            }
+            Ok(())
+        },
+        PaymentMethod.BankTransfer(iban) => {
+            if !valid_iban(iban) {
+                return Err("invalid IBAN")
+            }
+            Ok(())
+        },
+    }
+}
+
+/// Decodes and validates a method from JSON such as
+/// {"method": "card", "last4": "4242", "network": "visa"}.
+/// The error is "invalid JSON: ..." when the text isn't such an object, else the `validate` message.
+pub fn decode_method(text: String) -> Result[PaymentMethod, String] {
+    let method: PaymentMethod = json.decode(text: text, tag: "method")
+        .map_err(fn(e) => "invalid JSON: ${e}")?
+    validate(method)?
+    Ok(method)
+}
+
+/// Encodes a method as compact JSON in the form `decode_method` reads.
+pub fn encode_method(method: PaymentMethod) -> String {
+    json.encode(value: method, tag: "method")
+}
+
+fn valid_iban(iban: String) -> Bool {
+    let cs = iban.chars()
+    if cs.len() < 15 || cs.len() > 34 {
+        return false
+    }
+    if !(is_upper(cs[0]) && is_upper(cs[1]) && cs[2].is_digit() && cs[3].is_digit()) {
+        return false
+    }
+    cs.all(fn(c) => is_upper(c) || c.is_digit())
+}
+
+fn is_upper(c: Char) -> Bool {
+    c >= 'A' && c <= 'Z'
+}

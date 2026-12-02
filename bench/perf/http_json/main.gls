@@ -1,0 +1,122 @@
+// JSON HTTP handler throughput over loopback: one process runs an HTTP server whose handler
+// decodes a JSON order and answers with a JSON summary, and 8 client tasks that POST N orders
+// to it in total (a fresh connection per request, as std.http's client always uses).
+use std.http
+use std.json
+use std.time
+
+const PORT: Int = 18431
+const CLIENTS: Int = 8
+
+struct Item {
+    sku: String,
+    qty: Int,
+    unit_price: Float,
+}
+
+struct Order {
+    id: Int,
+    customer_id: Int,
+    items: List[Item],
+}
+
+struct Summary {
+    id: Int,
+    items: Int,
+    total_cents: Int,
+}
+
+fn handle(req: http.Request) -> http.Response {
+    if req.method != "POST" || req.path != "/orders" {
+        return http.Response { status: 404, body: "not found" }
+    }
+    let decoded: Result[Order, json.JsonError] = json.decode(req.body)
+    match decoded {
+        Ok(order) => {
+            let summary = Summary {
+                id: order.id,
+                items: order.items.fold(0, fn(n, item) => n + item.qty),
+                total_cents: order.items.fold(
+                    0,
+                    fn(sum, item) => sum + item.qty * (item.unit_price * 100.0).round().to_int(),
+                ),
+            }
+            http.Response {
+                status: 200,
+                headers: ["content-type": "application/json"],
+                body: json.encode(summary),
+            }
+        },
+        Err(e) => http.Response { status: 400, body: "${e}" },
+    }
+}
+
+/// The order a client sends as request number i.
+fn make_order(i: Int) -> Order {
+    let items = (0..1 + i % 4).to_list()
+        .map(
+            fn(j) => Item {
+                sku: "SKU-${(i * 7 + j) % 500}",
+                qty: 1 + (i + j) % 5,
+                unit_price: ((i * 13 + j * 7) % 10000 + 99).to_float() / 100.0,
+            },
+        )
+    Order { id: i, customer_id: i % 1000, items: items }
+}
+
+/// Sends requests worker, worker + CLIENTS, ... below n; returns (items, total_cents).
+fn client(worker: Int, n: Int) -> Result[(Int, Int), String] uses net {
+    var items = 0
+    var cents = 0
+    var i = worker
+    while i < n {
+        let resp = http.post(
+            url: "http://127.0.0.1:${PORT}/orders",
+            body: json.encode(make_order(i)),
+            headers: ["content-type": "application/json"],
+        )
+            .map_err(fn(e) => "${e}")?
+        if resp.status != 200 {
+            return Err("request ${i}: status ${resp.status}: ${resp.body}")
+        }
+        let summary: Summary = json.decode(resp.body).map_err(fn(e) => "${e}")?
+        if summary.id != i {
+            return Err("request ${i}: answer for ${summary.id}")
+        }
+        items += summary.items
+        cents += summary.total_cents
+        i += CLIENTS
+    }
+    Ok((items, cents))
+}
+
+/// Waits until the server answers (it starts in another task).
+fn wait_for_server() -> Result[(), String] uses net, clock {
+    for _ in 0..5000 {
+        if http.get("http://127.0.0.1:${PORT}/health").is_ok() {
+            return Ok(())
+        }
+        time.sleep(1)
+    }
+    Err("the server didn't start")
+}
+
+fn main(args: List[String]) -> Result[(), String] uses net, clock, io {
+    let n = args.first().map(fn(a) => a.parse_int().unwrap_or(50000)).unwrap_or(50000)
+    scope {
+        let _ = spawn http.serve(port: PORT, handler: handle)
+        wait_for_server()?
+        let results = (0..CLIENTS).to_list()
+            .par_map(fn(w) => client(worker: w, n: n), max_tasks: CLIENTS)
+        var items = 0
+        var cents = 0
+        for r in results {
+            let (i, c) = r?
+            items += i
+            cents += c
+        }
+        print("${n} requests, ${items} items, ${cents} cents")
+        // Leaving the scope early cancels the server task, which otherwise runs forever.
+        return Ok(())
+    }
+}

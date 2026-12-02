@@ -1,0 +1,62 @@
+use std.fs
+
+/// How many files have one extension, and their total size in bytes.
+pub struct ExtStat {
+    ext: String,
+    files: Int,
+    bytes: Int,
+}
+
+/// Why the directory couldn't be scanned.
+pub enum ScanError {
+    NotADirectory(path: String),
+    Unreadable(path: String),
+}
+
+/// The lowercased text after the last `.` of a file name, or "" if there is none or it comes first.
+fn extension(name: String) -> String {
+    var last = -1
+    for (i, c) in name.chars().enumerate() {
+        if c == '.' {
+            last = i
+        }
+    }
+    if last <= 0 {
+        return ""
+    }
+    name.slice(start: last + 1, end: name.len()).to_lower()
+}
+
+/// Every file below `dir` as (name, path), recursing into subdirectories.
+fn files_below(dir: String) -> Result[List[(String, String)], ScanError] uses fs {
+    let names = fs.list_dir(dir).map_err(fn(_) => ScanError.Unreadable(path: dir))?
+    var out: List[(String, String)] = []
+    for name in names {
+        let path = "${dir}/${name}"
+        if fs.is_dir(path) {
+            out = out + files_below(path)?
+        } else {
+            out.push((name, path))
+        }
+    }
+    Ok(out)
+}
+
+/// Statistics per extension for every file below `dir`, largest total first.
+pub fn extension_stats(dir: String) -> Result[List[ExtStat], ScanError] uses fs {
+    if !fs.is_dir(dir) {
+        return Err(ScanError.NotADirectory(path: dir))
+    }
+    var stats: Map[String, ExtStat] = [:]
+    for (name, path) in files_below(dir)? {
+        let size = fs.read_bytes(path).map_err(fn(_) => ScanError.Unreadable(path: path))?.len()
+        let ext = extension(name)
+        if stats.contains_key(ext) {
+            stats[ext].files += 1
+            stats[ext].bytes += size
+        } else {
+            stats[ext] = ExtStat { ext, files: 1, bytes: size }
+        }
+    }
+    Ok(stats.values().sorted_by(fn(s) => (-s.bytes, s.ext)))
+}

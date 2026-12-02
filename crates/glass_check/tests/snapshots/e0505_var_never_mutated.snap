@@ -1,0 +1,62 @@
+--- source
+fn double(x: Int) -> Int {
+    var y = x * 2
+    y
+}
+--- diagnostics
+[
+  {
+    "code": "E0505",
+    "explain": "glass explain E0505",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "let",
+            "span": {
+              "end": {
+                "col": 8,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "declare it with `let`"
+      }
+    ],
+    "labels": [],
+    "message": "`y` is declared with `var` but never changed",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    var y = x * 2",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0505]: `y` is declared with `var` but never changed
+ --> case.gls:2:9
+  |
+2 |     var y = x * 2
+  |         ^
+  |
+  = fix: declare it with `let`
+--- after certain fixes
+fn double(x: Int) -> Int {
+    let y = x * 2
+    y
+}

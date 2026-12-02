@@ -1,0 +1,6 @@
+__pycache__/
+*.so
+*.dylib
+*.wasm
+build/
+node_modules/

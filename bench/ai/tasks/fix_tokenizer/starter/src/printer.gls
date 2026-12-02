@@ -1,0 +1,25 @@
+use lexer.{Token}
+
+/// Writes tokens back as source text, separated by single spaces.
+pub fn render(tokens: List[Token]) -> String {
+    tokens.map(fn(t) => render_token(t)).join(" ")
+}
+
+/// One token as source text. Strings are quoted, with `\`, `"`, newline and tab escaped.
+pub fn render_token(token: Token) -> String {
+    match token {
+        Token.Number(text) => text,
+        Token.Ident(name) => name,
+        Token.Str(value) => "\"${escape(value)}\"",
+        Token.Op(symbol) => symbol,
+        Token.LParen => "(",
+        Token.RParen => ")",
+    }
+}
+
+fn escape(value: String) -> String {
+    value.replace(old: "\\", new: "\\\\")
+        .replace(old: "\"", new: "\\\"")
+        .replace(old: "\n", new: "\\n")
+        .replace(old: "\t", new: "\\t")
+}

@@ -1,0 +1,6 @@
+fn main() uses io {
+    let s = "héllo"
+    print(s.slice(start: 1, end: 3))
+    print([1, 2, 3].slice(start: 1, end: 2))
+    print(s.slice(start: 2, end: 9))
+}

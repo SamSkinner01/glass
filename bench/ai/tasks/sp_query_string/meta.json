@@ -1,0 +1,10 @@
+{
+  "id": "sp_query_string",
+  "category": "string_parsing",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Parse and encode URL query strings: '+', %XX bytes decoded as UTF-8, positioned errors, round-trip property."
+}

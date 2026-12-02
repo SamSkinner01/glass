@@ -1,0 +1,68 @@
+/// The state of a traffic light.
+pub enum Light {
+    Red(left: Int),
+    Green(left: Int),
+    Yellow(left: Int),
+}
+
+/// What can happen to a light.
+pub enum Event {
+    Tick,
+    Emergency,
+}
+
+const RED_SECONDS: Int = 30
+const GREEN_SECONDS: Int = 25
+const YELLOW_SECONDS: Int = 5
+
+/// The light's next state after `event`.
+pub fn step(light: Light, event: Event) -> Light {
+    match event {
+        Event.Emergency => Light.Red(left: RED_SECONDS),
+        Event.Tick => match light {
+            Light.Red(left) if left > 1 => Light.Red(left: left - 1),
+            Light.Red(..) => Light.Green(left: GREEN_SECONDS),
+            Light.Green(left) if left > 1 => Light.Green(left: left - 1),
+            Light.Green(..) => Light.Yellow(left: YELLOW_SECONDS),
+            Light.Yellow(left) if left > 1 => Light.Yellow(left: left - 1),
+            Light.Yellow(..) => Light.Red(left: RED_SECONDS),
+        },
+    }
+}
+
+/// Runs `ticks` ticks from red and returns how many seconds were green.
+pub fn green_time(ticks: Int) -> Int
+    requires ticks >= 0
+    ensures result >= 0, result <= ticks
+{
+    var light = Light.Red(left: RED_SECONDS)
+    var green = 0
+    var i = 0
+    while i < ticks {
+        match light {
+            Light.Green(..) => {
+                green += 1
+            },
+            Light.Red(..) | Light.Yellow(..) => {},
+        }
+        light = step(light, Event.Tick)
+        i += 1
+    }
+    green
+}
+
+fn main() uses io {
+    // One full cycle is 60 seconds.
+    print("green for ${green_time(60)} of 60 seconds")
+}
+
+test "an emergency always turns the light red" {
+    let lights = [Light.Green(left: 3), Light.Yellow(left: 1)]
+    for l in lights {
+        assert(step(l, Event.Emergency) == Light.Red(left: RED_SECONDS))
+    }
+}
+
+test "green never exceeds the elapsed time" for ticks: Int in 0..=500 {
+    assert(green_time(ticks) <= ticks)
+}

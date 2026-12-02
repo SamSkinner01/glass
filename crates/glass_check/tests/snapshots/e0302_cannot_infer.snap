@@ -1,0 +1,65 @@
+--- source
+fn empty() -> Int {
+    let xs = []
+    0
+}
+--- diagnostics
+[
+  {
+    "code": "E0302",
+    "explain": "glass explain E0302",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": ": TYPE",
+            "span": {
+              "end": {
+                "col": 11,
+                "line": 2
+              },
+              "start": {
+                "col": 11,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "annotate the binding"
+      }
+    ],
+    "labels": [],
+    "message": "can't infer the type of `xs`",
+    "notes": [
+      "annotate the binding, for example `let xs: List[Int] = []`"
+    ],
+    "severity": "error",
+    "snippet": "    let xs = []",
+    "span": {
+      "end": {
+        "col": 11,
+        "line": 2
+      },
+      "start": {
+        "col": 9,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0302]: can't infer the type of `xs`
+ --> case.gls:2:9
+  |
+2 |     let xs = []
+  |         ^^
+  |
+  = note: annotate the binding, for example `let xs: List[Int] = []`
+  = maybe: annotate the binding: `: TYPE`
+--- after certain fixes
+fn empty() -> Int {
+    let xs = []
+    0
+}

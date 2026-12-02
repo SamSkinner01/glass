@@ -1,0 +1,253 @@
+{
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-7",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 2
+          },
+          {
+            "sku": "B-9",
+            "quantity": 1
+          }
+        ],
+        "giftNote": null
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 201,
+      "json": {
+        "orderId": "o-1001",
+        "status": "pending",
+        "totalCents": 4200,
+        "createdAt": "2026-12-01T09:30:00Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-7",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 2
+          },
+          {
+            "sku": "B-9",
+            "quantity": 1
+          }
+        ]
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 201,
+      "json": {
+        "orderId": "o-1001",
+        "status": "pending",
+        "totalCents": 4200,
+        "createdAt": "2026-12-01T09:30:00Z"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-8",
+        "lines": [
+          {
+            "sku": "GIFT-BOX",
+            "quantity": 1
+          }
+        ],
+        "giftNote": "Happy birthday, Ada!"
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 201,
+      "json": {
+        "orderId": "o-1002",
+        "status": "paid",
+        "totalCents": 1999
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-9",
+        "lines": [],
+        "giftNote": null
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 422,
+      "json": {
+        "error": "an order needs at least one line"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-9",
+        "lines": []
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 422,
+      "json": {
+        "error": "an order needs at least one line"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-7",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 0
+          }
+        ],
+        "giftNote": null
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 422,
+      "json": {
+        "error": "quantity must be positive",
+        "field": "lines[0].quantity"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-7",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 0
+          }
+        ]
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 422,
+      "json": {
+        "error": "quantity must be positive",
+        "field": "lines[0].quantity"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-500",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 1
+          }
+        ],
+        "giftNote": null
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 500,
+      "json": {
+        "error": "database unavailable"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-500",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 1
+          }
+        ]
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 500,
+      "json": {
+        "error": "database unavailable"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-garbled",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 1
+          }
+        ],
+        "giftNote": null
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 201,
+      "text": "{\"orderId\": \"o-"
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_json": {
+        "customerId": "c-garbled",
+        "lines": [
+          {
+            "sku": "A-1",
+            "quantity": 1
+          }
+        ]
+      },
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 201,
+      "text": "{\"orderId\": \"o-"
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "match_headers": {
+        "Authorization": "Bearer good-token"
+      },
+      "status": 400,
+      "json": {
+        "error": "the request body isn't an order this test expects"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "status": 401,
+      "json": {
+        "error": "missing or invalid token"
+      }
+    }
+  ]
+}

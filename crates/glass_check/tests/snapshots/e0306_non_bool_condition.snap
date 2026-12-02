@@ -1,0 +1,71 @@
+--- source
+fn first(xs: List[Int]) -> Int {
+    if xs {
+        xs[0]
+    } else {
+        0
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0306",
+    "explain": "glass explain E0306",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "!xs.is_empty()",
+            "span": {
+              "end": {
+                "col": 10,
+                "line": 2
+              },
+              "start": {
+                "col": 8,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `!xs.is_empty()`"
+      }
+    ],
+    "labels": [],
+    "message": "conditions must be Bool, found `List[Int]`",
+    "notes": [
+      "Glass has no truthiness"
+    ],
+    "severity": "error",
+    "snippet": "    if xs {",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 2
+      },
+      "start": {
+        "col": 8,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0306]: conditions must be Bool, found `List[Int]`
+ --> case.gls:2:8
+  |
+2 |     if xs {
+  |        ^^
+  |
+  = note: Glass has no truthiness
+  = maybe: write `!xs.is_empty()`
+--- after certain fixes
+fn first(xs: List[Int]) -> Int {
+    if xs {
+        xs[0]
+    } else {
+        0
+    }
+}

@@ -1,0 +1,73 @@
+--- source
+struct User {
+    name: String,
+    email: String,
+}
+
+fn contact(u: User) -> String {
+    u.mail
+}
+--- diagnostics
+[
+  {
+    "code": "E0102",
+    "explain": "glass explain E0102",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "email",
+            "span": {
+              "end": {
+                "col": 11,
+                "line": 7
+              },
+              "start": {
+                "col": 7,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "use `email`"
+      }
+    ],
+    "labels": [],
+    "message": "`User` has no field `mail`: did you mean `email`?",
+    "notes": [
+      "fields: name, email"
+    ],
+    "severity": "error",
+    "snippet": "    u.mail",
+    "span": {
+      "end": {
+        "col": 11,
+        "line": 7
+      },
+      "start": {
+        "col": 7,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0102]: `User` has no field `mail`: did you mean `email`?
+ --> case.gls:7:7
+  |
+7 |     u.mail
+  |       ^^^^
+  |
+  = note: fields: name, email
+  = maybe: use `email`
+--- after certain fixes
+struct User {
+    name: String,
+    email: String,
+}
+
+fn contact(u: User) -> String {
+    u.mail
+}

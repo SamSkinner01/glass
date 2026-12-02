@@ -1,0 +1,71 @@
+--- source
+fn first[T](xs: List[T]) -> Option[T] {
+    xs.get(0)
+}
+
+fn head() -> Option[Int] {
+    first[Int]([1, 2])
+}
+--- diagnostics
+[
+  {
+    "code": "E0208",
+    "explain": "glass explain E0208",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 6
+              },
+              "start": {
+                "col": 10,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "remove the type arguments"
+      }
+    ],
+    "labels": [],
+    "message": "Glass never takes type arguments at a call site",
+    "notes": [
+      "they are inferred; if inference needs help, annotate the `let` binding: `let xs: List[Int] = ...`"
+    ],
+    "severity": "error",
+    "snippet": "    first[Int]([1, 2])",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 6
+      },
+      "start": {
+        "col": 10,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0208]: Glass never takes type arguments at a call site
+ --> case.gls:6:10
+  |
+6 |     first[Int]([1, 2])
+  |          ^^^^^
+  |
+  = note: they are inferred; if inference needs help, annotate the `let` binding: `let xs: List[Int] = ...`
+  = fix: remove the type arguments
+--- after certain fixes
+fn first[T](xs: List[T]) -> Option[T] {
+    xs.get(0)
+}
+
+fn head() -> Option[Int] {
+    first([1, 2])
+}

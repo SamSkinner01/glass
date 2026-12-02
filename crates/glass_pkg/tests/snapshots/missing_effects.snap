@@ -1,0 +1,73 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8" }
+--- human
+error[E0901]: git dependency `textkit` has no `effects` limit
+ --> glass.toml:6:1
+  |
+6 | textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8" }
+  | ^^^^^^^
+  |
+  = note: `effects` lists what the dependency's own code may do; it's required for git dependencies
+  = note: `effects = []` is the strictest: the dependency must be pure
+  = note: `glass add https://github.com/example/textkit@9fceb02d0ae598e95dc970b74767f19372d61af8` computes the effects the dependency uses
+  = maybe: add the strictest limit, `effects = []`
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": ", effects = []",
+            "span": {
+              "end": {
+                "col": 105,
+                "line": 6
+              },
+              "start": {
+                "col": 105,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "add the strictest limit, `effects = []`"
+      }
+    ],
+    "labels": [],
+    "message": "git dependency `textkit` has no `effects` limit",
+    "notes": [
+      "`effects` lists what the dependency's own code may do; it's required for git dependencies",
+      "`effects = []` is the strictest: the dependency must be pure",
+      "`glass add https://github.com/example/textkit@9fceb02d0ae598e95dc970b74767f19372d61af8` computes the effects the dependency uses"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { git = \"https://github.com/example/textkit\", rev = \"9fceb02d0ae598e95dc970b74767f19372d61af8\" }",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 6
+      },
+      "start": {
+        "col": 1,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8" }

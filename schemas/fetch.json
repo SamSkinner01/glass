@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/fetch.json",
+  "title": "glass fetch --json",
+  "description": "One JSON document, or diagnostics (one per line) when fetching fails.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "packages",
+        "lock_changed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "git",
+              "rev",
+              "hash",
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "git": {
+                "type": "string"
+              },
+              "rev": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^sha256-[0-9a-f]{64}$"
+              },
+              "status": {
+                "enum": [
+                  "cached",
+                  "downloaded",
+                  "repaired"
+                ]
+              }
+            }
+          }
+        },
+        "lock_changed": {
+          "type": "boolean"
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    }
+  ]
+}

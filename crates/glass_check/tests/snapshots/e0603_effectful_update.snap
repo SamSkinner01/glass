@@ -1,0 +1,52 @@
+--- source
+use std.sync
+
+fn bump(counter: sync.Atom[Int]) uses state, io {
+    counter.update(fn(n) => {
+        print("bump")
+        n + 1
+    })
+}
+--- diagnostics
+[
+  {
+    "code": "E0603",
+    "explain": "glass explain E0603",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`Atom.update` needs a pure function, but this one uses io",
+    "notes": [
+      "the update runs while the Atom is locked, so it can't perform effects; do the I/O before or after"
+    ],
+    "severity": "error",
+    "snippet": "    counter.update(fn(n) => {",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 7
+      },
+      "start": {
+        "col": 20,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0603]: `Atom.update` needs a pure function, but this one uses io
+ --> case.gls:4:20
+  |
+4 |     counter.update(fn(n) => {
+  |                    ^^^^^^^^^^
+  |
+  = note: the update runs while the Atom is locked, so it can't perform effects; do the I/O before or after
+--- after certain fixes
+use std.sync
+
+fn bump(counter: sync.Atom[Int]) uses state, io {
+    counter.update(fn(n) => {
+        print("bump")
+        n + 1
+    })
+}

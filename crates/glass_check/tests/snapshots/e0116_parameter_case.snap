@@ -1,0 +1,94 @@
+--- source
+fn resize(imageWidth: Int, scale: Int = 2) -> Int {
+    imageWidth * scale
+}
+
+fn thumb() -> Int {
+    resize(imageWidth: 64)
+}
+--- diagnostics
+[
+  {
+    "code": "E0116",
+    "explain": "glass explain E0116",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "image_width",
+            "span": {
+              "end": {
+                "col": 21,
+                "line": 1
+              },
+              "start": {
+                "col": 11,
+                "line": 1
+              }
+            }
+          },
+          {
+            "replacement": "image_width",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          },
+          {
+            "replacement": "image_width",
+            "span": {
+              "end": {
+                "col": 22,
+                "line": 6
+              },
+              "start": {
+                "col": 12,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "rename to `image_width`"
+      }
+    ],
+    "labels": [],
+    "message": "parameter names are snake_case: `imageWidth` should be `image_width`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn resize(imageWidth: Int, scale: Int = 2) -> Int {",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 1
+      },
+      "start": {
+        "col": 11,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0116]: parameter names are snake_case: `imageWidth` should be `image_width`
+ --> case.gls:1:11
+  |
+1 | fn resize(imageWidth: Int, scale: Int = 2) -> Int {
+  |           ^^^^^^^^^^
+  |
+  = fix: rename to `image_width`
+--- after certain fixes
+fn resize(image_width: Int, scale: Int = 2) -> Int {
+    image_width * scale
+}
+
+fn thumb() -> Int {
+    resize(image_width: 64)
+}

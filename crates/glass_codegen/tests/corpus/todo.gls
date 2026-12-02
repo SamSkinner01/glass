@@ -1,0 +1,9 @@
+fn later(n: Int) -> Int {
+    if n > 2 { todo("big numbers") }
+    n
+}
+
+fn main() uses io {
+    print(later(1))
+    print(later(5))
+}

@@ -1,0 +1,54 @@
+--- source
+/* Adds one. */
+fn inc(x: Int) -> Int {
+    x + 1
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "// Adds one.",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 1
+              },
+              "start": {
+                "col": 1,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "use `//` comments"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no block comments; use `//` on each line",
+    "notes": [],
+    "severity": "error",
+    "snippet": "/* Adds one. */",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 1
+      },
+      "start": {
+        "col": 1,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+// Adds one.
+fn inc(x: Int) -> Int {
+    x + 1
+}

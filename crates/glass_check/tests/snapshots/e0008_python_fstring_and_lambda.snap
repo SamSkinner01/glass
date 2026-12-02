@@ -1,0 +1,169 @@
+--- source
+fn main() uses io {
+    let name = "Ada"
+    print(f"hello {name}")
+    let xs = [1, 2, 3].map(lambda x: x + 1)
+    print("${xs}")
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 3
+              },
+              "start": {
+                "col": 11,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "remove the `f`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass strings need no `f` prefix: every string interpolates `${...}`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    print(f\"hello {name}\")",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 3
+      },
+      "start": {
+        "col": 11,
+        "line": 3
+      }
+    }
+  },
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "${name}",
+            "span": {
+              "end": {
+                "col": 25,
+                "line": 3
+              },
+              "start": {
+                "col": 19,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "write `${name}`"
+      }
+    ],
+    "labels": [],
+    "message": "`{name}` prints literally; interpolation in Glass is `${name}`",
+    "notes": [
+      "`name` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the braces, escape the first one: `\\{name}`"
+    ],
+    "severity": "error",
+    "snippet": "    print(f\"hello {name}\")",
+    "span": {
+      "end": {
+        "col": 25,
+        "line": 3
+      },
+      "start": {
+        "col": 19,
+        "line": 3
+      }
+    }
+  },
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "fn(x) =>",
+            "span": {
+              "end": {
+                "col": 37,
+                "line": 4
+              },
+              "start": {
+                "col": 28,
+                "line": 4
+              }
+            }
+          }
+        ],
+        "title": "rewrite as `fn(...) =>`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass lambdas are written `fn(x) => e`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    let xs = [1, 2, 3].map(lambda x: x + 1)",
+    "span": {
+      "end": {
+        "col": 37,
+        "line": 4
+      },
+      "start": {
+        "col": 28,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0008]: Glass strings need no `f` prefix: every string interpolates `${...}`
+ --> case.gls:3:11
+  |
+3 |     print(f"hello {name}")
+  |           ^
+  |
+  = fix: remove the `f`
+
+error[E0007]: `{name}` prints literally; interpolation in Glass is `${name}`
+ --> case.gls:3:19
+  |
+3 |     print(f"hello {name}")
+  |                   ^^^^^^
+  |
+  = note: `name` is a variable in scope, so this is almost certainly meant to interpolate
+  = note: to print the braces, escape the first one: `\{name}`
+  = fix: write `${name}`
+
+error[E0008]: Glass lambdas are written `fn(x) => e`
+ --> case.gls:4:28
+  |
+4 |     let xs = [1, 2, 3].map(lambda x: x + 1)
+  |                            ^^^^^^^^^
+  |
+  = fix: rewrite as `fn(...) =>`: `fn(x) =>`
+--- after certain fixes
+fn main() uses io {
+    let name = "Ada"
+    print("hello ${name}")
+    let xs = [1, 2, 3].map(fn(x) => x + 1)
+    print("${xs}")
+}

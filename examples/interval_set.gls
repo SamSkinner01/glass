@@ -1,0 +1,178 @@
+// A small library: a set of integers stored as merged intervals, checked by its
+// invariants and contracts and tested against a simple model with property tests.
+
+/// The integers from `start` up to, but not including, `end`.
+pub struct Interval
+    requires start < end
+{
+    start: Int,
+    end: Int,
+}
+
+/// A set of integers, stored as sorted intervals with gaps between them. Two intervals
+/// that overlap or touch are always merged, so equal sets have equal representations.
+pub struct IntervalSet
+    requires is_normalized(ranges)
+{
+    ranges: List[Interval],
+}
+
+/// Whether `ranges` are sorted and separated by at least one missing integer.
+fn is_normalized(ranges: List[Interval]) -> Bool {
+    var i = 1
+    while i < ranges.len() {
+        if ranges[i - 1].end >= ranges[i].start {
+            return false
+        }
+        i += 1
+    }
+    true
+}
+
+impl IntervalSet {
+    /// The set with no integers.
+    pub fn empty() -> Self {
+        IntervalSet { ranges: [] }
+    }
+
+    /// Adds every integer in `iv`, merging it with the intervals it overlaps or touches.
+    pub fn insert(var self, iv: Interval)
+        ensures self.contains(iv.start),
+            self.contains(iv.end - 1),
+            self.ranges.len() <= old(self.ranges.len()) + 1
+    {
+        var merged = iv
+        var out: List[Interval] = []
+        var placed = false
+        for r in self.ranges {
+            if r.end < merged.start {
+                out.push(r)
+            } else if merged.end < r.start {
+                if !placed {
+                    out.push(merged)
+                    placed = true
+                }
+                out.push(r)
+            } else {
+                merged = Interval { start: merged.start.min(r.start), end: merged.end.max(r.end) }
+            }
+        }
+        if !placed {
+            out.push(merged)
+        }
+        self.ranges = out
+    }
+
+    /// Whether `x` is in the set. A binary search: O(log n) in the number of intervals.
+    pub fn contains(self, x: Int) -> Bool {
+        var lo = 0
+        var hi = self.ranges.len()
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            let r = self.ranges[mid]
+            if x < r.start {
+                hi = mid
+            } else if x >= r.end {
+                lo = mid + 1
+            } else {
+                return true
+            }
+        }
+        false
+    }
+
+    /// The integers in either set.
+    pub fn union(self, other: IntervalSet) -> IntervalSet {
+        var merged = self
+        for r in other.ranges {
+            merged.insert(r)
+        }
+        merged
+    }
+
+    /// The intervals in Glass range syntax, end excluded: "1..4, 5..10".
+    pub fn describe(self) -> String {
+        self.ranges.map(fn(r) => "${r.start}..${r.end}").join(", ")
+    }
+
+    /// How many integers the set holds. Overflow panics for sets wider than `Int.MAX`.
+    pub fn size(self) -> Int
+        ensures result >= 0
+    {
+        self.ranges.map(fn(r) => r.end - r.start).sum()
+    }
+}
+
+/// Builds a set from `[start, end)` pairs, skipping empty or backward pairs.
+pub fn from_pairs(pairs: List[(Int, Int)]) -> IntervalSet {
+    var set = IntervalSet.empty()
+    for (start, end) in pairs {
+        if start < end {
+            set.insert(Interval { start, end })
+        }
+    }
+    set
+}
+
+fn main() uses io {
+    // Meeting-room bookings, in minutes after 09:00.
+    let monday = from_pairs([(0, 30), (60, 90), (25, 45), (90, 120)])
+    let tuesday = from_pairs([(45, 60), (200, 230)])
+    let both = monday.union(tuesday)
+    print("monday:  ${monday.describe()}")
+    print("tuesday: ${tuesday.describe()}")
+    print("either:  ${both.describe()}")
+    print("minutes booked on either day: ${both.size()}")
+    print("is minute 50 booked? ${both.contains(50)}")
+}
+
+// Property tests check the set against a simple model: a point is in the set exactly when
+// some input pair covers it. Points are folded into -40..40, so intervals overlap often.
+
+/// Turns two generated numbers into a short pair in -40..40.
+fn small_pair(a: Int, b: Int) -> (Int, Int) {
+    let start = a % 40
+    (start, start + (b % 6).abs())
+}
+
+/// Whether some pair in `pairs` covers `x`: the slow, obviously right answer.
+fn model_contains(pairs: List[(Int, Int)], x: Int) -> Bool {
+    pairs.any(fn(p) => p.0 <= x && x < p.1)
+}
+
+test "merges overlapping and touching intervals" {
+    let set = from_pairs([(5, 8), (1, 3), (3, 4), (7, 10), (12, 13)])
+    assert(set.describe() == "1..4, 5..10, 12..13")
+    assert(set.ranges[0] == Interval { start: 1, end: 4 })
+    assert(set.size() == 9)
+    assert(!set.contains(4) && set.contains(9) && !set.contains(10))
+}
+
+test "an inserted interval is contained, ends included and excluded" for iv: Interval {
+    var set = IntervalSet.empty()
+    set.insert(iv)
+    assert(set.contains(iv.start) && set.contains(iv.end - 1) && !set.contains(iv.end))
+}
+
+test "contains agrees with the model" for xs: List[Int], ys: List[Int], x: Int in -50..50 {
+    let pairs = xs.zip(ys).map(fn(p) => small_pair(a: p.0, b: p.1))
+    assert(from_pairs(pairs).contains(x) == model_contains(pairs, x))
+}
+
+test "insertion order doesn't matter" for xs: List[Int], ys: List[Int] {
+    let pairs = xs.zip(ys).map(fn(p) => small_pair(a: p.0, b: p.1))
+    assert(from_pairs(pairs) == from_pairs(pairs.reversed()))
+}
+
+test "union holds exactly the points of either set" for a: List[Int], b: List[Int], x: Int in -50..50 {
+    let left = from_pairs(a.zip(b).map(fn(p) => small_pair(a: p.0, b: p.1)))
+    let right = from_pairs(b.zip(a).map(fn(p) => small_pair(a: p.0, b: p.1)))
+    let both = left.union(right)
+    assert(both.contains(x) == (left.contains(x) || right.contains(x)))
+    assert(both == right.union(left))
+}
+
+test "size counts the points" for xs: List[Int], ys: List[Int] {
+    let set = from_pairs(xs.zip(ys).map(fn(p) => small_pair(a: p.0, b: p.1)))
+    assert(set.size() == (-50..50).to_list().filter(fn(x) => set.contains(x)).len())
+}

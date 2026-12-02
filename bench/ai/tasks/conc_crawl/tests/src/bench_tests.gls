@@ -1,0 +1,119 @@
+use std.env
+use std.http
+use std.json
+use solution.{CrawlError, CrawlResult, Visited, crawl}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+/// One group's counters from the mock server's /__stats.
+struct GroupStats {
+    requests: Int,
+    max_in_flight: Int,
+}
+
+/// The mock server's counters for one site.
+fn stats_for(site: String) -> GroupStats uses env, net {
+    let resp = http.get("${base_url()}/__stats").expect("the mock server answers /__stats")
+    let stats: Map[String, GroupStats] = json.decode(resp.body).expect("/__stats returns JSON")
+    stats.get(site).unwrap_or(GroupStats { requests: 0, max_in_flight: 0 })
+}
+
+fn visited(id: String, title: String, depth: Int) -> Visited {
+    Visited { id, title, depth }
+}
+
+test "crawls level by level, each level sorted by id" {
+    let got = crawl(base_url: base_url(), site: "tree", start: "home", max_parallel: 2)
+    let expected = CrawlResult {
+        pages: [
+            visited(id: "home", title: "Home", depth: 0),
+            visited(id: "about", title: "About us", depth: 1),
+            visited(id: "blog", title: "Blog", depth: 1),
+            visited(id: "post-1", title: "First post", depth: 2),
+            visited(id: "post-2", title: "Second post", depth: 2),
+            visited(id: "team", title: "The team", depth: 2),
+        ],
+        broken: ["missing"],
+    }
+    assert(got == Ok(expected))
+    let stats = stats_for("tree")
+    assert(stats.requests == 7)
+    assert(stats.max_in_flight <= 2)
+}
+
+test "a single page" {
+    let got = crawl(base_url: base_url(), site: "solo", start: "only", max_parallel: 3)
+    assert(
+        got == Ok(CrawlResult { pages: [visited(id: "only", title: "Only page", depth: 0)], broken: [] }),
+    )
+}
+
+test "a missing start page is broken, not an error" {
+    let got = crawl(base_url: base_url(), site: "ghost", start: "nowhere", max_parallel: 3)
+    assert(got == Ok(CrawlResult { pages: [], broken: ["nowhere"] }))
+    assert(stats_for("ghost").requests == 1)
+}
+
+test "a wide level respects max_parallel and fetches each page once" {
+    let got = crawl(base_url: base_url(), site: "wide", start: "hub", max_parallel: 3)
+    var expected = [visited(id: "hub", title: "Hub", depth: 0)]
+    for i in 1..=12 {
+        let n = "${i}".pad_left(2, fill: '0')
+        expected.push(visited(id: "leaf-${n}", title: "Leaf ${n}", depth: 1))
+    }
+    assert(got == Ok(CrawlResult { pages: expected, broken: ["gone"] }))
+    let stats = stats_for("wide")
+    assert(stats.requests == 14)
+    assert(stats.max_in_flight <= 3)
+}
+
+test "a cycle ends the crawl" {
+    let got = crawl(base_url: base_url(), site: "deep", start: "a", max_parallel: 4)
+    let expected = [
+        visited(id: "a", title: "A", depth: 0),
+        visited(id: "b", title: "B", depth: 1),
+        visited(id: "c", title: "C", depth: 2),
+        visited(id: "d", title: "D", depth: 3),
+    ]
+    assert(got == Ok(CrawlResult { pages: expected, broken: [] }))
+    assert(stats_for("deep").requests == 4)
+}
+
+test "duplicate links are fetched once" {
+    let got = crawl(base_url: base_url(), site: "dupes", start: "x", max_parallel: 1)
+    let expected = [
+        visited(id: "x", title: "X", depth: 0),
+        visited(id: "y", title: "Y", depth: 1),
+        visited(id: "z", title: "Z", depth: 1),
+    ]
+    assert(got == Ok(CrawlResult { pages: expected, broken: [] }))
+    let stats = stats_for("dupes")
+    assert(stats.requests == 3)
+    assert(stats.max_in_flight == 1)
+}
+
+test "the failing page with the smallest id is reported" {
+    let got = crawl(base_url: base_url(), site: "flaky", start: "home", max_parallel: 3)
+    assert(got == Err(CrawlError.Status(id: "b", code: 500)))
+}
+
+/// The page id of a BadJson error, if that's what the crawl returned.
+fn bad_json_id(got: Result[CrawlResult, CrawlError]) -> Option[String] {
+    match got {
+        Ok(_) => None,
+        Err(e) => match e {
+            CrawlError.BadJson(id, ..) => Some(id),
+            CrawlError.Status(..) => None,
+            CrawlError.Network(..) => None,
+        },
+    }
+}
+
+test "a malformed page is BadJson" {
+    let first = crawl(base_url: base_url(), site: "badjson", start: "home", max_parallel: 2)
+    assert(bad_json_id(first) == Some("home"))
+    let later = crawl(base_url: base_url(), site: "badjson2", start: "home", max_parallel: 2)
+    assert(bad_json_id(later) == Some("next"))
+}

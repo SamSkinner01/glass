@@ -1,0 +1,99 @@
+--- source
+fn f(x: Int) -> String {
+    match x {
+        0 -> "zero",
+        _ -> "other",
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "=>",
+            "span": {
+              "end": {
+                "col": 13,
+                "line": 3
+              },
+              "start": {
+                "col": 11,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "write `=>`"
+      }
+    ],
+    "labels": [],
+    "message": "match arms use `=>`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        0 -> \"zero\",",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 3
+      },
+      "start": {
+        "col": 11,
+        "line": 3
+      }
+    }
+  },
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "=>",
+            "span": {
+              "end": {
+                "col": 13,
+                "line": 4
+              },
+              "start": {
+                "col": 11,
+                "line": 4
+              }
+            }
+          }
+        ],
+        "title": "write `=>`"
+      }
+    ],
+    "labels": [],
+    "message": "match arms use `=>`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        _ -> \"other\",",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 4
+      },
+      "start": {
+        "col": 11,
+        "line": 4
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(x: Int) -> String {
+    match x {
+        0 => "zero",
+        _ => "other",
+    }
+}

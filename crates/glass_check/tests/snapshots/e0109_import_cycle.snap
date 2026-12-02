@@ -1,0 +1,48 @@
+--- a.gls
+use b
+
+/// One.
+pub fn one() -> Int {
+    b.two() - 1
+}
+--- b.gls
+use a
+
+/// Two.
+pub fn two() -> Int {
+    a.one() + 1
+}
+--- diagnostics
+[
+  {
+    "code": "E0109",
+    "explain": "glass explain E0109",
+    "file": "a.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "import cycle: a → b → a",
+    "notes": [
+      "move the shared declarations into a module that both can import"
+    ],
+    "severity": "error",
+    "snippet": "use b",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 1
+      },
+      "start": {
+        "col": 5,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0109]: import cycle: a → b → a
+ --> a.gls:1:5
+  |
+1 | use b
+  |     ^
+  |
+  = note: move the shared declarations into a module that both can import

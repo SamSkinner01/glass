@@ -1,0 +1,162 @@
+// Walks a directory tree and reports how much space each file extension takes.
+//   glass run examples/dir_walk.gls --allow fs=.:read -- src
+
+use std.fs
+
+/// One file found by a walk.
+pub struct FileInfo {
+    path: String,
+    size: Int,
+}
+
+/// How many files have one extension, and their total size in bytes.
+pub struct ExtTotal {
+    ext: String,
+    files: Int,
+    bytes: Int,
+}
+
+/// Every file under `dir`, depth first and sorted by name. Hidden entries such as `.git`
+/// are skipped, and so is everything inside them.
+pub fn walk(dir: String) -> Result[List[FileInfo], fs.FsError] uses fs {
+    var found: List[FileInfo] = []
+    for name in fs.list_dir(dir)? {
+        if name.starts_with(".") {
+            continue
+        }
+        let path = "${dir}/${name}"
+        if fs.is_dir(path) {
+            found = found + walk(path)?
+        } else {
+            found.push(FileInfo { path, size: fs.size(path)? })
+        }
+    }
+    Ok(found)
+}
+
+/// The lowercased extension of the file `path` names, or "(none)":
+/// "src/Main.GLS" gives "gls", and "Makefile" and ".bashrc" give "(none)".
+pub fn extension(path: String) -> String {
+    let name = path.split("/").last().expect("split always returns at least one part")
+    let parts = name.split(".")
+    let ext = parts[parts.len() - 1].to_lower()
+    if parts.len() < 2 || (parts.len() == 2 && parts[0].is_empty()) || ext.is_empty() {
+        "(none)"
+    } else {
+        ext
+    }
+}
+
+/// Totals per extension, largest first, then by name.
+pub fn totals_by_extension(files: List[FileInfo]) -> List[ExtTotal]
+    ensures result.map(fn(t) => t.files).sum() == files.len(),
+        result.map(fn(t) => t.bytes).sum() == files.map(fn(f) => f.size).sum()
+{
+    var totals: Map[String, ExtTotal] = [:]
+    for f in files {
+        let ext = extension(f.path)
+        if !totals.contains_key(ext) {
+            totals[ext] = ExtTotal { ext, files: 0, bytes: 0 }
+        }
+        totals[ext].files += 1
+        totals[ext].bytes += f.size
+    }
+    totals.values().sorted_by(fn(t) => (-t.bytes, t.ext))
+}
+
+/// A size for people: "512 B", "1.5 KiB", "3.2 GiB".
+pub fn human_size(bytes: Int) -> String
+    requires bytes >= 0
+{
+    if bytes < 1024 {
+        return "${bytes} B"
+    }
+    let units = ["KiB", "MiB", "GiB", "TiB"]
+    var size = bytes.to_float() / 1024.0
+    var unit = 0
+    while size >= 1024.0 && unit < units.len() - 1 {
+        size = size / 1024.0
+        unit += 1
+    }
+    "${size.to_fixed(1)} ${units[unit]}"
+}
+
+/// One line of the report, in fixed-width columns.
+fn row(label: String, files: String, size: String) -> String {
+    "${label.pad_right(12)} ${files.pad_left(6)} ${size.pad_left(10)}"
+}
+
+/// The report's lines: a header, one line per extension, then the total.
+pub fn report(totals: List[ExtTotal]) -> List[String] {
+    var lines = [row(label: "extension", files: "files", size: "size")]
+    for t in totals {
+        lines.push(row(label: t.ext, files: "${t.files}", size: human_size(t.bytes)))
+    }
+    let files = totals.map(fn(t) => t.files).sum()
+    let bytes = totals.map(fn(t) => t.bytes).sum()
+    lines.push(row(label: "total", files: "${files}", size: human_size(bytes)))
+    lines
+}
+
+fn main(args: List[String]) -> Result[(), String] uses fs, io {
+    let dir = args.get(0).unwrap_or(".")
+    if !fs.is_dir(dir) {
+        return Err("not a directory: ${dir}\nusage: dir_walk [DIR]")
+    }
+    let files = walk(dir).map_err(fn(e) => "can't walk ${dir}: ${e}")?
+    for line in report(totals_by_extension(files)) {
+        print(line)
+    }
+    Ok(())
+}
+
+test "extensions are lowercased; dotfiles and bare names have none" {
+    assert(extension("src/Main.GLS") == "gls")
+    assert(extension("archive.tar.gz") == "gz")
+    assert(extension("Makefile") == "(none)")
+    assert(extension("home/.bashrc") == "(none)")
+    assert(extension("notes.") == "(none)")
+    assert(extension("v1.2/README") == "(none)")
+}
+
+test "walk recurses, sorts and skips hidden entries" {
+    assert(fs.make_dir("tree/src/deep").is_ok())
+    assert(fs.make_dir("tree/.git").is_ok())
+    assert(fs.write_text(path: "tree/README.md", text: "# Hi\n").is_ok())
+    assert(fs.write_text(path: "tree/src/main.gls", text: "fn main() {}\n").is_ok())
+    assert(fs.write_text(path: "tree/src/deep/util.gls", text: "").is_ok())
+    assert(fs.write_text(path: "tree/.git/HEAD", text: "ref: main\n").is_ok())
+    let want = [
+        FileInfo { path: "tree/README.md", size: 5 },
+        FileInfo { path: "tree/src/deep/util.gls", size: 0 },
+        FileInfo { path: "tree/src/main.gls", size: 13 },
+    ]
+    assert(walk("tree") == Ok(want))
+    assert(walk("missing") == Err(fs.FsError.NotFound(path: "missing")))
+}
+
+test "totals are grouped, largest first, ties by name" {
+    let files = [
+        FileInfo { path: "a.gls", size: 10 },
+        FileInfo { path: "b.md", size: 300 },
+        FileInfo { path: "c/d.GLS", size: 5 },
+        FileInfo { path: "LICENSE", size: 15 },
+    ]
+    let got = totals_by_extension(files).map(fn(t) => (t.ext, t.files, t.bytes))
+    assert(got == [("md", 1, 300), ("(none)", 1, 15), ("gls", 2, 15)])
+}
+
+test "human sizes switch units at 1024" {
+    assert(human_size(1023) == "1023 B")
+    assert(human_size(1536) == "1.5 KiB")
+    assert(human_size(3 * 1024 * 1024) == "3.0 MiB")
+    assert(human_size(5 * 1024 * 1024 * 1024 * 1024 * 1024) == "5120.0 TiB")
+}
+
+test "each extension appears once, largest first" for sizes: List[Int], names: List[String] {
+    let files = sizes.zip(names).map(fn(p) => FileInfo { path: p.1, size: (p.0 % 1_000_000).abs() })
+    // The ensures clause of totals_by_extension already checks the file and byte sums.
+    let totals = totals_by_extension(files)
+    assert(totals.map(fn(t) => t.ext).unique().len() == totals.len())
+    assert(totals.map(fn(t) => -t.bytes).is_sorted())
+}

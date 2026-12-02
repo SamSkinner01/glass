@@ -1,0 +1,128 @@
+/// A parsed semantic version.
+pub struct Version {
+    major: Int,
+    minor: Int,
+    patch: Int,
+    pre: List[String],
+    build: List[String],
+}
+
+/// Why a version string couldn't be parsed.
+pub enum SemverError {
+    BadCore(text: String),
+    LeadingZero(text: String),
+    BadIdentifier(text: String),
+}
+
+/// Parses a Semantic Versioning 2.0.0 version such as "1.0.0-rc.1+build.5".
+pub fn parse_version(text: String) -> Result[Version, SemverError] {
+    let chars = text.chars()
+    var cut = 0
+    while cut < chars.len() && chars[cut] != '-' && chars[cut] != '+' {
+        cut += 1
+    }
+    let core = text.slice(start: 0, end: cut)
+    var pre_text: Option[String] = None
+    var build_text: Option[String] = None
+    if cut < chars.len() {
+        let rest = text.slice(start: cut + 1, end: chars.len())
+        if chars[cut] == '-' {
+            match rest.index_of("+") {
+                Some(p) => {
+                    pre_text = Some(rest.slice(start: 0, end: p))
+                    build_text = Some(rest.slice(start: p + 1, end: rest.len()))
+                },
+                None => {
+                    pre_text = Some(rest)
+                },
+            }
+        } else {
+            build_text = Some(rest)
+        }
+    }
+    let parts = core.split(".")
+    if parts.len() != 3 || !parts.all(fn(p) => is_numeric(p)) {
+        return Err(SemverError.BadCore(text: text))
+    }
+    for p in parts {
+        if has_leading_zero(p) {
+            return Err(SemverError.LeadingZero(text: p))
+        }
+    }
+    let pre: List[String] = match pre_text {
+        Some(t) => t.split("."),
+        None => [],
+    }
+    for ident in pre {
+        if !is_identifier(ident) {
+            return Err(SemverError.BadIdentifier(text: ident))
+        }
+        if is_numeric(ident) && has_leading_zero(ident) {
+            return Err(SemverError.LeadingZero(text: ident))
+        }
+    }
+    let build: List[String] = match build_text {
+        Some(t) => t.split("."),
+        None => [],
+    }
+    for ident in build {
+        if !is_identifier(ident) {
+            return Err(SemverError.BadIdentifier(text: ident))
+        }
+    }
+    Ok(
+        Version {
+            major: parts[0].parse_int().expect("the core part is all digits"),
+            minor: parts[1].parse_int().expect("the core part is all digits"),
+            patch: parts[2].parse_int().expect("the core part is all digits"),
+            pre,
+            build,
+        },
+    )
+}
+
+/// -1, 0 or 1 as `a` has lower, equal or higher precedence than `b`. Build metadata is ignored.
+pub fn compare(a: Version, b: Version) -> Int {
+    let ka = precedence_key(a)
+    let kb = precedence_key(b)
+    if ka < kb { -1 } else if kb < ka { 1 } else { 0 }
+}
+
+/// The texts sorted by precedence, lowest first; equal precedence keeps the input order.
+pub fn sort_versions(texts: List[String]) -> Result[List[String], SemverError] {
+    var keyed: List[(String, Version)] = []
+    for t in texts {
+        keyed.push((t, parse_version(t)?))
+    }
+    Ok(keyed.sorted_by(fn(p) => precedence_key(p.1)).map(fn(p) => p.0))
+}
+
+/// A key whose natural order is SemVer precedence.
+fn precedence_key(v: Version) -> (Int, Int, Int, Int, List[(Int, Int, String)]) {
+    let pre = v.pre.map(
+        fn(id) => if is_numeric(id) {
+            (0, id.parse_int().expect("numeric identifier"), "")
+        } else {
+            (1, 0, id)
+        },
+    )
+    let release = if v.pre.is_empty() { 1 } else { 0 }
+    (v.major, v.minor, v.patch, release, pre)
+}
+
+fn is_numeric(s: String) -> Bool {
+    !s.is_empty() && s.chars().all(fn(c) => c.is_digit())
+}
+
+fn has_leading_zero(s: String) -> Bool {
+    s.len() > 1 && s.starts_with("0")
+}
+
+fn is_identifier(s: String) -> Bool {
+    !s.is_empty() && s.chars().all(fn(c) => is_identifier_char(c))
+}
+
+fn is_identifier_char(c: Char) -> Bool {
+    let code = c.code()
+    (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || c == '-'
+}

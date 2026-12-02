@@ -1,0 +1,112 @@
+use std.fs
+use solution.{CategoryTotal, ReportError, category_totals}
+
+const HEADER: String = "date,category,amount_cents"
+
+fn write(path: String, text: String) uses fs {
+    fs.write_text(path: path, text: text).expect("the test directory is writable")
+}
+
+test "totals in first-seen order" {
+    let rows = [
+        HEADER,
+        "2026-01-03,food,1250",
+        "2026-01-03,rent,90000",
+        "2026-01-04,food,-250",
+        "2026-01-05,books,1999",
+        "2026-01-07,food,800",
+    ]
+    write(path: "basic.csv", text: rows.join("\n") + "\n")
+    let expected = [
+        CategoryTotal { category: "food", total_cents: 1800, rows: 3 },
+        CategoryTotal { category: "rent", total_cents: 90000, rows: 1 },
+        CategoryTotal { category: "books", total_cents: 1999, rows: 1 },
+    ]
+    assert(category_totals("basic.csv") == Ok(expected))
+}
+
+test "CRLF, blank lines and no final newline" {
+    let rows = [
+        HEADER,
+        "2026-02-01,fuel,4000",
+        "",
+        "   ",
+        "2026-02-02,fuel,+500",
+        "2026-02-03,tolls,350",
+    ]
+    write(path: "crlf.csv", text: rows.join("\r\n"))
+    let expected = [
+        CategoryTotal { category: "fuel", total_cents: 4500, rows: 2 },
+        CategoryTotal { category: "tolls", total_cents: 350, rows: 1 },
+    ]
+    assert(category_totals("crlf.csv") == Ok(expected))
+}
+
+test "header only" {
+    let none: List[CategoryTotal] = []
+    write(path: "header_only.csv", text: HEADER)
+    assert(category_totals("header_only.csv") == Ok(none))
+    write(path: "header_blank.csv", text: HEADER + "\n\n\n")
+    assert(category_totals("header_blank.csv") == Ok(none))
+}
+
+test "categories are case-sensitive" {
+    write(
+        path: "case.csv",
+        text: HEADER + "\n2026-03-01,Food,100\n2026-03-01,food,200\n2026-03-02,Food,300\n",
+    )
+    let expected = [
+        CategoryTotal { category: "Food", total_cents: 400, rows: 2 },
+        CategoryTotal { category: "food", total_cents: 200, rows: 1 },
+    ]
+    assert(category_totals("case.csv") == Ok(expected))
+}
+
+test "a missing file" {
+    assert(category_totals("nope.csv") == Err(ReportError.Missing(path: "nope.csv")))
+}
+
+test "a bad header" {
+    write(path: "empty.csv", text: "")
+    assert(category_totals("empty.csv") == Err(ReportError.BadHeader))
+    write(path: "short_header.csv", text: "date,category,amount\n2026-01-01,food,1\n")
+    assert(category_totals("short_header.csv") == Err(ReportError.BadHeader))
+    write(path: "caps_header.csv", text: "Date,Category,Amount_cents\n")
+    assert(category_totals("caps_header.csv") == Err(ReportError.BadHeader))
+    write(path: "late_header.csv", text: "\n" + HEADER + "\n")
+    assert(category_totals("late_header.csv") == Err(ReportError.BadHeader))
+}
+
+test "bad rows report the line in the file" {
+    let cases = [
+        (HEADER + "\n2026-01-01,food,100\n\n2026-01-02,food\n", 4),
+        (HEADER + "\n2026-01-02,food,1,2\n", 2),
+        (HEADER + "\n2026-01-02,food,12.50\n", 2),
+        (HEADER + "\n2026-01-02,food,abc\n", 2),
+        (HEADER + "\n2026-01-02,food,\n", 2),
+        (HEADER + "\n2026-01-02,food, 100\n", 2),
+        (HEADER + "\n2026-01-02,food,-\n", 2),
+    ]
+    for (i, case) in cases.enumerate() {
+        let path = "bad_row_${i}.csv"
+        write(path: path, text: case.0)
+        assert(category_totals(path) == Err(ReportError.BadRow(line: case.1)))
+    }
+}
+
+test "the first bad row wins" {
+    write(path: "two_bad.csv", text: HEADER + "\n2026-01-01,a,1\n2026-01-02,b,x\n2026-01-03,c\n")
+    assert(category_totals("two_bad.csv") == Err(ReportError.BadRow(line: 3)))
+}
+
+test "totals add up" for a: Int in -100000..100000, b: Int in -100000..100000, c: Int in -100000..100000 {
+    write(
+        path: "sums.csv",
+        text: "${HEADER}\n2026-01-01,x,${a}\n2026-01-02,y,${b}\n2026-01-03,x,${c}\n",
+    )
+    let expected = [
+        CategoryTotal { category: "x", total_cents: a + c, rows: 2 },
+        CategoryTotal { category: "y", total_cents: b, rows: 1 },
+    ]
+    assert(category_totals("sums.csv") == Ok(expected))
+}

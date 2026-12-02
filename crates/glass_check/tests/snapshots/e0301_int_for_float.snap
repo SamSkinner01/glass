@@ -1,0 +1,65 @@
+--- source
+fn half(x: Float) -> Float {
+    let two: Float = 2
+    x / two
+}
+--- diagnostics
+[
+  {
+    "code": "E0301",
+    "explain": "glass explain E0301",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "2.0",
+            "span": {
+              "end": {
+                "col": 23,
+                "line": 2
+              },
+              "start": {
+                "col": 22,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write a Float literal"
+      }
+    ],
+    "labels": [],
+    "message": "expected `Float` because of the type annotation at line 2, found `Int`",
+    "notes": [
+      "Glass has no implicit numeric conversions"
+    ],
+    "severity": "error",
+    "snippet": "    let two: Float = 2",
+    "span": {
+      "end": {
+        "col": 23,
+        "line": 2
+      },
+      "start": {
+        "col": 22,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0301]: expected `Float` because of the type annotation at line 2, found `Int`
+ --> case.gls:2:22
+  |
+2 |     let two: Float = 2
+  |                      ^
+  |
+  = note: Glass has no implicit numeric conversions
+  = fix: write a Float literal: `2.0`
+--- after certain fixes
+fn half(x: Float) -> Float {
+    let two: Float = 2.0
+    x / two
+}

@@ -1,0 +1,70 @@
+--- source
+enum Light {
+    Red,
+    Green,
+}
+
+fn start() -> Light {
+    Red
+}
+--- diagnostics
+[
+  {
+    "code": "E0101",
+    "explain": "glass explain E0101",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "Light.Red",
+            "span": {
+              "end": {
+                "col": 8,
+                "line": 7
+              },
+              "start": {
+                "col": 5,
+                "line": 7
+              }
+            }
+          }
+        ],
+        "title": "write `Light.Red`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown name `Red`: variants are always written with their enum",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    Red",
+    "span": {
+      "end": {
+        "col": 8,
+        "line": 7
+      },
+      "start": {
+        "col": 5,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0101]: unknown name `Red`: variants are always written with their enum
+ --> case.gls:7:5
+  |
+7 |     Red
+  |     ^^^
+  |
+  = fix: write `Light.Red`
+--- after certain fixes
+enum Light {
+    Red,
+    Green,
+}
+
+fn start() -> Light {
+    Light.Red
+}

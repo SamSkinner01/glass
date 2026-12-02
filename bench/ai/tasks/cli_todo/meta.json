@@ -1,0 +1,10 @@
+{
+  "id": "cli_todo",
+  "category": "cli_tools",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/main.gls"],
+  "python_files": ["main.py"],
+  "summary": "A to-do CLI with subcommands over a JSON database file: exact messages, ids never reused, no writes on failure."
+}

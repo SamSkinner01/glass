@@ -1,0 +1,51 @@
+use std.fs
+
+/// Why the logs couldn't be merged.
+pub enum LogError {
+    Unreadable(path: String),
+    BadLine(path: String, line: Int),
+    Unwritable(path: String),
+}
+
+/// Whether `line` is a timestamp, a space and a level, optionally followed by a space and a message.
+fn is_valid(line: String) -> Bool {
+    let chars = line.chars()
+    if chars.len() < 21 {
+        return false
+    }
+    for (i, p) in "dddd-dd-ddTdd:dd:ddZ".chars().enumerate() {
+        let ok = if p == 'd' { chars[i].is_digit() } else { chars[i] == p }
+        if !ok {
+            return false
+        }
+    }
+    if chars[20] != ' ' {
+        return false
+    }
+    let rest = line.slice(start: 21, end: line.len())
+    ["DEBUG", "INFO", "WARN", "ERROR"].any(
+        fn(level) => rest == level || rest.starts_with("${level} "),
+    )
+}
+
+/// Merges the log files `inputs` into the file `output`, oldest line first,
+/// and returns the number of lines written.
+pub fn merge_logs(inputs: List[String], output: String) -> Result[Int, LogError] uses fs {
+    var entries: List[String] = []
+    for path in inputs {
+        let text = fs.read_text(path).map_err(fn(_) => LogError.Unreadable(path: path))?
+        for (i, line) in text.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue
+            }
+            if !is_valid(line) {
+                return Err(LogError.BadLine(path: path, line: i + 1))
+            }
+            entries.push(line)
+        }
+    }
+    let merged = entries.sorted_by(fn(line) => line.slice(start: 0, end: 20))
+    let text = merged.map(fn(line) => "${line}\n").join("")
+    fs.write_text(path: output, text: text).map_err(fn(_) => LogError.Unwritable(path: output))?
+    Ok(merged.len())
+}

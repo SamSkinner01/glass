@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/add.json",
+  "title": "glass add --json",
+  "description": "One JSON document, or diagnostics (one per line) when adding fails.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "added",
+        "entry",
+        "previous",
+        "effects_sources",
+        "lock_changed",
+        "packages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "type": "object",
+          "required": [
+            "name",
+            "git",
+            "rev",
+            "ref",
+            "resolved_via",
+            "hash",
+            "effects"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "git": {
+              "type": "string"
+            },
+            "rev": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "ref": {
+              "type": "string",
+              "description": "What was asked for: a tag, branch or commit, or HEAD."
+            },
+            "resolved_via": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^sha256-[0-9a-f]{64}$"
+            },
+            "effects": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "io",
+                  "fs",
+                  "net",
+                  "env",
+                  "clock",
+                  "random",
+                  "proc",
+                  "state"
+                ]
+              },
+              "description": "The limit written to glass.toml."
+            }
+          }
+        },
+        "entry": {
+          "type": "string",
+          "description": "The line added to [dependencies]."
+        },
+        "previous": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "rev",
+                "effects"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "rev": {
+                  "type": "string"
+                },
+                "effects": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "enum": [
+                      "io",
+                      "fs",
+                      "net",
+                      "env",
+                      "clock",
+                      "random",
+                      "proc",
+                      "state"
+                    ]
+                  }
+                }
+              }
+            }
+          ],
+          "description": "The entry this replaced, if any."
+        },
+        "effects_sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "effect",
+              "function",
+              "location"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "effect": {
+                "enum": [
+                  "io",
+                  "fs",
+                  "net",
+                  "env",
+                  "clock",
+                  "random",
+                  "proc",
+                  "state"
+                ]
+              },
+              "function": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "lock_changed": {
+          "type": "boolean"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "git",
+              "rev",
+              "hash",
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "git": {
+                "type": "string"
+              },
+              "rev": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^sha256-[0-9a-f]{64}$"
+              },
+              "status": {
+                "enum": [
+                  "cached",
+                  "downloaded",
+                  "repaired"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+use std.io
+use std.json
+use methods.{validate}
+use receipt.{Charge, receipt}
+
+/// Reads a JSON array of charges such as
+/// [{"amount_cents": 1234, "paid_with": {"method": "card", "last4": "4242", "network": "visa"}}]
+/// from standard input and prints a receipt.
+fn main() -> Result[(), String] uses io {
+    let charges: List[Charge] = json.decode(text: io.read_all(), tag: "method")
+        .map_err(fn(e) => "invalid JSON: ${e}")?
+    for c in charges {
+        validate(c.paid_with)?
+    }
+    print(receipt(charges))
+    Ok(())
+}

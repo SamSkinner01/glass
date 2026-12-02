@@ -1,0 +1,17 @@
+use std.io
+use render.{report}
+use shapes.{Shape, parse_shape}
+
+/// Reads one shape per line from standard input and prints a report.
+fn main() -> Result[(), String] uses io {
+    var shapes: List[Shape] = []
+    for (i, line) in io.read_all().lines().enumerate() {
+        if line.trim().is_empty() {
+            continue
+        }
+        let shape = parse_shape(line).map_err(fn(e) => "line ${i + 1}: ${e}")?
+        shapes.push(shape)
+    }
+    print(report(shapes))
+    Ok(())
+}

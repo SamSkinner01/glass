@@ -1,0 +1,62 @@
+use accounts.{apply}
+use ledger.{LedgerError, Transaction, accounts_of, describe}
+
+/// One line of an account statement.
+pub struct StatementLine {
+    description: String,
+    change_cents: Int,
+    balance_cents: Int,
+}
+
+/// Money in, money out (both positive) and the closing balance of a statement.
+pub struct Summary {
+    credits_cents: Int,
+    debits_cents: Int,
+    closing_cents: Int,
+}
+
+/// Applies `txs` in order and lists the ones that name `account`, with the change
+/// to its balance and its balance afterwards.
+pub fn statement(
+    balances: Map[String, Int],
+    account: String,
+    txs: List[Transaction],
+) -> Result[List[StatementLine], LedgerError] {
+    var balance = balances.get(account).ok_or(LedgerError.UnknownAccount(account: account))?
+    var current = balances
+    var lines: List[StatementLine] = []
+    for tx in txs {
+        current = apply(current, tx)?
+        if accounts_of(tx).contains(account) {
+            let after = current[account]
+            lines.push(
+                StatementLine {
+                    description: describe(tx),
+                    change_cents: after - balance,
+                    balance_cents: after,
+                },
+            )
+            balance = after
+        }
+    }
+    Ok(lines)
+}
+
+/// Adds up a statement that started at `opening_cents`.
+pub fn summarize(opening_cents: Int, lines: List[StatementLine]) -> Summary {
+    var credits = 0
+    var debits = 0
+    for i in 1..lines.len() {
+        let change = lines[i].change_cents
+        if change > 0 {
+            credits += change
+        } else {
+            debits -= change
+        }
+    }
+    Summary {
+        credits_cents: credits,
+        debits_cents: debits,
+        closing_cents: opening_cents + credits - debits,
+    }
+}

@@ -1,0 +1,43 @@
+--- source
+fn double(x: Int) -> Int
+    requires result > 0
+{
+    x * 2
+}
+--- diagnostics
+[
+  {
+    "code": "E0702",
+    "explain": "glass explain E0702",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`result` is only available in `ensures` clauses, where it is the return value",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    requires result > 0",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 2
+      },
+      "start": {
+        "col": 14,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0702]: `result` is only available in `ensures` clauses, where it is the return value
+ --> case.gls:2:14
+  |
+2 |     requires result > 0
+  |              ^^^^^^
+  |
+--- after certain fixes
+fn double(x: Int) -> Int
+    requires result > 0
+{
+    x * 2
+}

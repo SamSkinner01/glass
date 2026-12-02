@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/run.json",
+  "title": "glass run --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. Compile problems and panics are diagnostics. There is no summary line. The program's own stdout is NOT JSON and goes to the same stream, so a consumer should skip lines that are not JSON objects. A panic exits with status 101. A `--native` request or internal failure is an error object.",
+  "oneOf": [
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

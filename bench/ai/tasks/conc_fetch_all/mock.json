@@ -1,0 +1,396 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/items/1",
+      "group": "order",
+      "delay_ms": 300,
+      "status": 200,
+      "json": {
+        "id": 1,
+        "name": "item-1",
+        "priceCents": 199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/2",
+      "group": "order",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 2,
+        "name": "item-2",
+        "priceCents": 299,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/3",
+      "group": "order",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 3,
+        "name": "item-3",
+        "priceCents": 399,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/4",
+      "group": "order",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 4,
+        "name": "item-4",
+        "priceCents": 499,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/5",
+      "group": "order",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 5,
+        "name": "item-5",
+        "priceCents": 599,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/6",
+      "group": "order",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 6,
+        "name": "item-6",
+        "priceCents": 699,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/11",
+      "group": "one-at-a-time",
+      "delay_ms": 30,
+      "status": 200,
+      "json": {
+        "id": 11,
+        "name": "item-11",
+        "priceCents": 1199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/12",
+      "group": "one-at-a-time",
+      "delay_ms": 30,
+      "status": 200,
+      "json": {
+        "id": 12,
+        "name": "item-12",
+        "priceCents": 1299,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/13",
+      "group": "one-at-a-time",
+      "delay_ms": 30,
+      "status": 200,
+      "json": {
+        "id": 13,
+        "name": "item-13",
+        "priceCents": 1399,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/14",
+      "group": "one-at-a-time",
+      "delay_ms": 30,
+      "status": 200,
+      "json": {
+        "id": 14,
+        "name": "item-14",
+        "priceCents": 1499,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/21",
+      "group": "errors",
+      "delay_ms": 80,
+      "status": 200,
+      "json": {
+        "id": 21,
+        "name": "item-21",
+        "priceCents": 2199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/22",
+      "group": "errors",
+      "delay_ms": 80,
+      "status": 404,
+      "json": {
+        "error": "status 404"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/23",
+      "group": "errors",
+      "delay_ms": 80,
+      "status": 500,
+      "json": {
+        "error": "status 500"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/24",
+      "group": "errors",
+      "delay_ms": 80,
+      "status": 200,
+      "json": {
+        "id": 24,
+        "name": "item-24",
+        "priceCents": 2499,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/25",
+      "group": "errors",
+      "delay_ms": 80,
+      "status": 200,
+      "text": "{\"id\": 25, \"name\": "
+    },
+    {
+      "method": "GET",
+      "path": "/items/31",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 31,
+        "name": "item-31",
+        "priceCents": 3199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/32",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 32,
+        "name": "item-32",
+        "priceCents": 3299,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/33",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 33,
+        "name": "item-33",
+        "priceCents": 3399,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/34",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 34,
+        "name": "item-34",
+        "priceCents": 3499,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/35",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 35,
+        "name": "item-35",
+        "priceCents": 3599,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/36",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 36,
+        "name": "item-36",
+        "priceCents": 3699,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/37",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 37,
+        "name": "item-37",
+        "priceCents": 3799,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/38",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 38,
+        "name": "item-38",
+        "priceCents": 3899,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/39",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 39,
+        "name": "item-39",
+        "priceCents": 3999,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/40",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 40,
+        "name": "item-40",
+        "priceCents": 4099,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/41",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 41,
+        "name": "item-41",
+        "priceCents": 4199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/42",
+      "group": "wide",
+      "delay_ms": 100,
+      "status": 200,
+      "json": {
+        "id": 42,
+        "name": "item-42",
+        "priceCents": 4299,
+        "tags": []
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/51",
+      "group": "few",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 51,
+        "name": "item-51",
+        "priceCents": 5199,
+        "tags": [
+          "t"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/items/52",
+      "group": "few",
+      "delay_ms": 50,
+      "status": 200,
+      "json": {
+        "id": 52,
+        "name": "item-52",
+        "priceCents": 5299,
+        "tags": []
+      }
+    }
+  ]
+}

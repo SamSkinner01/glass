@@ -1,0 +1,17 @@
+[package]
+name = "glass_lsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_check = { path = "../glass_check" }
+glass_diag = { path = "../glass_diag" }
+glass_fmt = { path = "../glass_fmt" }
+glass_pkg = { path = "../glass_pkg" }
+glass_syntax = { path = "../glass_syntax" }
+rustc-hash = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

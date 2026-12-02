@@ -1,0 +1,157 @@
+================================================================================
+Body-less signatures
+================================================================================
+
+fn print[T: Show](value: T) uses io        // stdout, then a newline
+fn panic[T](message: String) -> T
+fn todo[T](note: String = "") -> T
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_signature
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)
+        bounds: (trait_bounds
+          (type_identifier))))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    effects: (uses_clause
+      (effect))
+    (comment))
+  (function_signature
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier))
+  (function_signature
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)
+        default: (string_literal)))
+    return_type: (type_identifier)))
+
+================================================================================
+Body-less signatures with contracts on following lines
+================================================================================
+
+pub fn split_cents(total: Int, parts: Int) -> List[Int]
+    requires total >= 0, parts > 0
+    ensures result.len() == parts
+fn next() -> Int
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_signature
+    (visibility_modifier)
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal))
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal)))
+    (ensures_clause
+      (binary_expression
+        left: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments))
+        right: (identifier))))
+  (function_signature
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (type_identifier)))
+
+================================================================================
+Impl block of signatures and constants
+================================================================================
+
+impl Int {
+    const MIN: Int
+    const MAX: Int
+    fn abs(self) -> Int                              // panics on Int.MIN
+    fn push(var self, byte: Int)
+}
+// a closing comment
+
+impl Map[K, V] { // K: Hash
+    fn get(self, key: K) -> Option[V] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_item
+    type: (type_identifier)
+    body: (impl_body
+      (const_item
+        name: (identifier)
+        type: (type_identifier))
+      (const_item
+        name: (identifier)
+        type: (type_identifier))
+      (function_signature
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (self)))
+        return_type: (type_identifier)
+        (comment))
+      (function_signature
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (mutable_specifier)
+            (self))
+          (parameter
+            name: (identifier)
+            type: (type_identifier))))))
+  (comment)
+  (impl_item
+    type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)
+        (type_identifier)))
+    body: (impl_body
+      (comment)
+      (function_signature
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (self))
+          (parameter
+            name: (identifier)
+            type: (type_identifier)))
+        return_type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))))

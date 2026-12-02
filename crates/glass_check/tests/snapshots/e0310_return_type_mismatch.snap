@@ -1,0 +1,39 @@
+--- source
+fn name() -> Int {
+    "Ada"
+}
+--- diagnostics
+[
+  {
+    "code": "E0310",
+    "explain": "glass explain E0310",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected `Int` because of the return type declared at line 1, found `String`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    \"Ada\"",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0310]: expected `Int` because of the return type declared at line 1, found `String`
+ --> case.gls:2:5
+  |
+2 |     "Ada"
+  |     ^^^^^
+  |
+--- after certain fixes
+fn name() -> Int {
+    "Ada"
+}

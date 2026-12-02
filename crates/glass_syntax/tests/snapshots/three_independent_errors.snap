@@ -1,0 +1,21 @@
+error[E0013]: expected an expression, found `*`
+ --> three.gls:2:17
+  |
+2 |     let x = 1 + * 2
+  |                 ^
+  |
+
+error[E0005]: expected `,` or `]`, found the number `3`
+ --> three.gls:7:11
+  |
+7 |     [1, 2 3]
+  |           ^
+  |
+
+error[E0005]: expected `:` and the type of field `x`, found `Int`
+  --> three.gls:11:7
+   |
+11 |     x Int,
+   |       ^^^
+   |
+

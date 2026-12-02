@@ -1,0 +1,42 @@
+--- source
+pub fn area(w: Int, h: Int) -> Int {
+    w * h
+}
+--- diagnostics
+[
+  {
+    "code": "W0104",
+    "explain": "glass explain W0104",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`pub` fn `area` has no `///` doc comment",
+    "notes": [
+      "say what it is for in one line, above the declaration"
+    ],
+    "severity": "warning",
+    "snippet": "pub fn area(w: Int, h: Int) -> Int {",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 1
+      },
+      "start": {
+        "col": 8,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+warning[W0104]: `pub` fn `area` has no `///` doc comment
+ --> case.gls:1:8
+  |
+1 | pub fn area(w: Int, h: Int) -> Int {
+  |        ^^^^
+  |
+  = note: say what it is for in one line, above the declaration
+--- after certain fixes
+pub fn area(w: Int, h: Int) -> Int {
+    w * h
+}

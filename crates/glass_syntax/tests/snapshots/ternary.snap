@@ -1,0 +1,52 @@
+--- source
+fn max(a: Int, b: Int) -> Int {
+    a > b ? a : b
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "if a > b { a } else { b }",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "rewrite with `if`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no `? :` operator; `if` is an expression",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    a > b ? a : b",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn max(a: Int, b: Int) -> Int {
+    if a > b { a } else { b }
+}

@@ -1,0 +1,10 @@
+// Naive recursive Fibonacci: calls and Int arithmetic (with overflow checks).
+
+fn fib(n: Int) -> Int {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(a) => a.parse_int().unwrap_or(35)).unwrap_or(35)
+    print(fib(n))
+}

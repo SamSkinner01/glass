@@ -1,0 +1,73 @@
+use std.env
+use solution.{CatalogError, CatalogSummary, summarize_catalog}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+test "reads every page and keeps in-stock, priced items" {
+    let got = summarize_catalog(base_url: base_url(), catalog: "home")
+    let expected = CatalogSummary {
+        count: 3,
+        total_cents: 15798,
+        skus: ["LMP-1", "MUG-3", "RUG-7"],
+        on_sale: 2,
+    }
+    assert(got == Ok(expected))
+}
+
+test "a missing nextPage ends the catalog" {
+    let got = summarize_catalog(base_url: base_url(), catalog: "single")
+    assert(got == Ok(CatalogSummary { count: 1, total_cents: 500, skus: ["ONE"], on_sale: 1 }))
+}
+
+test "an empty catalog" {
+    let got = summarize_catalog(base_url: base_url(), catalog: "empty")
+    assert(got == Ok(CatalogSummary { count: 0, total_cents: 0, skus: [], on_sale: 0 }))
+}
+
+test "nextPage may skip pages" {
+    let got = summarize_catalog(base_url: base_url(), catalog: "sparse")
+    assert(
+        got == Ok(CatalogSummary { count: 2, total_cents: 1000, skus: ["S-1", "S-3"], on_sale: 0 }),
+    )
+}
+
+test "page 50 is the last page allowed" {
+    let got = summarize_catalog(base_url: base_url(), catalog: "upto50")
+    assert(
+        got == Ok(CatalogSummary { count: 2, total_cents: 350, skus: ["U-1", "U-50"], on_sale: 1 }),
+    )
+    assert(
+        summarize_catalog(base_url: base_url(), catalog: "endless") == Err(CatalogError.BadPaging(page: 1)),
+    )
+}
+
+test "nextPage must increase" {
+    assert(
+        summarize_catalog(base_url: base_url(), catalog: "loop") == Err(CatalogError.BadPaging(page: 2)),
+    )
+    assert(
+        summarize_catalog(base_url: base_url(), catalog: "stuck") == Err(CatalogError.BadPaging(page: 1)),
+    )
+}
+
+test "HTTP errors name the page" {
+    let broken = summarize_catalog(base_url: base_url(), catalog: "broken")
+    assert(broken == Err(CatalogError.Status(code: 503, page: 2)))
+    let missing = summarize_catalog(base_url: base_url(), catalog: "no-such-catalog")
+    assert(missing == Err(CatalogError.Status(code: 404, page: 1)))
+}
+
+test "malformed pages are BadJson for that page" {
+    let garbled = match summarize_catalog(base_url: base_url(), catalog: "garbled") {
+        Err(CatalogError.BadJson(page: 2, ..)) => true,
+        _ => false,
+    }
+    assert(garbled)
+    let misshapen = match summarize_catalog(base_url: base_url(), catalog: "misshapen") {
+        Err(CatalogError.BadJson(page: 1, ..)) => true,
+        _ => false,
+    }
+    assert(misshapen)
+}

@@ -1,0 +1,52 @@
+--- source
+fn f(s: &String) -> Int {
+    s.len()
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 10,
+                "line": 1
+              },
+              "start": {
+                "col": 9,
+                "line": 1
+              }
+            }
+          }
+        ],
+        "title": "remove `&`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no references: values are copied, so write the type itself",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn f(s: &String) -> Int {",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 1
+      },
+      "start": {
+        "col": 9,
+        "line": 1
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(s: String) -> Int {
+    s.len()
+}

@@ -1,0 +1,45 @@
+--- source
+fn describe(n: Int) -> String {
+    match n {
+        "one" => "one",
+        _ => "many",
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0402",
+    "explain": "glass explain E0402",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "the String literal `\"one\"` can't match a value of type `Int`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        \"one\" => \"one\",",
+    "span": {
+      "end": {
+        "col": 14,
+        "line": 3
+      },
+      "start": {
+        "col": 9,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0402]: the String literal `"one"` can't match a value of type `Int`
+ --> case.gls:3:9
+  |
+3 |         "one" => "one",
+  |         ^^^^^
+  |
+--- after certain fixes
+fn describe(n: Int) -> String {
+    match n {
+        "one" => "one",
+        _ => "many",
+    }
+}

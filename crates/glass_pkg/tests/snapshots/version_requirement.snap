@@ -1,0 +1,52 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = "1.2"
+--- human
+error[E0901]: dependency `textkit` must be a table, not a version string
+ --> glass.toml:6:11
+  |
+6 | textkit = "1.2"
+  |           ^^^^^
+  |
+  = note: Glass has no registry and no version requirements: a git dependency is pinned to a commit
+  = note: write `{ git = "URL", rev = "<40-character commit hash>", effects = [] }` or `{ path = "../dir" }`
+  = note: `glass add URL@REF` writes a git entry for you, with the hash and effects filled in
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "dependency `textkit` must be a table, not a version string",
+    "notes": [
+      "Glass has no registry and no version requirements: a git dependency is pinned to a commit",
+      "write `{ git = \"URL\", rev = \"<40-character commit hash>\", effects = [] }` or `{ path = \"../dir\" }`",
+      "`glass add URL@REF` writes a git entry for you, with the hash and effects filled in"
+    ],
+    "severity": "error",
+    "snippet": "textkit = \"1.2\"",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 6
+      },
+      "start": {
+        "col": 11,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = "1.2"

@@ -1,0 +1,58 @@
+use std.env
+use solution.{ApiError, RepoStars, top_repos}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+test "non-fork repositories, most stars first, ties by name" {
+    let got = top_repos(base_url: base_url(), user: "ada", limit: 10)
+    let expected = [
+        RepoStars { name: "engine", stars: 340 },
+        RepoStars { name: "analytical", stars: 120 },
+        RepoStars { name: "notes", stars: 120 },
+        RepoStars { name: "dotfiles", stars: 0 },
+    ]
+    assert(got == Ok(expected))
+}
+
+test "limit keeps the top entries" {
+    let got = top_repos(base_url: base_url(), user: "ada", limit: 2)
+    let expected = [
+        RepoStars { name: "engine", stars: 340 },
+        RepoStars { name: "analytical", stars: 120 },
+    ]
+    assert(got == Ok(expected))
+}
+
+test "a limit of zero returns nothing" {
+    let none: List[RepoStars] = []
+    assert(top_repos(base_url: base_url(), user: "ada", limit: 0) == Ok(none))
+}
+
+test "empty and all-fork lists" {
+    let none: List[RepoStars] = []
+    assert(top_repos(base_url: base_url(), user: "empty", limit: 5) == Ok(none))
+    assert(top_repos(base_url: base_url(), user: "forker", limit: 5) == Ok(none))
+}
+
+test "404 means the user doesn't exist" {
+    let got = top_repos(base_url: base_url(), user: "nobody", limit: 5)
+    assert(got == Err(ApiError.NotFound(user: "nobody")))
+}
+
+test "other statuses are reported with their code" {
+    let got = top_repos(base_url: base_url(), user: "broken", limit: 5)
+    assert(got == Err(ApiError.Status(code: 500)))
+}
+
+test "malformed or misshapen JSON is BadJson" {
+    for user in ["garbled", "wrongshape"] {
+        let got = top_repos(base_url: base_url(), user: user, limit: 5)
+        let is_bad_json = match got {
+            Err(ApiError.BadJson(..)) => true,
+            _ => false,
+        }
+        assert(is_bad_json)
+    }
+}

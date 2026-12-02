@@ -1,0 +1,41 @@
+--- source
+fn apply() -> Int {
+    let n = 3
+    n(4)
+}
+--- diagnostics
+[
+  {
+    "code": "E0205",
+    "explain": "glass explain E0205",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`Int` isn't a function and can't be called",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    n(4)",
+    "span": {
+      "end": {
+        "col": 6,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0205]: `Int` isn't a function and can't be called
+ --> case.gls:3:5
+  |
+3 |     n(4)
+  |     ^
+  |
+--- after certain fixes
+fn apply() -> Int {
+    let n = 3
+    n(4)
+}

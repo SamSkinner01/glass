@@ -1,0 +1,39 @@
+--- source
+[package]
+name = 5
+language = "0.1"
+--- human
+error[E0901]: `name` must be a string, not integer
+ --> glass.toml:2:8
+  |
+2 | name = 5
+  |        ^
+  |
+--- json
+[
+  {
+    "code": "E0901",
+    "explain": "glass explain E0901",
+    "file": "glass.toml",
+    "fixes": [],
+    "labels": [],
+    "message": "`name` must be a string, not integer",
+    "notes": [],
+    "severity": "error",
+    "snippet": "name = 5",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 8,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = 5
+language = "0.1"

@@ -1,0 +1,56 @@
+// Spectral norm (Benchmarks Game): nested loops over Float lists.
+
+fn a(i: Int, j: Int) -> Float {
+    let ij = i + j
+    1.0 / (ij * (ij + 1) / 2 + i + 1).to_float()
+}
+
+fn mul_av(v: List[Float]) -> List[Float] {
+    let n = v.len()
+    var out: List[Float] = []
+    for i in 0..n {
+        var sum = 0.0
+        for j in 0..n {
+            sum += a(i: i, j: j) * v[j]
+        }
+        out.push(sum)
+    }
+    out
+}
+
+fn mul_atv(v: List[Float]) -> List[Float] {
+    let n = v.len()
+    var out: List[Float] = []
+    for i in 0..n {
+        var sum = 0.0
+        for j in 0..n {
+            sum += a(i: j, j: i) * v[j]
+        }
+        out.push(sum)
+    }
+    out
+}
+
+fn mul_atav(v: List[Float]) -> List[Float] {
+    mul_atv(mul_av(v))
+}
+
+fn main(args: List[String]) uses io {
+    let n = args.first().map(fn(s) => s.parse_int().unwrap_or(2000)).unwrap_or(2000)
+    var u: List[Float] = []
+    for _ in 0..n {
+        u.push(1.0)
+    }
+    var v: List[Float] = []
+    for _ in 0..10 {
+        v = mul_atav(u)
+        u = mul_atav(v)
+    }
+    var vbv = 0.0
+    var vv = 0.0
+    for i in 0..n {
+        vbv += u[i] * v[i]
+        vv += v[i] * v[i]
+    }
+    print((vbv / vv).sqrt().to_fixed(9))
+}

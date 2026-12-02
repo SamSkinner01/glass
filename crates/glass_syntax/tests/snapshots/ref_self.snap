@@ -1,0 +1,56 @@
+--- source
+impl Point {
+    fn norm(&self) -> Float {
+        self.x
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "self",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 13,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `self`"
+      }
+    ],
+    "labels": [],
+    "message": "methods take `self`; there are no references",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    fn norm(&self) -> Float {",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 2
+      },
+      "start": {
+        "col": 13,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+impl Point {
+    fn norm(self) -> Float {
+        self.x
+    }
+}

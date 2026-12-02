@@ -1,0 +1,121 @@
+--- source
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["time", "nett"] }
+--- human
+error[E0602]: unknown effect `time`
+ --> glass.toml:6:118
+  |
+6 | textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["time", "nett"] }
+  |                                                                                                                      ^^^^^^
+  |
+  = note: the effects are io, fs, net, env, clock, random, proc and state
+  = fix: use `clock`: `"clock"`
+
+error[E0602]: unknown effect `nett`
+ --> glass.toml:6:126
+  |
+6 | textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["time", "nett"] }
+  |                                                                                                                              ^^^^^^
+  |
+  = note: the effects are io, fs, net, env, clock, random, proc and state
+  = maybe: use `net`: `"net"`
+--- json
+[
+  {
+    "code": "E0602",
+    "explain": "glass explain E0602",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "\"clock\"",
+            "span": {
+              "end": {
+                "col": 124,
+                "line": 6
+              },
+              "start": {
+                "col": 118,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "use `clock`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown effect `time`",
+    "notes": [
+      "the effects are io, fs, net, env, clock, random, proc and state"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { git = \"https://github.com/example/textkit\", rev = \"9fceb02d0ae598e95dc970b74767f19372d61af8\", effects = [\"time\", \"nett\"] }",
+    "span": {
+      "end": {
+        "col": 124,
+        "line": 6
+      },
+      "start": {
+        "col": 118,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0602",
+    "explain": "glass explain E0602",
+    "file": "glass.toml",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "\"net\"",
+            "span": {
+              "end": {
+                "col": 132,
+                "line": 6
+              },
+              "start": {
+                "col": 126,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "use `net`"
+      }
+    ],
+    "labels": [],
+    "message": "unknown effect `nett`",
+    "notes": [
+      "the effects are io, fs, net, env, clock, random, proc and state"
+    ],
+    "severity": "error",
+    "snippet": "textkit = { git = \"https://github.com/example/textkit\", rev = \"9fceb02d0ae598e95dc970b74767f19372d61af8\", effects = [\"time\", \"nett\"] }",
+    "span": {
+      "end": {
+        "col": 132,
+        "line": 6
+      },
+      "start": {
+        "col": 126,
+        "line": 6
+      }
+    }
+  }
+]
+--- after certain fixes
+[package]
+name = "app"
+language = "0.1"
+
+[dependencies]
+textkit = { git = "https://github.com/example/textkit", rev = "9fceb02d0ae598e95dc970b74767f19372d61af8", effects = ["clock", "nett"] }

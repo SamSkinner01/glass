@@ -1,0 +1,52 @@
+--- source
+fn f() -> Option[Int] {
+    return nil
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "None",
+            "span": {
+              "end": {
+                "col": 15,
+                "line": 2
+              },
+              "start": {
+                "col": 12,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `None`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no `nil`: absence is `None`, an `Option`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    return nil",
+    "span": {
+      "end": {
+        "col": 15,
+        "line": 2
+      },
+      "start": {
+        "col": 12,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f() -> Option[Int] {
+    return None
+}

@@ -1,0 +1,45 @@
+// std.time
+/// The current moment as an `Instant`, for measuring durations with `elapsed_ms`. Under `glass test` the clock is frozen.
+///
+/// ```
+/// let start = time.now()
+/// assert(start.elapsed_ms() >= 0)
+/// ```
+fn now() -> Instant uses clock
+/// Milliseconds since 1970-01-01T00:00:00Z.
+///
+/// ```
+/// assert(time.unix_ms() >= 0)
+/// ```
+fn unix_ms() -> Int uses clock
+/// Pauses the current task for `ms` milliseconds; other tasks keep running.
+///
+/// ```
+/// time.sleep(10)
+/// ```
+fn sleep(ms: Int) uses clock                         // pauses only the current task
+/// Formats Unix milliseconds as an ISO 8601 UTC timestamp with millisecond precision.
+///
+/// ```
+/// assert(time.format_iso(0) == "1970-01-01T00:00:00.000Z")
+/// assert(time.format_iso(1500) == "1970-01-01T00:00:01.500Z")
+/// ```
+fn format_iso(unix_ms: Int) -> String                // "2026-12-01T09:30:00.000Z"
+/// Parses an ISO 8601 timestamp into Unix milliseconds, or `None` if the text isn't one. The inverse of `format_iso`.
+///
+/// ```
+/// assert(time.parse_iso("1970-01-01T00:00:01.500Z") == Some(1500))
+/// assert(time.parse_iso("yesterday") == None)
+/// ```
+fn parse_iso(text: String) -> Option[Int]            // unix milliseconds
+impl Instant {
+    /// Milliseconds since this instant was taken.
+    ///
+    /// ```
+    /// let t = time.now()
+    /// time.sleep(5)
+    /// assert(t.elapsed_ms() >= 0)
+    /// ```
+    fn elapsed_ms(self) -> Int uses clock
+}
+

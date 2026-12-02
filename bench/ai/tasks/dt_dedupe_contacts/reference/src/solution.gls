@@ -1,0 +1,44 @@
+/// A contact as entered.
+pub struct Contact {
+    name: String,
+    email: String,
+    tags: List[String],
+}
+
+/// Merged contacts, and the ones whose email is invalid.
+pub struct Deduped {
+    contacts: List[Contact],
+    invalid: List[Contact],
+}
+
+/// Merges contacts that share an email address.
+pub fn dedupe(contacts: List[Contact]) -> Deduped {
+    var order: List[String] = []
+    var merged: Map[String, Contact] = [:]
+    var invalid: List[Contact] = []
+    for c in contacts {
+        let email = c.email.trim().to_lower()
+        if !is_valid(email) {
+            invalid.push(c)
+            continue
+        }
+        let name = c.name.trim()
+        let tags = c.tags.map(fn(t) => t.trim()).filter(fn(t) => !t.is_empty())
+        match merged.get(email) {
+            Some(m) => {
+                let kept = if m.name.is_empty() { name } else { m.name }
+                merged[email] = Contact { name: kept, email, tags: (m.tags + tags).unique() }
+            },
+            None => {
+                order.push(email)
+                merged[email] = Contact { name, email, tags: tags.unique() }
+            },
+        }
+    }
+    Deduped { contacts: order.map(fn(e) => merged[e]), invalid }
+}
+
+fn is_valid(email: String) -> Bool {
+    let parts = email.split("@")
+    parts.len() == 2 && !parts[0].is_empty() && !parts[1].is_empty()
+}

@@ -1,0 +1,55 @@
+/// A one-way connection and its cost.
+pub struct Edge {
+    source: String,
+    target: String,
+    cost: Int,
+}
+
+/// A path and its total cost.
+pub struct Route {
+    cost: Int,
+    nodes: List[String],
+}
+
+/// The cheapest route from `start` to `goal`, or None if there is none.
+pub fn shortest_path(edges: List[Edge], start: String, goal: String) -> Option[Route] {
+    if start == goal {
+        return Some(Route { cost: 0, nodes: [start] })
+    }
+    var dist: Map[String, Int] = [start: 0]
+    var prev: Map[String, String] = [:]
+    var done: Set[String] = Set.new()
+    while true {
+        let next = dist.entries()
+            .filter(fn(e) => !done.contains(e.key))
+            .min_by(fn(e) => (e.value, e.key))
+        let current = match next {
+            Some(e) => e,
+            None => return None,
+        }
+        if current.key == goal {
+            break
+        }
+        done.insert(current.key)
+        for e in edges {
+            if e.source == current.key && !done.contains(e.target) {
+                let candidate = current.value + e.cost
+                let better = match dist.get(e.target) {
+                    Some(d) => candidate < d,
+                    None => true,
+                }
+                if better {
+                    dist[e.target] = candidate
+                    prev[e.target] = current.key
+                }
+            }
+        }
+    }
+    var nodes = [goal]
+    var at = goal
+    while at != start {
+        at = prev[at]
+        nodes.push(at)
+    }
+    Some(Route { cost: dist[goal], nodes: nodes.reversed() })
+}

@@ -1,0 +1,15 @@
+[package]
+name = "glass_pkg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_diag = { path = "../glass_diag" }
+glass_syntax = { path = "../glass_syntax" }
+toml_edit = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

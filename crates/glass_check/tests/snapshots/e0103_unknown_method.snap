@@ -1,0 +1,63 @@
+--- source
+fn count(xs: List[Int]) -> Int {
+    xs.length()
+}
+--- diagnostics
+[
+  {
+    "code": "E0103",
+    "explain": "glass explain E0103",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "len",
+            "span": {
+              "end": {
+                "col": 14,
+                "line": 2
+              },
+              "start": {
+                "col": 8,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "call `len`"
+      }
+    ],
+    "labels": [],
+    "message": "`List[Int]` has no method `length`: Glass calls it `len`",
+    "notes": [
+      "methods: len, is_empty, get, first, last, slice, contains, index_of, map, filter (and 27 more)"
+    ],
+    "severity": "error",
+    "snippet": "    xs.length()",
+    "span": {
+      "end": {
+        "col": 14,
+        "line": 2
+      },
+      "start": {
+        "col": 8,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0103]: `List[Int]` has no method `length`: Glass calls it `len`
+ --> case.gls:2:8
+  |
+2 |     xs.length()
+  |        ^^^^^^
+  |
+  = note: methods: len, is_empty, get, first, last, slice, contains, index_of, map, filter (and 27 more)
+  = fix: call `len`
+--- after certain fixes
+fn count(xs: List[Int]) -> Int {
+    xs.len()
+}

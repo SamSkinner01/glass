@@ -1,0 +1,87 @@
+// Lists: building, copy-on-write, chains and the list methods.
+
+fn squares(n: Int) -> List[Int] {
+    var out: List[Int] = []
+    for i in 0..n {
+        out.push(i * i)
+    }
+    out
+}
+
+fn bump(xs: List[Int]) -> List[Int] {
+    var ys = xs
+    ys[0] = 100
+    ys
+}
+
+struct Item {
+    name: String,
+    qty: Int,
+}
+
+fn main() uses io {
+    let xs = squares(10)
+    print(xs)
+    print(xs.len())
+    let ys = bump(xs)
+    print(xs[0])
+    print(ys[0])
+    print(xs.map(fn(x) => x + 1).filter(fn(x) => x % 2 == 0).sum())
+    print(xs.filter(fn(x) => x > 10))
+    print(xs.any(fn(x) => x == 49))
+    print(xs.all(fn(x) => x >= 0))
+    print(xs.find(fn(x) => x > 20))
+    print(xs.fold(0, fn(acc, x) => acc + x))
+    print(xs.reversed())
+    print(xs.take(3))
+    print(xs.skip(7))
+    print(xs.slice(start: 2, end: 5))
+    print(xs.first())
+    print(xs.last())
+    print([].first() == Some(1))
+    print(xs.get(3))
+    print(xs.get(30))
+    print(xs.contains(64))
+    print(xs.index_of(64))
+    print([3, 1, 2].sorted())
+    print(["pear", "apple", "fig"].sorted())
+    print([5, 3, 9, 1].min())
+    print([5, 3, 9, 1].max())
+    print([1, 2] + [3, 4])
+    print([1, 2, 2, 3, 1].unique())
+    print(["a", "b"].enumerate())
+    print([1, 2, 3].zip(["x", "y"]))
+    print([[1, 2], [3]].flat_map(fn(l) => l))
+    print((1..=5).to_list().map(fn(i) => i * 10).take(2))
+    print(xs.map(fn(x) => x * 2).take(3).sum())
+    print([1.5, 2.5].sum())
+    var stack = [1, 2, 3]
+    let top = stack.pop()
+    print(top)
+    print(stack)
+    stack.insert(at: 0, value: 9)
+    stack.remove_at(1)
+    print(stack)
+    stack.clear()
+    print(stack.is_empty())
+    var grid = [[0, 0], [0, 0]]
+    grid[1][0] = 5
+    grid[0].push(7)
+    print(grid)
+    let items = [Item { name: "b", qty: 2 }, Item { name: "a", qty: 5 }, Item { name: "c", qty: 1 }]
+    print(items.sorted_by(fn(i) => i.qty).map(fn(i) => i.name))
+    print(items.min_by(fn(i) => i.name))
+    print(items.max_by(fn(i) => i.qty))
+    let groups = [1, 2, 3, 4, 5, 6].group_by(fn(x) => x % 3)
+    print(groups)
+    var total = 0
+    for (i, x) in xs.enumerate() {
+        total += i * x
+    }
+    print(total)
+    print((0..100).to_list().filter(fn(i) => i % 7 == 0).len())
+    print([1, 2, 3].is_sorted())
+    print(["x"].map(fn(s) => s + "!"))
+    let big = (0..1000).to_list()
+    print(big.len())
+}

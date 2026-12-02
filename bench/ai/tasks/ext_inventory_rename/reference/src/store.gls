@@ -1,0 +1,52 @@
+use commands.{Command}
+
+/// Why a command couldn't be applied to the stock.
+pub enum StoreError {
+    UnknownSku(sku: String),
+    NotEnough(sku: String, have: Int, want: Int),
+    Exists(sku: String),
+}
+
+/// Applies a command to the stock (SKU to quantity) and returns the new stock.
+pub fn apply(stock: Map[String, Int], command: Command) -> Result[Map[String, Int], StoreError] {
+    var out = stock
+    match command {
+        Command.Add(sku, qty) => {
+            out.update(key: sku, default: 0, fn(n) => n + qty)
+        },
+        Command.Remove(sku, qty) => {
+            let have = quantity_of(stock, sku: sku)?
+            if have < qty {
+                return Err(StoreError.NotEnough(sku: sku, have: have, want: qty))
+            }
+            out[sku] = have - qty
+        },
+        Command.Delete(sku) => {
+            let _ = quantity_of(stock, sku: sku)?
+            out.remove(sku)
+        },
+        Command.Rename(from, to) => {
+            let qty = quantity_of(stock, sku: from)?
+            if stock.contains_key(to) {
+                return Err(StoreError.Exists(sku: to))
+            }
+            out.remove(from)
+            out[to] = qty
+        },
+    }
+    Ok(out)
+}
+
+/// A message for people: "unknown SKU `A-1`", "not enough `A-1`: have 2, want 5"
+/// or "SKU `B-2` already exists".
+pub fn explain(error: StoreError) -> String {
+    match error {
+        StoreError.UnknownSku(sku) => "unknown SKU `${sku}`",
+        StoreError.NotEnough(sku, have, want) => "not enough `${sku}`: have ${have}, want ${want}",
+        StoreError.Exists(sku) => "SKU `${sku}` already exists",
+    }
+}
+
+fn quantity_of(stock: Map[String, Int], sku: String) -> Result[Int, StoreError] {
+    stock.get(sku).ok_or(StoreError.UnknownSku(sku: sku))
+}

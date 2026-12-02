@@ -1,0 +1,21 @@
+[package]
+name = "glass_codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The native backend: Glass IR to LLVM IR, object files and executables."
+
+[features]
+default = []
+# Compile and link through the system LLVM 22 (found with `llvm-config`). Without it the
+# crate still turns IR into LLVM IR text, and building reports that LLVM is missing.
+llvm = []
+
+[dependencies]
+glass_ir = { path = "../glass_ir" }
+glass_diag = { path = "../glass_diag" }
+
+# The IR text tests compile Glass source, so they need the front end (not LLVM).
+[dev-dependencies]
+glass_check = { path = "../glass_check" }
+glass_lower = { path = "../glass_lower" }

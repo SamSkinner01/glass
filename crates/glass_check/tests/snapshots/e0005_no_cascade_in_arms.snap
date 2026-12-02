@@ -1,0 +1,85 @@
+--- source
+fn parse_flags(args: List[String]) -> (Bool, Bool) {
+    var ignore_case = false
+    var count = false
+    for a in args {
+        match a {
+            "--ignore-case" => ignore_case := true,
+            "--count" => count := true,
+            _ => {},
+        }
+    }
+    (ignore_case, count)
+}
+--- diagnostics
+[
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected `,` or `}` after the match arm, found `:`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "            \"--ignore-case\" => ignore_case := true,",
+    "span": {
+      "end": {
+        "col": 45,
+        "line": 6
+      },
+      "start": {
+        "col": 44,
+        "line": 6
+      }
+    }
+  },
+  {
+    "code": "E0005",
+    "explain": "glass explain E0005",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "expected `,` or `}` after the match arm, found `:`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "            \"--count\" => count := true,",
+    "span": {
+      "end": {
+        "col": 33,
+        "line": 7
+      },
+      "start": {
+        "col": 32,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0005]: expected `,` or `}` after the match arm, found `:`
+ --> case.gls:6:44
+  |
+6 |             "--ignore-case" => ignore_case := true,
+  |                                            ^
+  |
+
+error[E0005]: expected `,` or `}` after the match arm, found `:`
+ --> case.gls:7:32
+  |
+7 |             "--count" => count := true,
+  |                                ^
+  |
+--- after certain fixes
+fn parse_flags(args: List[String]) -> (Bool, Bool) {
+    var ignore_case = false
+    var count = false
+    for a in args {
+        match a {
+            "--ignore-case" => ignore_case := true,
+            "--count" => count := true,
+            _ => {},
+        }
+    }
+    (ignore_case, count)
+}

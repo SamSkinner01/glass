@@ -1,0 +1,68 @@
+use std.http
+use std.json
+
+/// A repository as the API returns it.
+pub struct Repo
+    requires stars >= 0
+{
+    name: String,
+    stars: Int,
+}
+
+/// Why fetching repositories failed.
+pub enum FetchError {
+    Network(detail: String),
+    Status(code: Int),
+    BadJson(detail: String),
+}
+
+/// Fetches a user's repositories, most-starred first.
+pub fn fetch_repos(user: String) -> Result[List[Repo], FetchError] uses net {
+    let resp = http.get("https://api.example.com/users/${user}/repos")
+        .map_err(fn(e) => FetchError.Network(detail: "${e}"))?
+    parse_repos(resp.status, resp.body)
+}
+
+/// Decodes an API response into repositories, most-starred first.
+pub fn parse_repos(status: Int, body: String) -> Result[List[Repo], FetchError] {
+    if status != 200 {
+        return Err(FetchError.Status(code: status))
+    }
+    let repos: List[Repo] = json.decode(body).map_err(fn(e) => FetchError.BadJson(detail: "${e}"))?
+    Ok(repos.sorted_by(fn(r) => -r.stars))
+}
+
+fn main(args: List[String]) -> Result[(), String] uses net, io {
+    let user = args.get(0).ok_or("usage: repos <user>")?
+    for repo in fetch_repos(user).map_err(fn(e) => "${e}")? {
+        print("${repo.name}: ${repo.stars}")
+    }
+    Ok(())
+}
+
+test "decodes and sorts by stars" {
+    let body = "[{\"name\": \"a\", \"stars\": 3}, {\"name\": \"b\", \"stars\": 10}]"
+    let repos = parse_repos(200, body).expect("valid JSON")
+    assert(repos.map(fn(r) => r.name) == ["b", "a"])
+}
+
+test "reports a bad status and bad JSON" {
+    assert(parse_repos(404, "") == Err(FetchError.Status(code: 404)))
+    match parse_repos(200, "{not json") {
+        Err(FetchError.BadJson(detail: _)) => {},
+        other => panic("expected BadJson, got ${other}"),
+    }
+    // A negative star count breaks `Repo`'s invariant, so decoding rejects it.
+    match parse_repos(200, "[{\"name\": \"a\", \"stars\": -1}]") {
+        Err(FetchError.BadJson(detail: _)) => {},
+        other => panic("expected BadJson, got ${other}"),
+    }
+}
+
+test "any list of repos comes back most-starred first" for repos: List[Repo] {
+    let sorted = parse_repos(200, json.encode(repos)).expect("encode then decode")
+    assert(sorted.len() == repos.len())
+    for i in 1..sorted.len() {
+        assert(sorted[i - 1].stars >= sorted[i].stars)
+    }
+}

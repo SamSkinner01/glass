@@ -1,0 +1,73 @@
+use std.fs
+use solution.{ExtStat, ScanError, extension_stats}
+
+fn make_dir(path: String) uses fs {
+    fs.make_dir(path).expect("the test directory is writable")
+}
+
+fn write(path: String, text: String) uses fs {
+    fs.write_text(path: path, text: text).expect("the test directory is writable")
+}
+
+test "a project tree" {
+    make_dir("proj/src/deep")
+    make_dir("proj/docs")
+    write(path: "proj/README", text: "hello\n")
+    write(path: "proj/.bashrc", text: "export A=1\n")
+    write(path: "proj/notes.TXT", text: "abc")
+    write(path: "proj/src/main.rs", text: "fn main() {}\n")
+    write(path: "proj/src/lib.rs", text: "pub fn f() {}\n")
+    write(path: "proj/src/deep/data.tar.gz", text: "xxxxxxxxxx")
+    write(path: "proj/src/deep/.config.json", text: "{}")
+    write(path: "proj/docs/guide.txt", text: "ééééé")
+    write(path: "proj/docs/empty.md", text: "")
+    write(path: "proj/docs/notes.", text: "dot")
+    let expected = [
+        ExtStat { ext: "rs", files: 2, bytes: 27 },
+        ExtStat { ext: "", files: 3, bytes: 20 },
+        ExtStat { ext: "txt", files: 2, bytes: 13 },
+        ExtStat { ext: "gz", files: 1, bytes: 10 },
+        ExtStat { ext: "json", files: 1, bytes: 2 },
+        ExtStat { ext: "md", files: 1, bytes: 0 },
+    ]
+    assert(extension_stats("proj") == Ok(expected))
+}
+
+test "ties are broken by extension" {
+    make_dir("ties/sub")
+    write(path: "ties/b.b", text: "12345")
+    write(path: "ties/a.a", text: "54321")
+    write(path: "ties/sub/c.C", text: "1")
+    write(path: "ties/sub/d.c", text: "2345")
+    let expected = [
+        ExtStat { ext: "a", files: 1, bytes: 5 },
+        ExtStat { ext: "b", files: 1, bytes: 5 },
+        ExtStat { ext: "c", files: 2, bytes: 5 },
+    ]
+    assert(extension_stats("ties") == Ok(expected))
+}
+
+test "empty trees" {
+    let none: List[ExtStat] = []
+    make_dir("empty")
+    assert(extension_stats("empty") == Ok(none))
+    make_dir("nested/a/b/c")
+    make_dir("nested/d")
+    assert(extension_stats("nested") == Ok(none))
+}
+
+test "not a directory" {
+    assert(extension_stats("nope") == Err(ScanError.NotADirectory(path: "nope")))
+    write(path: "plain.txt", text: "x")
+    assert(extension_stats("plain.txt") == Err(ScanError.NotADirectory(path: "plain.txt")))
+}
+
+test "counts and bytes add up" for n: Int in 0..20, size: Int in 0..50 {
+    let root = "prop_${n}_${size}"
+    make_dir(root)
+    for i in 0..n {
+        write(path: "${root}/f${i}.dat", text: "x".repeat(size))
+    }
+    let expected = if n > 0 { [ExtStat { ext: "dat", files: n, bytes: n * size }] } else { [] }
+    assert(extension_stats(root) == Ok(expected))
+}

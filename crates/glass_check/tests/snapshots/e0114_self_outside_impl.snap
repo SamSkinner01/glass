@@ -1,0 +1,67 @@
+--- source
+fn make() -> Self {
+    todo()
+}
+--- diagnostics
+[
+  {
+    "code": "E0114",
+    "explain": "glass explain E0114",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`Self` is only available inside an `impl` block",
+    "notes": [],
+    "severity": "error",
+    "snippet": "fn make() -> Self {",
+    "span": {
+      "end": {
+        "col": 18,
+        "line": 1
+      },
+      "start": {
+        "col": 14,
+        "line": 1
+      }
+    }
+  },
+  {
+    "code": "W0101",
+    "explain": "glass explain W0101",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "hole of type `unknown (add a type annotation)`",
+    "notes": [],
+    "severity": "warning",
+    "snippet": "    todo()",
+    "span": {
+      "end": {
+        "col": 11,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0114]: `Self` is only available inside an `impl` block
+ --> case.gls:1:14
+  |
+1 | fn make() -> Self {
+  |              ^^^^
+  |
+
+warning[W0101]: hole of type `unknown (add a type annotation)`
+ --> case.gls:2:5
+  |
+2 |     todo()
+  |     ^^^^^^
+  |
+--- after certain fixes
+fn make() -> Self {
+    todo()
+}

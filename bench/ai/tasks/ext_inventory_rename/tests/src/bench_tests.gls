@@ -1,0 +1,109 @@
+use commands.{Command, describe}
+use parse.{parse_command}
+use session.{Session, process}
+use store.{StoreError, apply, explain}
+
+fn quantity_error(text: String) -> Result[Command, String] {
+    Err("quantity must be a whole number from 1 to 1000000, got `${text}`")
+}
+
+test "existing commands still parse" {
+    assert(parse_command("add A-1 5") == Ok(Command.Add(sku: "A-1", qty: 5)))
+    assert(parse_command("  remove   B-2   3  ") == Ok(Command.Remove(sku: "B-2", qty: 3)))
+    assert(parse_command("delete C-3") == Ok(Command.Delete(sku: "C-3")))
+    assert(parse_command("add Z9 1000000") == Ok(Command.Add(sku: "Z9", qty: 1000000)))
+}
+
+test "existing parse errors" {
+    assert(parse_command("") == Err("empty command"))
+    assert(parse_command("   ") == Err("empty command"))
+    assert(parse_command("move A-1") == Err("unknown command `move`"))
+    assert(parse_command("ADD A-1 5") == Err("unknown command `ADD`"))
+    assert(parse_command("add A-1") == Err("`add` takes 2 arguments, got 1"))
+    assert(parse_command("remove A-1 1 2") == Err("`remove` takes 2 arguments, got 3"))
+    assert(parse_command("delete") == Err("`delete` takes 1 argument, got 0"))
+    assert(parse_command("add a-1 5") == Err("invalid SKU `a-1`"))
+    assert(parse_command("add 1A 5") == Err("invalid SKU `1A`"))
+    for bad in ["0", "-3", "2.5", "1000001", "five"] {
+        assert(parse_command("add A-1 ${bad}") == quantity_error(bad))
+    }
+}
+
+test "parse rename" {
+    assert(parse_command("rename A-1 B-2") == Ok(Command.Rename(from: "A-1", to: "B-2")))
+    assert(parse_command("  rename   A-1   B-2 ") == Ok(Command.Rename(from: "A-1", to: "B-2")))
+}
+
+test "rename parse errors" {
+    assert(parse_command("rename A-1") == Err("`rename` takes 2 arguments, got 1"))
+    assert(parse_command("rename") == Err("`rename` takes 2 arguments, got 0"))
+    assert(parse_command("rename A-1 B-2 C-3") == Err("`rename` takes 2 arguments, got 3"))
+    assert(parse_command("rename a-1 B-2") == Err("invalid SKU `a-1`"))
+    assert(parse_command("rename A-1 b") == Err("invalid SKU `b`"))
+    assert(parse_command("rename x y") == Err("invalid SKU `x`"))
+    assert(parse_command("rename A-1 A-1") == Err("`rename` needs two different SKUs"))
+}
+
+test "describe" {
+    assert(describe(Command.Add(sku: "A-1", qty: 5)) == "add 5 x A-1")
+    assert(describe(Command.Remove(sku: "A-1", qty: 2)) == "remove 2 x A-1")
+    assert(describe(Command.Delete(sku: "A-1")) == "delete A-1")
+    assert(describe(Command.Rename(from: "A-1", to: "B-2")) == "rename A-1 to B-2")
+}
+
+test "existing commands still apply" {
+    let stock = ["A-1": 5]
+    assert(apply(stock, command: Command.Add(sku: "A-1", qty: 2)) == Ok(["A-1": 7]))
+    assert(apply(stock, command: Command.Add(sku: "B-2", qty: 1)) == Ok(["A-1": 5, "B-2": 1]))
+    assert(apply(stock, command: Command.Remove(sku: "A-1", qty: 5)) == Ok(["A-1": 0]))
+    let empty: Map[String, Int] = [:]
+    assert(apply(stock, command: Command.Delete(sku: "A-1")) == Ok(empty))
+    let short = apply(stock, command: Command.Remove(sku: "A-1", qty: 6))
+    assert(short == Err(StoreError.NotEnough(sku: "A-1", have: 5, want: 6)))
+    let unknown = Err(StoreError.UnknownSku(sku: "Z-9"))
+    assert(apply(stock, command: Command.Remove(sku: "Z-9", qty: 1)) == unknown)
+    assert(apply(stock, command: Command.Delete(sku: "Z-9")) == unknown)
+}
+
+test "apply rename" {
+    let stock = ["A-1": 5, "C-3": 2]
+    assert(
+        apply(stock, command: Command.Rename(from: "A-1", to: "B-2")) == Ok(["B-2": 5, "C-3": 2]),
+    )
+    assert(apply(["A-1": 0], command: Command.Rename(from: "A-1", to: "B-2")) == Ok(["B-2": 0]))
+    let missing = apply(stock, command: Command.Rename(from: "Z-9", to: "B-2"))
+    assert(missing == Err(StoreError.UnknownSku(sku: "Z-9")))
+    let taken = apply(stock, command: Command.Rename(from: "A-1", to: "C-3"))
+    assert(taken == Err(StoreError.Exists(sku: "C-3")))
+    let both = apply(stock, command: Command.Rename(from: "Z-9", to: "C-3"))
+    assert(both == Err(StoreError.UnknownSku(sku: "Z-9")))
+}
+
+test "explain" {
+    assert(explain(StoreError.UnknownSku(sku: "A-1")) == "unknown SKU `A-1`")
+    assert(
+        explain(StoreError.NotEnough(sku: "A-1", have: 2, want: 5)) == "not enough `A-1`: have 2, want 5",
+    )
+    assert(explain(StoreError.Exists(sku: "B-2")) == "SKU `B-2` already exists")
+}
+
+test "process with renames" {
+    let lines = ["add A-1 5", "", "add B-2 3", "rename A-1 C-3", "remove C-3 2"]
+    let expected = Session {
+        stock: ["B-2": 3, "C-3": 3],
+        history: ["add 5 x A-1", "add 3 x B-2", "rename A-1 to C-3", "remove 2 x C-3"],
+    }
+    assert(process(lines) == Ok(expected))
+    let taken = process(["add A-1 5", "add B-2 1", "rename A-1 B-2"])
+    assert(taken == Err("line 3: SKU `B-2` already exists"))
+    assert(process(["add A-1 5", "rename A-1"]) == Err("line 2: `rename` takes 2 arguments, got 1"))
+    assert(process(["", "remove A-1 1"]) == Err("line 2: unknown SKU `A-1`"))
+}
+
+test "rename moves the whole quantity" for q1: Int in 0..1000, q2: Int in 0..1000 {
+    let stock = ["A-1": q1, "C-3": q2]
+    let renamed = apply(stock, command: Command.Rename(from: "A-1", to: "B-2"))
+        .expect("A-1 exists and B-2 doesn't")
+    assert(renamed == ["B-2": q1, "C-3": q2])
+    assert(apply(renamed, command: Command.Rename(from: "B-2", to: "A-1")) == Ok(stock))
+}

@@ -1,0 +1,2 @@
+# Build output. Commit glass.lock: it pins your dependencies' content.
+/build/

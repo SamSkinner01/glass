@@ -1,0 +1,26 @@
+use commands.{describe}
+use parse.{parse_command}
+use store.{apply, explain}
+
+/// The stock after a run of commands, and the description of each command applied.
+pub struct Session {
+    stock: Map[String, Int],
+    history: List[String],
+}
+
+/// Parses and applies every non-blank line in order, starting from an empty stock.
+/// The first line that fails gives "line N: message", where N counts every line from 1
+/// and message is the parse error or `explain` of the store error.
+pub fn process(lines: List[String]) -> Result[Session, String] {
+    var stock: Map[String, Int] = [:]
+    var history: List[String] = []
+    for (i, line) in lines.enumerate() {
+        if line.trim().is_empty() {
+            continue
+        }
+        let command = parse_command(line).map_err(fn(e) => "line ${i + 1}: ${e}")?
+        stock = apply(stock, command: command).map_err(fn(e) => "line ${i + 1}: ${explain(e)}")?
+        history.push(describe(command))
+    }
+    Ok(Session { stock: stock, history: history })
+}

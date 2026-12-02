@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/spec.json",
+  "title": "glass spec --json",
+  "description": "One JSON document with the language reference and the standard library listing, both Markdown.",
+  "type": "object",
+  "required": [
+    "language",
+    "stdlib"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "language": {
+      "type": "string"
+    },
+    "stdlib": {
+      "type": "string"
+    }
+  }
+}

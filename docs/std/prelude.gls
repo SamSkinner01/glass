@@ -1,0 +1,1154 @@
+/// Writes `value` to stdout followed by a newline. Any `Show` value works; strings print without quotes.
+///
+/// ```
+/// print("hello")
+/// print(42)
+/// print([1, 2, 3])
+/// ```
+fn print[T: Show](value: T) uses io        // stdout, then a newline
+/// Writes `value` to stderr followed by a newline. Use it for diagnostics so stdout stays clean for data.
+///
+/// ```
+/// eprint("warning: using defaults")
+/// ```
+fn eprint[T: Show](value: T) uses io       // stderr, then a newline
+/// Stops the program with `message` (R0001) and exit status 101. It never returns, so it fits any type, which makes it handy in a `match` arm that can't happen. Glass code can't catch a panic.
+///
+/// ```
+/// let n = 3
+/// let label: String = if n > 0 { "positive" } else { panic("n must be positive") }
+/// assert(label == "positive")
+/// ```
+fn panic[T](message: String) -> T          // never returns; fits any type
+/// A typed hole: it has whatever type its context needs. `glass check` accepts it with a warning that lists the expected type and candidates; reaching it at run time panics with `note` (R0007).
+///
+/// ```
+/// let n: Int = 5
+/// let doubled: Int = if n > 0 { n * 2 } else { todo("handle negatives") }
+/// assert(doubled == 10)
+/// ```
+fn todo[T](note: String = "") -> T         // a typed hole (warning); panics if reached
+/// Panics unless `condition` is true, and prints the value of every subexpression of the failed condition. It is the only assertion and the one `glass test` uses.
+///
+/// ```
+/// let xs = [3, 1, 2]
+/// assert(xs.len() == 3)
+/// assert(xs.sorted() == [1, 2, 3])
+/// ```
+fn assert(condition: Bool)                 // shows every subexpression on failure
+/// Prints `file:line: expr = value` to stderr and returns `value` unchanged, so it can wrap any subexpression. It needs no effect, `glass check` warns about every call, and `--strict`, release builds and dependencies reject it.
+///
+/// ```
+/// let total = dbg(2 + 3) * 2
+/// assert(total == 10)
+/// ```
+fn dbg[T: Show](value: T) -> T             // prints `file:line: expr = value` to stderr
+// Constructors: Some(x), None, Ok(x), Err(e). Also in scope: Entry[K, V] (see Map).
+
+impl String {
+    /// The number of characters (not bytes). O(1).
+    ///
+    /// ```
+    /// assert("héllo".len() == 5)
+    /// assert("".len() == 0)
+    /// ```
+    fn len(self) -> Int                              // characters
+    /// True when the string has no characters.
+    ///
+    /// ```
+    /// assert("".is_empty())
+    /// assert(!" ".is_empty())
+    /// ```
+    fn is_empty(self) -> Bool
+    /// The characters in order, as a list.
+    ///
+    /// ```
+    /// assert("abc".chars() == ['a', 'b', 'c'])
+    /// ```
+    fn chars(self) -> List[Char]                     // walk by index: `let cs = s.chars()`, then `cs[i]`
+    /// The UTF-8 encoding. For non-ASCII text this is longer than `len()`.
+    ///
+    /// ```
+    /// assert("hé".bytes().len() == 3)
+    /// assert("A".bytes().to_list() == [65])
+    /// ```
+    fn bytes(self) -> Bytes                          // UTF-8
+    /// The characters from `start` up to, not including, `end`. Panics (R0003) when the range is out of bounds or `start > end`. O(1) in the length, plus the copy.
+    ///
+    /// ```
+    /// assert("hello".slice(start: 1, end: 3) == "el")
+    /// assert("hello".slice(start: 0, end: 0) == "")
+    /// ```
+    fn slice(self, start: Int, end: Int) -> String   // end excluded; panics out of range
+    /// True when `part` occurs anywhere in the string; the empty string occurs in every string.
+    ///
+    /// ```
+    /// assert("hello".contains("ell"))
+    /// assert(!"hello".contains("xyz"))
+    /// ```
+    fn contains(self, part: String) -> Bool
+    /// True when the string begins with `prefix`.
+    ///
+    /// ```
+    /// assert("hello".starts_with("he"))
+    /// assert(!"hello".starts_with("lo"))
+    /// ```
+    fn starts_with(self, prefix: String) -> Bool
+    /// True when the string ends with `suffix`.
+    ///
+    /// ```
+    /// assert("hello".ends_with("lo"))
+    /// ```
+    fn ends_with(self, suffix: String) -> Bool
+    /// The character position of the first occurrence of `part`, or `None`.
+    ///
+    /// ```
+    /// assert("hello".index_of("l") == Some(2))
+    /// assert("hello".index_of("z") == None)
+    /// ```
+    fn index_of(self, part: String) -> Option[Int]
+    /// Splits on every occurrence of `sep`, keeping empty pieces. A string without `sep` gives a list of one element.
+    ///
+    /// ```
+    /// assert("a,b,,c".split(",") == ["a", "b", "", "c"])
+    /// assert("abc".split(",") == ["abc"])
+    /// ```
+    fn split(self, sep: String) -> List[String]
+    /// Splits on runs of whitespace and drops empty pieces, so leading and trailing whitespace vanish.
+    ///
+    /// ```
+    /// assert("  a  b\tc\n".split_whitespace() == ["a", "b", "c"])
+    /// ```
+    fn split_whitespace(self) -> List[String]
+    /// Splits on `\n` and drops a trailing `\r` from each line. A final newline does not produce an empty last line.
+    ///
+    /// ```
+    /// assert("a\nb\r\nc\n".lines() == ["a", "b", "c"])
+    /// ```
+    fn lines(self) -> List[String]                   // splits on \n and drops a trailing \r
+    /// Removes whitespace from both ends.
+    ///
+    /// ```
+    /// assert("  hi \n".trim() == "hi")
+    /// ```
+    fn trim(self) -> String
+    /// Removes whitespace from the start only.
+    ///
+    /// ```
+    /// assert("  hi ".trim_start() == "hi ")
+    /// ```
+    fn trim_start(self) -> String
+    /// Removes whitespace from the end only.
+    ///
+    /// ```
+    /// assert("  hi ".trim_end() == "  hi")
+    /// ```
+    fn trim_end(self) -> String
+    /// The string in upper case.
+    ///
+    /// ```
+    /// assert("Hello".to_upper() == "HELLO")
+    /// ```
+    fn to_upper(self) -> String
+    /// The string in lower case.
+    ///
+    /// ```
+    /// assert("Hello".to_lower() == "hello")
+    /// ```
+    fn to_lower(self) -> String
+    /// Replaces every non-overlapping occurrence of `old` with `new`. Both arguments must be named.
+    ///
+    /// ```
+    /// assert("a-b-c".replace(old: "-", new: "+") == "a+b+c")
+    /// ```
+    fn replace(self, old: String, new: String) -> String   // every occurrence
+    /// The string repeated `times` times; zero gives the empty string.
+    ///
+    /// ```
+    /// assert("ab".repeat(3) == "ababab")
+    /// assert("ab".repeat(0) == "")
+    /// ```
+    fn repeat(self, times: Int) -> String
+    /// Pads on the left with `fill` (a space by default) until the string is `width` characters. A longer string is returned unchanged.
+    ///
+    /// ```
+    /// assert("7".pad_left(3, '0') == "007")
+    /// assert("7".pad_left(3) == "  7")
+    /// assert("1234".pad_left(3) == "1234")
+    /// ```
+    fn pad_left(self, width: Int, fill: Char = ' ') -> String
+    /// Pads on the right with `fill` (a space by default) until the string is `width` characters. A longer string is returned unchanged.
+    ///
+    /// ```
+    /// assert("ab".pad_right(4, '.') == "ab..")
+    /// ```
+    fn pad_right(self, width: Int, fill: Char = ' ') -> String
+    /// Parses a decimal integer with an optional leading `+` or `-`. Whitespace, other characters, and values that overflow give `None`.
+    ///
+    /// ```
+    /// assert("42".parse_int() == Some(42))
+    /// assert("-7".parse_int() == Some(-7))
+    /// assert(" 42".parse_int() == None)
+    /// assert("4x".parse_int() == None)
+    /// ```
+    fn parse_int(self) -> Option[Int]                // optional leading + or -; no whitespace; None on overflow
+    /// Parses a decimal number with the same rules as `parse_int`, plus a fractional part and exponent. Gives `None` when the text isn't a number or is out of range.
+    ///
+    /// ```
+    /// assert("3.5".parse_float() == Some(3.5))
+    /// assert("-2".parse_float() == Some(-2.0))
+    /// assert("abc".parse_float() == None)
+    /// ```
+    fn parse_float(self) -> Option[Float]            // same rules; None if out of range
+}
+// There's no to_string: write "${x}". `+` joins two Strings.
+
+impl Char {
+    /// True for the ASCII digits `0` to `9` only.
+    ///
+    /// ```
+    /// assert('7'.is_digit())
+    /// assert(!'a'.is_digit())
+    /// ```
+    fn is_digit(self) -> Bool                        // ASCII 0-9 only
+    /// True for letters.
+    ///
+    /// ```
+    /// assert('a'.is_alpha())
+    /// assert(!'1'.is_alpha())
+    /// ```
+    fn is_alpha(self) -> Bool
+    /// True for letters and digits.
+    ///
+    /// ```
+    /// assert('a'.is_alphanumeric())
+    /// assert('1'.is_alphanumeric())
+    /// assert(!'-'.is_alphanumeric())
+    /// ```
+    fn is_alphanumeric(self) -> Bool
+    /// True for spaces, tabs, newlines and other whitespace.
+    ///
+    /// ```
+    /// assert(' '.is_whitespace())
+    /// assert(!'x'.is_whitespace())
+    /// ```
+    fn is_whitespace(self) -> Bool
+    /// True for upper-case letters.
+    ///
+    /// ```
+    /// assert('A'.is_upper())
+    /// assert(!'a'.is_upper())
+    /// ```
+    fn is_upper(self) -> Bool
+    /// True for lower-case letters.
+    ///
+    /// ```
+    /// assert('a'.is_lower())
+    /// assert(!'A'.is_lower())
+    /// ```
+    fn is_lower(self) -> Bool
+    /// The upper-case form of the character; characters without one are unchanged.
+    ///
+    /// ```
+    /// assert('a'.to_upper() == 'A')
+    /// assert('1'.to_upper() == '1')
+    /// ```
+    fn to_upper(self) -> Char
+    /// The lower-case form of the character; characters without one are unchanged.
+    ///
+    /// ```
+    /// assert('A'.to_lower() == 'a')
+    /// ```
+    fn to_lower(self) -> Char
+    /// The value of an ASCII digit, or `None` for any other character.
+    ///
+    /// ```
+    /// assert('7'.to_digit() == Some(7))
+    /// assert('x'.to_digit() == None)
+    /// ```
+    fn to_digit(self) -> Option[Int]                 // '7' gives Some(7)
+    /// The Unicode code point as an `Int`.
+    ///
+    /// ```
+    /// assert('A'.code() == 65)
+    /// ```
+    fn code(self) -> Int
+    /// The character with the given code point, or `None` if it isn't a valid one.
+    ///
+    /// ```
+    /// assert(Char.from_code(65) == Some('A'))
+    /// assert(Char.from_code(-1) == None)
+    /// ```
+    fn from_code(code: Int) -> Option[Char]          // Char.from_code(65)
+}
+
+impl Int {
+    /// The smallest `Int`, -9223372036854775808.
+    ///
+    /// ```
+    /// assert(Int.MIN == -9223372036854775807 - 1)
+    /// ```
+    const MIN: Int
+    /// The largest `Int`, 9223372036854775807. `Int.MAX + 1` panics (R0002); use `wrapping_add` to wrap.
+    ///
+    /// ```
+    /// assert(Int.MAX == 9223372036854775807)
+    /// assert(Int.MAX.wrapping_add(1) == Int.MIN)
+    /// ```
+    const MAX: Int
+    /// The absolute value. Panics on `Int.MIN`, which has no positive counterpart.
+    ///
+    /// ```
+    /// assert((-5).abs() == 5)
+    /// assert(5.abs() == 5)
+    /// ```
+    fn abs(self) -> Int                              // panics on Int.MIN
+    /// The smaller of the two numbers.
+    ///
+    /// ```
+    /// assert(3.min(5) == 3)
+    /// ```
+    fn min(self, other: Int) -> Int
+    /// The larger of the two numbers.
+    ///
+    /// ```
+    /// assert(3.max(5) == 5)
+    /// ```
+    fn max(self, other: Int) -> Int
+    /// Limits the number to the range `low` to `high`, both included.
+    ///
+    /// ```
+    /// assert(15.clamp(low: 0, high: 10) == 10)
+    /// assert((-3).clamp(low: 0, high: 10) == 0)
+    /// assert(5.clamp(low: 0, high: 10) == 5)
+    /// ```
+    fn clamp(self, low: Int, high: Int) -> Int
+    /// Raises to the power `exp`. Panics on overflow (R0002) or a negative exponent.
+    ///
+    /// ```
+    /// assert(2.pow(10) == 1024)
+    /// assert(5.pow(0) == 1)
+    /// ```
+    fn pow(self, exp: Int) -> Int                    // panics on overflow or a negative exp
+    /// The same number as a `Float`. Very large values lose precision.
+    ///
+    /// ```
+    /// assert(3.to_float() == 3.0)
+    /// ```
+    fn to_float(self) -> Float
+    /// Adds, wrapping around on overflow instead of panicking. Useful for hashes and checksums.
+    ///
+    /// ```
+    /// assert(Int.MAX.wrapping_add(1) == Int.MIN)
+    /// assert(1.wrapping_add(2) == 3)
+    /// ```
+    fn wrapping_add(self, other: Int) -> Int         // wraps instead of panicking on overflow
+    /// Subtracts, wrapping around on overflow.
+    ///
+    /// ```
+    /// assert(Int.MIN.wrapping_sub(1) == Int.MAX)
+    /// ```
+    fn wrapping_sub(self, other: Int) -> Int
+    /// Multiplies, wrapping around on overflow.
+    ///
+    /// ```
+    /// assert(Int.MAX.wrapping_mul(2) == -2)
+    /// ```
+    fn wrapping_mul(self, other: Int) -> Int
+}
+
+impl Float {
+    /// Positive infinity. `-Float.INFINITY` is negative infinity.
+    ///
+    /// ```
+    /// assert(Float.INFINITY > 1.0e300)
+    /// ```
+    const INFINITY: Float
+    /// Not a number. It is unequal to everything, itself included; test with `is_nan`.
+    ///
+    /// ```
+    /// assert(Float.NAN.is_nan())
+    /// assert(Float.NAN != Float.NAN)
+    /// ```
+    const NAN: Float
+    /// The absolute value.
+    ///
+    /// ```
+    /// assert((-2.5).abs() == 2.5)
+    /// ```
+    fn abs(self) -> Float
+    /// The square root; NaN for negative numbers.
+    ///
+    /// ```
+    /// assert(9.0.sqrt() == 3.0)
+    /// assert((-1.0).sqrt().is_nan())
+    /// ```
+    fn sqrt(self) -> Float
+    /// The largest whole number not above the value, as a `Float`.
+    ///
+    /// ```
+    /// assert(2.7.floor() == 2.0)
+    /// assert((-2.1).floor() == -3.0)
+    /// ```
+    fn floor(self) -> Float
+    /// The smallest whole number not below the value, as a `Float`.
+    ///
+    /// ```
+    /// assert(2.1.ceil() == 3.0)
+    /// ```
+    fn ceil(self) -> Float
+    /// Rounds to the nearest whole number, halves away from zero.
+    ///
+    /// ```
+    /// assert(2.5.round() == 3.0)
+    /// assert((-2.5).round() == -3.0)
+    /// assert(2.4.round() == 2.0)
+    /// ```
+    fn round(self) -> Float                          // half away from zero
+    /// Raises to the power `exp`.
+    ///
+    /// ```
+    /// assert(2.0.pow(3.0) == 8.0)
+    /// assert(4.0.pow(0.5) == 2.0)
+    /// ```
+    fn pow(self, exp: Float) -> Float
+    /// The smaller of the two numbers.
+    ///
+    /// ```
+    /// assert(1.5.min(2.5) == 1.5)
+    /// ```
+    fn min(self, other: Float) -> Float
+    /// The larger of the two numbers.
+    ///
+    /// ```
+    /// assert(1.5.max(2.5) == 2.5)
+    /// ```
+    fn max(self, other: Float) -> Float
+    /// Limits the number to the range `low` to `high`.
+    ///
+    /// ```
+    /// assert(5.0.clamp(low: 0.0, high: 1.0) == 1.0)
+    /// ```
+    fn clamp(self, low: Float, high: Float) -> Float
+    /// The sine of an angle in radians. `cos`, `tan`, `exp`, `ln` and `log10` work the same way.
+    ///
+    /// ```
+    /// assert(0.0.sin() == 0.0)
+    /// assert(0.0.cos() == 1.0)
+    /// assert(0.0.exp() == 1.0)
+    /// assert(1.0.ln() == 0.0)
+    /// assert(100.0.log10() == 2.0)
+    /// ```
+    fn sin(self) -> Float                            // also cos, tan, exp, ln, log10
+    /// The angle in radians of the point (`x`, self), using both signs to pick the quadrant. The receiver is y.
+    ///
+    /// ```
+    /// assert(0.0.atan2(1.0) == 0.0)
+    /// assert(1.0.atan2(0.0) > 1.5)
+    /// ```
+    fn atan2(self, x: Float) -> Float
+    /// Truncates toward zero. Panics on NaN or a value outside the `Int` range.
+    ///
+    /// ```
+    /// assert(3.9.to_int() == 3)
+    /// assert((-3.9).to_int() == -3)
+    /// ```
+    fn to_int(self) -> Int                           // truncates; panics on NaN or out of range
+    /// Formats with exactly `digits` digits after the point, rounding half away from zero. This is the way to print money and measurements.
+    ///
+    /// ```
+    /// assert(3.14159.to_fixed(2) == "3.14")
+    /// assert(2.0.to_fixed(1) == "2.0")
+    /// assert(0.5.to_fixed(0) == "1")
+    /// ```
+    fn to_fixed(self, digits: Int) -> String         // 3.14159.to_fixed(2) is "3.14"; rounds half away from zero
+    /// True when the value is NaN.
+    ///
+    /// ```
+    /// assert(Float.NAN.is_nan())
+    /// assert(!1.0.is_nan())
+    /// ```
+    fn is_nan(self) -> Bool
+    /// True unless the value is infinite or NaN.
+    ///
+    /// ```
+    /// assert(1.0.is_finite())
+    /// assert(!Float.INFINITY.is_finite())
+    /// ```
+    fn is_finite(self) -> Bool
+}
+
+impl Bytes {
+    /// Builds bytes from a list of integers. Panics when a value is outside 0 to 255.
+    ///
+    /// ```
+    /// let b = Bytes.from([104, 105])
+    /// assert(b.len() == 2)
+    /// assert(b.decode_utf8() == Some("hi"))
+    /// ```
+    fn from(list: List[Int]) -> Bytes                // panics on values outside 0..=255
+    /// The number of bytes.
+    ///
+    /// ```
+    /// assert(Bytes.from([1, 2, 3]).len() == 3)
+    /// ```
+    fn len(self) -> Int
+    /// True when there are no bytes.
+    ///
+    /// ```
+    /// assert(Bytes.from([]).is_empty())
+    /// ```
+    fn is_empty(self) -> Bool
+    /// The byte at `i` as an `Int`, or `None` out of range. Indexing with `b[i]` panics instead.
+    ///
+    /// ```
+    /// let b = Bytes.from([10, 20])
+    /// assert(b.get(1) == Some(20))
+    /// assert(b.get(2) == None)
+    /// assert(b[0] == 10)
+    /// ```
+    fn get(self, i: Int) -> Option[Int]              // b[i] panics out of range
+    /// The bytes from `start` up to, not including, `end`.
+    ///
+    /// ```
+    /// let b = Bytes.from([1, 2, 3, 4])
+    /// assert(b.slice(start: 1, end: 3).to_list() == [2, 3])
+    /// ```
+    fn slice(self, start: Int, end: Int) -> Bytes
+    /// The bytes as a list of integers from 0 to 255.
+    ///
+    /// ```
+    /// assert("AB".bytes().to_list() == [65, 66])
+    /// ```
+    fn to_list(self) -> List[Int]
+    /// Decodes the bytes as UTF-8, or gives `None` if they aren't valid UTF-8.
+    ///
+    /// ```
+    /// assert(Bytes.from([104, 105]).decode_utf8() == Some("hi"))
+    /// assert(Bytes.from([255]).decode_utf8() == None)
+    /// ```
+    fn decode_utf8(self) -> Option[String]
+    /// Appends one byte to a `var` place. Panics when `byte` is outside 0 to 255.
+    ///
+    /// ```
+    /// var b = Bytes.from([1])
+    /// b.push(2)
+    /// assert(b.to_list() == [1, 2])
+    /// ```
+    fn push(var self, byte: Int)
+}
+// `+` joins two Bytes.
+
+impl List[T] {
+    /// The number of elements. O(1).
+    ///
+    /// ```
+    /// assert([1, 2, 3].len() == 3)
+    /// ```
+    fn len(self) -> Int
+    /// True when the list has no elements.
+    ///
+    /// ```
+    /// let xs: List[Int] = []
+    /// assert(xs.is_empty())
+    /// ```
+    fn is_empty(self) -> Bool
+    /// The element at `i`, or `None` out of range. `xs[i]` panics out of range instead (R0003). O(1).
+    ///
+    /// ```
+    /// let xs = [10, 20, 30]
+    /// assert(xs.get(1) == Some(20))
+    /// assert(xs.get(3) == None)
+    /// assert(xs[0] == 10)
+    /// ```
+    fn get(self, i: Int) -> Option[T]                // xs[i] panics out of range
+    /// The first element, or `None` for an empty list.
+    ///
+    /// ```
+    /// assert([4, 5].first() == Some(4))
+    /// ```
+    fn first(self) -> Option[T]
+    /// The last element, or `None` for an empty list.
+    ///
+    /// ```
+    /// assert([4, 5].last() == Some(5))
+    /// ```
+    fn last(self) -> Option[T]
+    /// The elements from `start` up to, not including, `end`, as a new list. Panics when the range is out of bounds.
+    ///
+    /// ```
+    /// assert([1, 2, 3, 4].slice(start: 1, end: 3) == [2, 3])
+    /// ```
+    fn slice(self, start: Int, end: Int) -> List[T]
+    /// True when some element equals `x`. O(n).
+    ///
+    /// ```
+    /// assert([1, 2, 3].contains(2))
+    /// assert(!["a"].contains("b"))
+    /// ```
+    fn contains(self, x: T) -> Bool                  // T: Eq
+    /// The position of the first element equal to `x`, or `None`.
+    ///
+    /// ```
+    /// assert([5, 6, 7].index_of(6) == Some(1))
+    /// assert([5, 6, 7].index_of(9) == None)
+    /// ```
+    fn index_of(self, x: T) -> Option[Int]           // T: Eq
+    /// A new list with `f` applied to each element, in order.
+    ///
+    /// ```
+    /// assert([1, 2, 3].map(fn(x) => x * 2) == [2, 4, 6])
+    /// ```
+    fn map[U](self, f: fn(T) -> U) -> List[U]
+    /// A new list of the elements for which `keep` is true, in order.
+    ///
+    /// ```
+    /// assert([1, 2, 3, 4].filter(fn(x) => x % 2 == 0) == [2, 4])
+    /// ```
+    fn filter(self, keep: fn(T) -> Bool) -> List[T]
+    /// Maps each element to a list and joins the results.
+    ///
+    /// ```
+    /// assert([1, 2].flat_map(fn(x) => [x, x * 10]) == [1, 10, 2, 20])
+    /// ```
+    fn flat_map[U](self, f: fn(T) -> List[U]) -> List[U]
+    /// Combines the elements left to right, starting from `init`: `f(f(init, x0), x1)` and so on.
+    ///
+    /// ```
+    /// assert([1, 2, 3].fold(0, fn(acc, x) => acc + x) == 6)
+    /// assert(["a", "b"].fold("", fn(acc, s) => acc + s) == "ab")
+    /// ```
+    fn fold[A](self, init: A, f: fn(A, T) -> A) -> A
+    /// True when `f` holds for at least one element; false for an empty list. Stops at the first match.
+    ///
+    /// ```
+    /// assert([1, 2, 3].any(fn(x) => x > 2))
+    /// ```
+    fn any(self, f: fn(T) -> Bool) -> Bool
+    /// True when `f` holds for every element; true for an empty list.
+    ///
+    /// ```
+    /// assert([2, 4].all(fn(x) => x % 2 == 0))
+    /// ```
+    fn all(self, f: fn(T) -> Bool) -> Bool
+    /// The first element for which `f` holds, or `None`.
+    ///
+    /// ```
+    /// assert([1, 5, 9].find(fn(x) => x > 3) == Some(5))
+    /// assert([1].find(fn(x) => x > 3) == None)
+    /// ```
+    fn find(self, f: fn(T) -> Bool) -> Option[T]
+    /// A new list in ascending order. The sort is stable and needs `T: Ord`.
+    ///
+    /// ```
+    /// assert([3, 1, 2].sorted() == [1, 2, 3])
+    /// assert(["b", "a"].sorted() == ["a", "b"])
+    /// ```
+    fn sorted(self) -> List[T]                       // T: Ord; stable
+    /// A new list ordered by the key `key` gives for each element. Stable. For descending order, negate a numeric key.
+    ///
+    /// ```
+    /// let words = ["ccc", "a", "bb"]
+    /// assert(words.sorted_by(fn(w) => w.len()) == ["a", "bb", "ccc"])
+    /// assert(words.sorted_by(fn(w) => -w.len()) == ["ccc", "bb", "a"])
+    /// ```
+    fn sorted_by[K: Ord](self, key: fn(T) -> K) -> List[T]   // stable; descending: negate a number key
+    /// True when the list is in ascending order; empty and one-element lists are sorted.
+    ///
+    /// ```
+    /// assert([1, 2, 2, 3].is_sorted())
+    /// assert(![2, 1].is_sorted())
+    /// ```
+    fn is_sorted(self) -> Bool                       // T: Ord
+    /// A new list in the opposite order.
+    ///
+    /// ```
+    /// assert([1, 2, 3].reversed() == [3, 2, 1])
+    /// ```
+    fn reversed(self) -> List[T]
+    /// The first `n` elements, or the whole list when it is shorter.
+    ///
+    /// ```
+    /// assert([1, 2, 3].take(2) == [1, 2])
+    /// assert([1].take(5) == [1])
+    /// ```
+    fn take(self, n: Int) -> List[T]
+    /// Everything after the first `n` elements.
+    ///
+    /// ```
+    /// assert([1, 2, 3].skip(1) == [2, 3])
+    /// ```
+    fn skip(self, n: Int) -> List[T]
+    /// Pairs each element with its position, starting at 0.
+    ///
+    /// ```
+    /// assert(["a", "b"].enumerate() == [(0, "a"), (1, "b")])
+    /// ```
+    fn enumerate(self) -> List[(Int, T)]
+    /// Pairs elements of the two lists by position and stops at the shorter list.
+    ///
+    /// ```
+    /// assert([1, 2, 3].zip(["a", "b"]) == [(1, "a"), (2, "b")])
+    /// ```
+    fn zip[U](self, other: List[U]) -> List[(T, U)]  // stops at the shorter list
+    /// Shows each element and joins them with `sep` between. Empty lists give the empty string.
+    ///
+    /// ```
+    /// assert([1, 2, 3].join(", ") == "1, 2, 3")
+    /// assert(["a", "b"].join("") == "ab")
+    /// ```
+    fn join(self, sep: String) -> String             // T: Show
+    /// The total of an `Int` or `Float` list; 0 when empty. Integer overflow panics (R0002).
+    ///
+    /// ```
+    /// assert([1, 2, 3].sum() == 6)
+    /// assert([0.5, 0.25].sum() == 0.75)
+    /// ```
+    fn sum(self) -> T                                // Int or Float; 0 when empty
+    /// The smallest element, or `None` when empty.
+    ///
+    /// ```
+    /// assert([3, 1, 2].min() == Some(1))
+    /// ```
+    fn min(self) -> Option[T]                        // T: Ord
+    /// The largest element, or `None` when empty.
+    ///
+    /// ```
+    /// assert([3, 1, 2].max() == Some(3))
+    /// ```
+    fn max(self) -> Option[T]
+    /// The element with the smallest key, or `None` when empty. The first one wins ties.
+    ///
+    /// ```
+    /// assert(["bb", "a", "cc"].min_by(fn(s) => s.len()) == Some("a"))
+    /// ```
+    fn min_by[K: Ord](self, key: fn(T) -> K) -> Option[T]
+    /// The element with the largest key, or `None` when empty. The first one wins ties.
+    ///
+    /// ```
+    /// assert(["bb", "a", "cc"].max_by(fn(s) => s.len()) == Some("bb"))
+    /// ```
+    fn max_by[K: Ord](self, key: fn(T) -> K) -> Option[T]
+    /// Groups elements by key into a `Map`; keys appear in first-seen order and each group keeps the original element order.
+    ///
+    /// ```
+    /// let groups = [1, 2, 3, 4, 5].group_by(fn(x) => x % 2)
+    /// assert(groups[1] == [1, 3, 5])
+    /// assert(groups[0] == [2, 4])
+    /// assert(groups.keys() == [1, 0])
+    /// ```
+    fn group_by[K: Hash](self, key: fn(T) -> K) -> Map[K, List[T]]   // keys in first-seen order
+    /// Removes duplicates, keeping the first occurrence of each. O(n) average.
+    ///
+    /// ```
+    /// assert([3, 1, 3, 2, 1].unique() == [3, 1, 2])
+    /// ```
+    fn unique(self) -> List[T]                       // T: Hash; keeps first occurrences
+    /// Like `map`, but runs `f` in parallel, at most `max_tasks` at once (0 means one per CPU core). Results keep their order. `f` may have effects.
+    ///
+    /// ```
+    /// let squares = [1, 2, 3, 4].par_map(fn(x) => x * x)
+    /// assert(squares == [1, 4, 9, 16])
+    /// ```
+    fn par_map[U](self, f: fn(T) -> U, max_tasks: Int = 0) -> List[U]
+        // runs f in parallel, at most max_tasks at once (0: one per CPU core); results keep their order
+    /// Appends `x` to a `var` list. O(1) amortized.
+    ///
+    /// ```
+    /// var xs = [1, 2]
+    /// xs.push(3)
+    /// assert(xs == [1, 2, 3])
+    /// ```
+    fn push(var self, x: T)
+    /// Removes and returns the last element, or `None` when empty. Unlike other `var self` methods it returns a value, and you must use it or write `let _ =`.
+    ///
+    /// ```
+    /// var xs = [1, 2]
+    /// assert(xs.pop() == Some(2))
+    /// assert(xs == [1])
+    /// ```
+    fn pop(var self) -> Option[T]
+    /// Inserts `value` so it ends up at position `at`, moving later elements right. Panics when `at` is greater than the length.
+    ///
+    /// ```
+    /// var xs = [2, 3]
+    /// xs.insert(at: 0, value: 1)
+    /// assert(xs == [1, 2, 3])
+    /// ```
+    fn insert(var self, at: Int, value: T)           // xs.insert(at: 0, value: x)
+    /// Removes the element at position `i`, moving later elements left. Panics out of range. To remove by value, use `filter`.
+    ///
+    /// ```
+    /// var xs = [1, 2, 3]
+    /// xs.remove_at(1)
+    /// assert(xs == [1, 3])
+    /// ```
+    fn remove_at(var self, i: Int)                   // to remove by value, use filter
+    /// Removes every element.
+    ///
+    /// ```
+    /// var xs = [1, 2]
+    /// xs.clear()
+    /// assert(xs.is_empty())
+    /// ```
+    fn clear(var self)
+}
+// `+` joins two Lists. Ranges: `for i in 0..n`, `(0..n).to_list()`.
+
+/// One key and value of a map, as returned by `Map.entries()`.
+///
+/// ```
+/// let m = Map.from([("a", 1)])
+/// for e in m.entries() {
+///     assert(e.key == "a")
+///     assert(e.value == 1)
+/// }
+/// ```
+struct Entry[K, V] { key: K, value: V }              // in the prelude; returned by Map.entries()
+
+impl Map[K, V] {                                     // K: Hash; iterates in insertion order; == ignores order
+    /// Builds a map from key-value pairs in order. A repeated key keeps the last value.
+    ///
+    /// ```
+    /// let m = Map.from([("a", 1), ("b", 2)])
+    /// assert(m["b"] == 2)
+    /// assert(m.len() == 2)
+    /// ```
+    fn from(pairs: List[(K, V)]) -> Map[K, V]
+    /// The number of entries. O(1).
+    ///
+    /// ```
+    /// assert(Map.from([("a", 1)]).len() == 1)
+    /// ```
+    fn len(self) -> Int
+    /// True when the map has no entries.
+    ///
+    /// ```
+    /// let m: Map[String, Int] = [:]
+    /// assert(m.is_empty())
+    /// ```
+    fn is_empty(self) -> Bool
+    /// The value for `key`, or `None`. `m[k]` panics when the key is missing (R0004). O(1) average.
+    ///
+    /// ```
+    /// let m = Map.from([("a", 1)])
+    /// assert(m.get("a") == Some(1))
+    /// assert(m.get("z") == None)
+    /// ```
+    fn get(self, key: K) -> Option[V]                // m[k] panics if missing
+    /// True when `key` is present.
+    ///
+    /// ```
+    /// let m = Map.from([("a", 1)])
+    /// assert(m.contains_key("a"))
+    /// assert(!m.contains_key("b"))
+    /// ```
+    fn contains_key(self, key: K) -> Bool
+    /// The keys in insertion order.
+    ///
+    /// ```
+    /// assert(Map.from([("b", 1), ("a", 2)]).keys() == ["b", "a"])
+    /// ```
+    fn keys(self) -> List[K]
+    /// The values in insertion order.
+    ///
+    /// ```
+    /// assert(Map.from([("b", 1), ("a", 2)]).values() == [1, 2])
+    /// ```
+    fn values(self) -> List[V]
+    /// The entries in insertion order. This is how you loop over a map.
+    ///
+    /// ```
+    /// let m = Map.from([("a", 1), ("b", 2)])
+    /// var total = 0
+    /// for e in m.entries() {
+    ///     total += e.value
+    /// }
+    /// assert(total == 3)
+    /// ```
+    fn entries(self) -> List[Entry[K, V]]            // to loop over a map: for e in m.entries()
+    /// Changes one value in place: inserts `default` if `key` is missing, then replaces the value with `f(value)`. O(1) average.
+    ///
+    /// ```
+    /// var counts: Map[String, Int] = [:]
+    /// for w in ["a", "b", "a"] {
+    ///     counts.update(key: w, default: 0, fn(n) => n + 1)
+    /// }
+    /// assert(counts["a"] == 2)
+    /// assert(counts["b"] == 1)
+    /// ```
+    fn update(var self, key: K, default: V, f: fn(V) -> V)
+        // inserts default if key is missing, then replaces the value with f(value), in place:
+        // counts.update(key: w, default: 0, fn(n) => n + 1)
+    /// Removes `key` if present; does nothing otherwise.
+    ///
+    /// ```
+    /// var m = Map.from([("a", 1), ("b", 2)])
+    /// m.remove("a")
+    /// assert(m.keys() == ["b"])
+    /// ```
+    fn remove(var self, key: K)
+    /// Removes every entry.
+    ///
+    /// ```
+    /// var m = Map.from([("a", 1)])
+    /// m.clear()
+    /// assert(m.is_empty())
+    /// ```
+    fn clear(var self)
+}
+// Set an entry with m[k] = v. Change one in place with m[k].push(x) or m[k] += 1.
+
+impl Set[T] {                                        // T: Hash; iterates in insertion order; == ignores order
+    /// An empty set; the element type comes from context.
+    ///
+    /// ```
+    /// var s: Set[Int] = Set.new()
+    /// s.insert(1)
+    /// assert(s.len() == 1)
+    /// ```
+    fn new() -> Set[T]
+    /// A set with the elements of `list`; duplicates collapse and first-seen order is kept.
+    ///
+    /// ```
+    /// assert(Set.from([1, 2, 2, 3]).to_list() == [1, 2, 3])
+    /// ```
+    fn from(list: List[T]) -> Set[T]
+    /// The number of elements. O(1).
+    ///
+    /// ```
+    /// assert(Set.from([1, 1, 2]).len() == 2)
+    /// ```
+    fn len(self) -> Int
+    /// True when the set has no elements.
+    ///
+    /// ```
+    /// let s: Set[Int] = Set.new()
+    /// assert(s.is_empty())
+    /// ```
+    fn is_empty(self) -> Bool
+    /// True when `x` is in the set. O(1) average.
+    ///
+    /// ```
+    /// let s = Set.from([1, 2])
+    /// assert(s.contains(1))
+    /// assert(!s.contains(3))
+    /// ```
+    fn contains(self, x: T) -> Bool
+    /// The elements of either set: this set's elements first, then the new ones from `other`.
+    ///
+    /// ```
+    /// assert(Set.from([1, 2]).union(Set.from([2, 3])).to_list() == [1, 2, 3])
+    /// ```
+    fn union(self, other: Set[T]) -> Set[T]
+    /// The elements in both sets, in this set's order.
+    ///
+    /// ```
+    /// assert(Set.from([1, 2, 3]).intersection(Set.from([2, 3, 4])).to_list() == [2, 3])
+    /// ```
+    fn intersection(self, other: Set[T]) -> Set[T]
+    /// The elements of this set that aren't in `other`.
+    ///
+    /// ```
+    /// assert(Set.from([1, 2, 3]).difference(Set.from([2])).to_list() == [1, 3])
+    /// ```
+    fn difference(self, other: Set[T]) -> Set[T]
+    /// The elements in insertion order.
+    ///
+    /// ```
+    /// assert(Set.from([3, 1, 3]).to_list() == [3, 1])
+    /// ```
+    fn to_list(self) -> List[T]
+    /// Adds `x` to a `var` set; nothing changes if it is already there.
+    ///
+    /// ```
+    /// var s: Set[String] = Set.new()
+    /// s.insert("a")
+    /// s.insert("a")
+    /// assert(s.len() == 1)
+    /// ```
+    fn insert(var self, x: T)
+    /// Removes `x` if present.
+    ///
+    /// ```
+    /// var s = Set.from([1, 2])
+    /// s.remove(1)
+    /// assert(s.to_list() == [2])
+    /// ```
+    fn remove(var self, x: T)
+    /// Removes every element.
+    ///
+    /// ```
+    /// var s = Set.from([1, 2])
+    /// s.clear()
+    /// assert(s.is_empty())
+    /// ```
+    fn clear(var self)
+}
+
+impl Option[T] {
+    /// True for `Some`.
+    ///
+    /// ```
+    /// assert(Some(1).is_some())
+    /// ```
+    fn is_some(self) -> Bool
+    /// True for `None`.
+    ///
+    /// ```
+    /// let x: Option[Int] = None
+    /// assert(x.is_none())
+    /// ```
+    fn is_none(self) -> Bool
+    /// The value inside `Some`, or `default` for `None`.
+    ///
+    /// ```
+    /// assert(Some(3).unwrap_or(0) == 3)
+    /// let none: Option[Int] = None
+    /// assert(none.unwrap_or(0) == 0)
+    /// ```
+    fn unwrap_or(self, default: T) -> T
+    /// Applies `f` to the value inside `Some`; `None` stays `None`.
+    ///
+    /// ```
+    /// assert(Some(2).map(fn(x) => x + 1) == Some(3))
+    /// ```
+    fn map[U](self, f: fn(T) -> U) -> Option[U]
+    /// Applies `f` to the value inside `Some` and returns its `Option`; `None` stays `None`. Use it to chain steps that can each fail.
+    ///
+    /// ```
+    /// assert("12".parse_int().and_then(fn(n) => if n > 10 { Some(n) } else { None }) == Some(12))
+    /// assert("5".parse_int().and_then(fn(n) => if n > 10 { Some(n) } else { None }) == None)
+    /// ```
+    fn and_then[U](self, f: fn(T) -> Option[U]) -> Option[U]
+    /// Turns `Some(x)` into `Ok(x)` and `None` into `Err(err)`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Some(1).ok_or("missing")
+    /// assert(r == Ok(1))
+    /// let none: Option[Int] = None
+    /// assert(none.ok_or("missing") == Err("missing"))
+    /// ```
+    fn ok_or[E](self, err: E) -> Result[T, E]
+    /// The value inside `Some`. Panics with `why` on `None` (R0008). Say why it can't fail.
+    ///
+    /// ```
+    /// assert(Some(4).expect("always present") == 4)
+    /// ```
+    fn expect(self, why: String) -> T                // panics on None
+}
+
+impl Result[T, E] {
+    /// True for `Ok`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Ok(1)
+    /// assert(r.is_ok())
+    /// ```
+    fn is_ok(self) -> Bool
+    /// True for `Err`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Err("bad")
+    /// assert(r.is_err())
+    /// ```
+    fn is_err(self) -> Bool
+    /// The value inside `Ok`, or `default` for `Err`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Err("bad")
+    /// assert(r.unwrap_or(0) == 0)
+    /// ```
+    fn unwrap_or(self, default: T) -> T
+    /// Applies `f` to the value inside `Ok`; an `Err` passes through.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Ok(2)
+    /// assert(r.map(fn(x) => x * 10) == Ok(20))
+    /// ```
+    fn map[U](self, f: fn(T) -> U) -> Result[U, E]
+    /// Applies `f` to the error inside `Err`; an `Ok` passes through. Use it to convert error types before `?`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Err("bad")
+    /// assert(r.map_err(fn(e) => e.len()) == Err(3))
+    /// ```
+    fn map_err[F](self, f: fn(E) -> F) -> Result[T, F]
+    /// Applies `f` to the value inside `Ok` and returns its `Result`; an `Err` passes through.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Ok(2)
+    /// assert(r.and_then(fn(x) => if x > 0 { Ok(x) } else { Err("neg") }) == Ok(2))
+    /// ```
+    fn and_then[U](self, f: fn(T) -> Result[U, E]) -> Result[U, E]
+    /// Drops the error: `Ok(x)` becomes `Some(x)` and `Err(_)` becomes `None`.
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Ok(1)
+    /// assert(r.ok() == Some(1))
+    /// ```
+    fn ok(self) -> Option[T]
+    /// The value inside `Ok`. Panics with `why` and the error on `Err` (R0008).
+    ///
+    /// ```
+    /// let r: Result[Int, String] = Ok(1)
+    /// assert(r.expect("literal is valid") == 1)
+    /// ```
+    fn expect(self, why: String) -> T                // panics on Err
+}
+
+impl Task[T] {
+    /// Waits for the task to finish and returns its result. A panic in the task panics here. Tasks only exist inside a `scope`.
+    ///
+    /// ```
+    /// let doubled = scope {
+    ///     let t = spawn 21 * 2
+    ///     t.join()
+    /// }
+    /// assert(doubled == 42)
+    /// ```
+    fn join(self) -> T
+}
+
+impl Float {
+    /// The cosine of an angle in radians.
+    ///
+    /// ```
+    /// assert(0.0.cos() == 1.0)
+    /// ```
+    fn cos(self) -> Float
+    /// The tangent of an angle in radians.
+    ///
+    /// ```
+    /// assert(0.0.tan() == 0.0)
+    /// ```
+    fn tan(self) -> Float
+    /// e raised to the value.
+    ///
+    /// ```
+    /// assert(0.0.exp() == 1.0)
+    /// ```
+    fn exp(self) -> Float
+    /// The natural logarithm; NaN for negative numbers.
+    ///
+    /// ```
+    /// assert(1.0.ln() == 0.0)
+    /// ```
+    fn ln(self) -> Float
+    /// The base-10 logarithm.
+    ///
+    /// ```
+    /// assert(1000.0.log10() == 3.0)
+    /// ```
+    fn log10(self) -> Float
+}
+
+impl Range {
+    /// The integers of a range as a list: `(0..3)` gives `[0, 1, 2]`, and `(0..=3)` includes the end.
+    ///
+    /// ```
+    /// assert((0..3).to_list() == [0, 1, 2])
+    /// assert((1..=3).to_list() == [1, 2, 3])
+    /// ```
+    fn to_list(self) -> List[Int]
+}

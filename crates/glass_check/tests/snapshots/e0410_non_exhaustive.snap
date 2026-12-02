@@ -1,0 +1,81 @@
+--- source
+enum Shape {
+    Circle(radius: Float),
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Shape.Circle(radius) => 3.14 * radius * radius,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0410",
+    "explain": "glass explain E0410",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "        Shape.Rect(..) => todo(),\n        Shape.Empty => todo(),\n",
+            "span": {
+              "end": {
+                "col": 1,
+                "line": 10
+              },
+              "start": {
+                "col": 1,
+                "line": 10
+              }
+            }
+          }
+        ],
+        "title": "add the missing arms"
+      }
+    ],
+    "labels": [],
+    "message": "this `match` on `Shape` doesn't handle 2 cases: `Shape.Rect(..)`, `Shape.Empty`",
+    "notes": [
+      "every case must be handled; the fix adds an arm with a `todo()` hole for each"
+    ],
+    "severity": "error",
+    "snippet": "    match s {",
+    "span": {
+      "end": {
+        "col": 12,
+        "line": 8
+      },
+      "start": {
+        "col": 5,
+        "line": 8
+      }
+    }
+  }
+]
+--- human
+error[E0410]: this `match` on `Shape` doesn't handle 2 cases: `Shape.Rect(..)`, `Shape.Empty`
+ --> case.gls:8:5
+  |
+8 |     match s {
+  |     ^^^^^^^
+  |
+  = note: every case must be handled; the fix adds an arm with a `todo()` hole for each
+  = fix: add the missing arms: `Shape.Rect(..) => todo(), Shape.Empty => todo(),`
+--- after certain fixes
+enum Shape {
+    Circle(radius: Float),
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Shape.Circle(radius) => 3.14 * radius * radius,
+        Shape.Rect(..) => todo(),
+        Shape.Empty => todo(),
+    }
+}

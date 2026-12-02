@@ -1,0 +1,48 @@
+--- source
+fn describe(n: Int) -> String {
+    match n {
+        _ => "many",
+        1 => "one",
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0401",
+    "explain": "glass explain E0401",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "this arm can never match: earlier arms already cover every value it matches",
+    "notes": [
+      "remove it, or move it above the arm that covers it"
+    ],
+    "severity": "error",
+    "snippet": "        1 => \"one\",",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 4
+      },
+      "start": {
+        "col": 9,
+        "line": 4
+      }
+    }
+  }
+]
+--- human
+error[E0401]: this arm can never match: earlier arms already cover every value it matches
+ --> case.gls:4:9
+  |
+4 |         1 => "one",
+  |         ^
+  |
+  = note: remove it, or move it above the arm that covers it
+--- after certain fixes
+fn describe(n: Int) -> String {
+    match n {
+        _ => "many",
+        1 => "one",
+    }
+}

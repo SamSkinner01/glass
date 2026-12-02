@@ -1,0 +1,10 @@
+{
+  "id": "cli_wc",
+  "category": "cli_tools",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/main.gls"],
+  "python_files": ["main.py"],
+  "summary": "A wc-like tool: --lines/--words/--chars flags, counts in a fixed order, a main that reads stdin."
+}

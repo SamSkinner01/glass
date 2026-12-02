@@ -1,0 +1,69 @@
+// std.http. A response with any status is Ok; check `status`. Header names are lowercase.
+/// An incoming request handed to a `serve` handler. `path` has no query string, which is in `query`; header names are lowercase.
+///
+/// ```
+/// let r = http.Request { path: "/hello", query: ["name": "ada"] }
+/// assert(r.method == "GET")
+/// assert(r.query["name"] == "ada")
+/// ```
+struct Request {
+    method: String = "GET",
+    path: String = "/",                              // without the query string
+    query: Map[String, String] = [:],
+    headers: Map[String, String] = [:],
+    body: String = "",
+}
+/// A response: any `status`, optional `headers` and a `body`. `get` returns one for every status, so check `status`.
+///
+/// ```
+/// let r = http.Response { status: 200, body: "ok" }
+/// assert(r.status == 200)
+/// assert(r.headers.is_empty())
+/// ```
+struct Response { status: Int, headers: Map[String, String] = [:], body: String = "" }
+/// Why a request failed before a response arrived: `InvalidUrl`, `Connect`, `Timeout`, `Tls` or `Protocol`. A response with an error status is not an error.
+///
+/// ```
+/// let e = http.HttpError.Timeout
+/// assert("${e}" == "HttpError.Timeout")
+/// ```
+enum HttpError {
+    InvalidUrl(url: String),
+    Connect(detail: String),
+    Timeout,
+    Tls(detail: String),
+    Protocol(detail: String),
+}
+/// Fetches `url` with a GET request. Any response is `Ok`, whatever its status. Needs `--allow net=HOST`.
+///
+/// ```no_run
+/// let resp = http.get("https://example.com/").expect("reachable")
+/// if resp.status == 200 {
+///     print(resp.body)
+/// }
+/// ```
+fn get(url: String, headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
+/// Sends `body` to `url` with a POST request.
+///
+/// ```no_run
+/// let resp = http.post(url: "https://example.com/items", body: "{\"n\":1}", headers: ["content-type": "application/json"])
+/// print(resp.expect("reachable").status)
+/// ```
+fn post(url: String, body: String, headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
+/// Sends a request with any `method`; `get` and `post` are shortcuts.
+///
+/// ```no_run
+/// let resp = http.send(method: "DELETE", url: "https://example.com/items/1")
+/// print(resp.expect("reachable").status)
+/// ```
+fn send(method: String, url: String, body: String = "", headers: Map[String, String] = [:], timeout_ms: Int = 30000) -> Result[Response, HttpError] uses net
+/// Listens on `port` and answers every request with `handler`, each in its own task. HTTP/1.1; runs until the process stops. Needs `--allow net=listen:PORT`.
+///
+/// ```no_run
+/// http.serve(port: 8080, handler: fn(req) => {
+///     http.Response { status: 200, body: "you asked for ${req.path}" }
+/// }).expect("port is free")
+/// ```
+fn serve(port: Int, handler: fn(Request) -> Response) -> Result[(), HttpError] uses net
+    // HTTP/1.1; each request runs in its own task; runs until the process stops
+

@@ -1,0 +1,63 @@
+--- source
+fn score(word: String) -> Int {
+    dbg(word.len()) * 10
+}
+--- diagnostics
+[
+  {
+    "code": "W0102",
+    "explain": "glass explain W0102",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "word.len()",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "remove the `dbg` call"
+      }
+    ],
+    "labels": [],
+    "message": "`dbg` call: remove it before committing",
+    "notes": [
+      "`--strict` and release builds reject `dbg`"
+    ],
+    "severity": "warning",
+    "snippet": "    dbg(word.len()) * 10",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+warning[W0102]: `dbg` call: remove it before committing
+ --> case.gls:2:5
+  |
+2 |     dbg(word.len()) * 10
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `--strict` and release builds reject `dbg`
+  = maybe: remove the `dbg` call: `word.len()`
+--- after certain fixes
+fn score(word: String) -> Int {
+    dbg(word.len()) * 10
+}

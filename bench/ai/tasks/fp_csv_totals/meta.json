@@ -1,0 +1,10 @@
+{
+  "id": "fp_csv_totals",
+  "category": "file_processing",
+  "difficulty": "easy",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Read a CSV file, total amounts per category in first-seen order, report bad rows by line."
+}

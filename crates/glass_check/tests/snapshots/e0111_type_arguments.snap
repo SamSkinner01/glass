@@ -1,0 +1,42 @@
+--- source
+fn first(xs: List[Int, String]) -> Int {
+    0
+}
+--- diagnostics
+[
+  {
+    "code": "E0111",
+    "explain": "glass explain E0111",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`List` takes 1 type argument(s), found 2",
+    "notes": [
+      "write `List[T]`"
+    ],
+    "severity": "error",
+    "snippet": "fn first(xs: List[Int, String]) -> Int {",
+    "span": {
+      "end": {
+        "col": 31,
+        "line": 1
+      },
+      "start": {
+        "col": 14,
+        "line": 1
+      }
+    }
+  }
+]
+--- human
+error[E0111]: `List` takes 1 type argument(s), found 2
+ --> case.gls:1:14
+  |
+1 | fn first(xs: List[Int, String]) -> Int {
+  |              ^^^^^^^^^^^^^^^^^
+  |
+  = note: write `List[T]`
+--- after certain fixes
+fn first(xs: List[Int, String]) -> Int {
+    0
+}

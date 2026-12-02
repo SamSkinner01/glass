@@ -1,0 +1,12 @@
+[package]
+name = "glass_vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glass_ir = { path = "../glass_ir" }
+glass_diag = { path = "../glass_diag" }
+glass_runtime = { path = "../glass_runtime" }
+indexmap = { workspace = true }
+rustc-hash = { workspace = true }

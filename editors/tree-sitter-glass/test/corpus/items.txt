@@ -1,0 +1,833 @@
+================================================================================
+Use declarations
+================================================================================
+
+use std.http
+use std.json.{decode, encode}
+use std.json.{decode as decode_json, encode,}
+use models
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (use_declaration
+    path: (scoped_identifier
+      path: (identifier)
+      name: (identifier)))
+  (use_declaration
+    path: (scoped_identifier
+      path: (identifier)
+      name: (identifier))
+    list: (use_list
+      (identifier)
+      (identifier)))
+  (use_declaration
+    path: (scoped_identifier
+      path: (identifier)
+      name: (identifier))
+    list: (use_list
+      (use_as_clause
+        name: (identifier)
+        alias: (identifier))
+      (identifier)))
+  (use_declaration
+    path: (identifier)))
+
+================================================================================
+Constants
+================================================================================
+
+const MAX_RETRIES: Int = 3
+pub const GREETING: String = "hi"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_item
+    name: (identifier)
+    type: (type_identifier)
+    value: (integer_literal))
+  (const_item
+    (visibility_modifier)
+    name: (identifier)
+    type: (type_identifier)
+    value: (string_literal
+      (string_content))))
+
+================================================================================
+Function with parameters, return type and effects
+================================================================================
+
+fn main(args: List[String]) -> Result[(), String] uses fs, io {
+    Ok(())
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (unit_type)
+        (type_identifier)))
+    effects: (uses_clause
+      (effect)
+      (effect))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (unit_expression)))))))
+
+================================================================================
+Function without return type
+================================================================================
+
+fn main() uses io {
+    print("Hello, world!")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (string_literal
+              (string_content))))))))
+
+================================================================================
+Function with default parameter values
+================================================================================
+
+fn connect(host: String, port: Int = 443, timeout_ms: Int = 5000) -> Connection uses net {
+    todo()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)
+        default: (integer_literal))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)
+        default: (integer_literal)))
+    return_type: (type_identifier)
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments))))))
+
+================================================================================
+Generic function with bounds
+================================================================================
+
+fn first[T](xs: List[T]) -> Option[T] {
+    xs.get(0)
+}
+
+fn most_common[K: Hash, V](xs: List[K]) -> Option[K] {
+    None
+}
+
+fn dedupe[T: Hash + Show](xs: List[T]) -> List[T] {
+    xs
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments
+            (integer_literal))))))
+  (function_item
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)
+        bounds: (trait_bounds
+          (type_identifier)))
+      (type_parameter
+        name: (type_identifier)))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    body: (block
+      (expression_statement
+        (identifier))))
+  (function_item
+    name: (identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)
+        bounds: (trait_bounds
+          (type_identifier)
+          (type_identifier))))
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    body: (block
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Function contracts on separate lines
+================================================================================
+
+pub fn withdraw(balance: Int, amount: Int) -> Int
+    requires amount > 0, amount <= balance
+    ensures result == balance - amount, result >= 0
+{
+    balance - amount
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (visibility_modifier)
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal))
+      (binary_expression
+        left: (identifier)
+        right: (identifier)))
+    (ensures_clause
+      (binary_expression
+        left: (identifier)
+        right: (binary_expression
+          left: (identifier)
+          right: (identifier)))
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal)))
+    body: (block
+      (expression_statement
+        (binary_expression
+          left: (identifier)
+          right: (identifier))))))
+
+================================================================================
+Function contracts with a one-line body
+================================================================================
+
+fn half(n: Int) -> Int requires n >= 0 ensures result <= n { n / 2 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal)))
+    (ensures_clause
+      (binary_expression
+        left: (identifier)
+        right: (identifier)))
+    body: (block
+      (expression_statement
+        (binary_expression
+          left: (identifier)
+          right: (integer_literal))))))
+
+================================================================================
+Header split across lines
+================================================================================
+
+fn resize(
+    img: Image,
+    width: Int,
+    height: Int,
+) -> Image
+    uses io,
+{
+    img
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier))
+      (parameter
+        name: (identifier)
+        type: (type_identifier)))
+    return_type: (type_identifier)
+    effects: (uses_clause
+      (effect))
+    body: (block
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Struct
+================================================================================
+
+/// A point in 2D.
+pub struct Point {
+    x: Float,
+    y: Float,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (doc_comment)
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)))))
+
+================================================================================
+Struct with defaults and wire names
+================================================================================
+
+pub struct Account {
+    login: String,
+    created_at: String as "createdAt",
+    is_admin: Bool as "isAdmin" = false,
+    tags: List[String] = [],
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)
+        (wire_name
+          name: (string_literal
+            (string_content))))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)
+        (wire_name
+          name: (string_literal
+            (string_content)))
+        default: (boolean_literal))
+      (field_declaration
+        name: (field_identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))
+        default: (list_expression)))))
+
+================================================================================
+Struct with an invariant
+================================================================================
+
+pub struct DateRange
+    requires start <= end
+{
+    start: Int,
+    end: Int,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (visibility_modifier)
+    name: (type_identifier)
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (identifier)))
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier)))))
+
+================================================================================
+Generic struct and empty struct
+================================================================================
+
+struct Pair[A, B] { first: A, second: B }
+struct Marker {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    name: (type_identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier))
+      (type_parameter
+        name: (type_identifier)))
+    body: (field_declaration_list
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))
+      (field_declaration
+        name: (field_identifier)
+        type: (type_identifier))))
+  (struct_item
+    name: (type_identifier)
+    body: (field_declaration_list)))
+
+================================================================================
+Enum
+================================================================================
+
+pub enum Shape {
+    Circle(radius: Float) as "circle",
+    Rect(width: Float, height: Float),
+    Empty,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_item
+    (visibility_modifier)
+    name: (type_identifier)
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier)))
+        (wire_name
+          name: (string_literal
+            (string_content))))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))))
+      (enum_variant
+        name: (identifier)))))
+
+================================================================================
+Generic recursive enum
+================================================================================
+
+enum Tree[T] {
+    Leaf,
+    Node(left: Tree[T], value: T, right: Tree[T]),
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_item
+    name: (type_identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)))
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_fields
+          (field_declaration
+            name: (field_identifier)
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (type_identifier))))
+          (field_declaration
+            name: (field_identifier)
+            type: (type_identifier))
+          (field_declaration
+            name: (field_identifier)
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (type_identifier)))))))))
+
+================================================================================
+Impl block with self, var self and static functions
+================================================================================
+
+impl Point {
+    /// The point (0, 0).
+    pub fn origin() -> Self {
+        Point { x: 0.0, y: 0.0 }
+    }
+
+    pub fn distance(self, other: Point) -> Float {
+        (self.x - other.x).abs()
+    }
+
+    pub fn translate(var self, dx: Float, dy: Float) {
+        self.x += dx
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_item
+    type: (type_identifier)
+    body: (impl_body
+      (doc_comment)
+      (function_item
+        (visibility_modifier)
+        name: (identifier)
+        parameters: (parameters)
+        return_type: (type_identifier)
+        body: (block
+          (expression_statement
+            (struct_expression
+              name: (identifier)
+              body: (field_initializer_list
+                (field_initializer
+                  field: (field_identifier)
+                  value: (float_literal))
+                (field_initializer
+                  field: (field_identifier)
+                  value: (float_literal)))))))
+      (function_item
+        (visibility_modifier)
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (self))
+          (parameter
+            name: (identifier)
+            type: (type_identifier)))
+        return_type: (type_identifier)
+        body: (block
+          (expression_statement
+            (call_expression
+              function: (field_expression
+                value: (parenthesized_expression
+                  (binary_expression
+                    left: (field_expression
+                      value: (self)
+                      field: (field_identifier))
+                    right: (field_expression
+                      value: (identifier)
+                      field: (field_identifier))))
+                field: (field_identifier))
+              arguments: (arguments)))))
+      (function_item
+        (visibility_modifier)
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (mutable_specifier)
+            (self))
+          (parameter
+            name: (identifier)
+            type: (type_identifier))
+          (parameter
+            name: (identifier)
+            type: (type_identifier)))
+        body: (block
+          (assignment_statement
+            left: (field_expression
+              value: (self)
+              field: (field_identifier))
+            right: (identifier)))))))
+
+================================================================================
+Impl block for a generic type
+================================================================================
+
+impl Stack[T] {
+    fn push(var self, x: T)
+        ensures self.len() == old(self.len()) + 1
+    {
+        self.items.push(x)
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_item
+    type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (type_identifier)))
+    body: (impl_body
+      (function_item
+        name: (identifier)
+        parameters: (parameters
+          (self_parameter
+            (mutable_specifier)
+            (self))
+          (parameter
+            name: (identifier)
+            type: (type_identifier)))
+        (ensures_clause
+          (binary_expression
+            left: (call_expression
+              function: (field_expression
+                value: (self)
+                field: (field_identifier))
+              arguments: (arguments))
+            right: (binary_expression
+              left: (call_expression
+                function: (identifier)
+                arguments: (arguments
+                  (call_expression
+                    function: (field_expression
+                      value: (self)
+                      field: (field_identifier))
+                    arguments: (arguments))))
+              right: (integer_literal))))
+        body: (block
+          (expression_statement
+            (call_expression
+              function: (field_expression
+                value: (field_expression
+                  value: (self)
+                  field: (field_identifier))
+                field: (field_identifier))
+              arguments: (arguments
+                (identifier)))))))))
+
+================================================================================
+Test
+================================================================================
+
+test "withdraw reduces the balance" {
+    assert(withdraw(balance: 100, amount: 30) == 70)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (test_item
+    name: (string_literal
+      (string_content))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (call_expression
+                function: (identifier)
+                arguments: (arguments
+                  (named_argument
+                    name: (identifier)
+                    value: (integer_literal))
+                  (named_argument
+                    name: (identifier)
+                    value: (integer_literal))))
+              right: (integer_literal))))))))
+
+================================================================================
+Property tests
+================================================================================
+
+test "reversing twice gives the original" for xs: List[Int] {
+    assert(xs.reversed().reversed() == xs)
+}
+
+test "addition commutes" for a: Int in -1000..1000, b: Int in -1000..1000 {
+    assert(a + b == b + a)
+}
+
+test "division" for a: Int, b: Int requires b != 0 {
+    assert((a / b) * b + a % b == a)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (test_item
+    name: (string_literal
+      (string_content))
+    inputs: (test_inputs
+      (test_input
+        name: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)))))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (call_expression
+                function: (field_expression
+                  value: (call_expression
+                    function: (field_expression
+                      value: (identifier)
+                      field: (field_identifier))
+                    arguments: (arguments))
+                  field: (field_identifier))
+                arguments: (arguments))
+              right: (identifier)))))))
+  (test_item
+    name: (string_literal
+      (string_content))
+    inputs: (test_inputs
+      (test_input
+        name: (identifier)
+        type: (type_identifier)
+        range: (range_expression
+          start: (unary_expression
+            operand: (integer_literal))
+          end: (integer_literal)))
+      (test_input
+        name: (identifier)
+        type: (type_identifier)
+        range: (range_expression
+          start: (unary_expression
+            operand: (integer_literal))
+          end: (integer_literal))))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (binary_expression
+                left: (identifier)
+                right: (identifier))
+              right: (binary_expression
+                left: (identifier)
+                right: (identifier))))))))
+  (test_item
+    name: (string_literal
+      (string_content))
+    inputs: (test_inputs
+      (test_input
+        name: (identifier)
+        type: (type_identifier))
+      (test_input
+        name: (identifier)
+        type: (type_identifier)))
+    (requires_clause
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal)))
+    body: (block
+      (expression_statement
+        (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (binary_expression
+              left: (binary_expression
+                left: (binary_expression
+                  left: (parenthesized_expression
+                    (binary_expression
+                      left: (identifier)
+                      right: (identifier)))
+                  right: (identifier))
+                right: (binary_expression
+                  left: (identifier)
+                  right: (identifier)))
+              right: (identifier))))))))

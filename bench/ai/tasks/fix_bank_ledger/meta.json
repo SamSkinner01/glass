@@ -1,0 +1,11 @@
+{
+  "id": "fix_bank_ledger",
+  "category": "bug_fix",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/ledger.gls", "src/accounts.gls", "src/report.gls"],
+  "python_files": ["ledger.py", "accounts.py", "report.py"],
+  "starter_compiles": true,
+  "summary": "Bug report against a three-module ledger: swapped transfer legs, truncated interest, a summary that skips a line."
+}

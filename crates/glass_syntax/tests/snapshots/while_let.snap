@@ -1,0 +1,58 @@
+--- source
+fn f(xs: List[Int]) {
+    var s = xs
+    while let Some(v) = s.pop() {
+        print(v)
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "while true { match s.pop() { Some(v) => {\n        print(v)\n    }, _ => break } }",
+            "span": {
+              "end": {
+                "col": 6,
+                "line": 5
+              },
+              "start": {
+                "col": 5,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "rewrite with `match`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no `while let`; loop with `while true` and `match`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    while let Some(v) = s.pop() {",
+    "span": {
+      "end": {
+        "col": 33,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(xs: List[Int]) {
+    var s = xs
+    while true { match s.pop() { Some(v) => {
+        print(v)
+    }, _ => break } }
+}

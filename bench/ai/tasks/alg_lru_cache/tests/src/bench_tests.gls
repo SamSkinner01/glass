@@ -1,0 +1,86 @@
+use solution.{LruCache}
+
+test "evicts the least recently used key" {
+    var cache = LruCache.new(2)
+    cache.put("a", value: 1)
+    cache.put("b", value: 2)
+    assert(cache.keys() == ["b", "a"])
+    let hit = cache.get("a")
+    assert(hit == Some(1))
+    assert(cache.keys() == ["a", "b"])
+    cache.put("c", value: 3)
+    assert(cache.keys() == ["c", "a"])
+    assert(cache.peek("b").is_none())
+    assert(cache.len() == 2)
+}
+
+test "put on an existing key updates it and makes it most recent" {
+    var cache = LruCache.new(2)
+    cache.put("a", value: 1)
+    cache.put("c", value: 3)
+    cache.put("a", value: 10)
+    assert(cache.keys() == ["a", "c"])
+    assert(cache.peek("a") == Some(10))
+    assert(cache.len() == 2)
+    cache.put("d", value: 4)
+    assert(cache.keys() == ["d", "a"])
+}
+
+test "peek and misses don't change the order" {
+    var cache = LruCache.new(3)
+    cache.put("a", value: 1)
+    cache.put("b", value: 2)
+    cache.put("c", value: 3)
+    assert(cache.peek("a") == Some(1))
+    let miss = cache.get("zzz")
+    assert(miss.is_none())
+    assert(cache.keys() == ["c", "b", "a"])
+    cache.put("d", value: 4)
+    assert(cache.keys() == ["d", "c", "b"])
+    assert(cache.peek("a").is_none())
+}
+
+test "capacity one" {
+    var cache = LruCache.new(1)
+    cache.put("x", value: 1)
+    cache.put("y", value: 2)
+    let x = cache.get("x")
+    let y = cache.get("y")
+    assert(x.is_none())
+    assert(y == Some(2))
+    assert(cache.keys() == ["y"])
+}
+
+test "a new cache is empty" {
+    let cache = LruCache.new(5)
+    let none: List[String] = []
+    assert(cache.len() == 0)
+    assert(cache.keys() == none)
+    assert(cache.peek("a").is_none())
+}
+
+test "behaves like a simple model" for ops: List[(Int, Bool, Int)], capacity: Int in 1..5 {
+    var cache = LruCache.new(capacity)
+    var model: List[(String, Int)] = []
+    for op in ops {
+        let key = "k${op.0 % 7}"
+        if op.1 {
+            cache.put(key, value: op.2)
+            model = ([(key, op.2)] + model.filter(fn(e) => e.0 != key)).take(capacity)
+            assert(cache.peek(key) == Some(op.2))
+        } else {
+            let hit = model.find(fn(e) => e.0 == key)
+            let got = cache.get(key)
+            assert(got == hit.map(fn(e) => e.1))
+            match hit {
+                Some(e) => {
+                    model = [e] + model.filter(fn(m) => m.0 != key)
+                },
+                None => {},
+            }
+        }
+        assert(cache.len() <= capacity)
+        assert(cache.len() == model.len())
+        assert(cache.keys() == model.map(fn(e) => e.0))
+    }
+}

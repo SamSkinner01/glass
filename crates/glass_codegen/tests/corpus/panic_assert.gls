@@ -1,0 +1,6 @@
+fn main() uses io {
+    let xs = [1, 2, 3]
+    assert(xs.len() == 3)
+    print("ok so far")
+    assert(xs[0] == 1 && xs.len() > 5)
+}

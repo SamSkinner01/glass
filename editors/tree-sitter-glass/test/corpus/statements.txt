@@ -1,0 +1,267 @@
+================================================================================
+Let and var
+================================================================================
+
+fn f() {
+    let name = "Ada"
+    var count = 0
+    let ratio: Float = 0.5
+    let (q, r) = (7 / 2, 7 % 2)
+    let _ = cache.len()
+    var m: Map[String, Int] = [:]
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)))
+      (let_declaration
+        (mutable_specifier)
+        pattern: (identifier)
+        value: (integer_literal))
+      (let_declaration
+        pattern: (identifier)
+        type: (type_identifier)
+        value: (float_literal))
+      (let_declaration
+        pattern: (tuple_pattern
+          (identifier)
+          (identifier))
+        value: (tuple_expression
+          (binary_expression
+            left: (integer_literal)
+            right: (integer_literal))
+          (binary_expression
+            left: (integer_literal)
+            right: (integer_literal))))
+      (let_declaration
+        pattern: (wildcard_pattern)
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments)))
+      (let_declaration
+        (mutable_specifier)
+        pattern: (identifier)
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (type_identifier)
+            (type_identifier)))
+        value: (map_expression)))))
+
+================================================================================
+Assignment and compound assignment
+================================================================================
+
+fn f() {
+    count = 1
+    count += 1
+    p.x -= 2.0
+    xs[0] *= 3
+    team.scores["ada"] /= 10
+    h %= 7
+    bits &= 1
+    bits |= 2
+    bits ^= 3
+    bits <<= 4
+    bits >>= 5
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (field_expression
+          value: (identifier)
+          field: (field_identifier))
+        right: (float_literal))
+      (assignment_statement
+        left: (index_expression
+          value: (identifier)
+          index: (integer_literal))
+        right: (integer_literal))
+      (assignment_statement
+        left: (index_expression
+          value: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          index: (string_literal
+            (string_content)))
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal)))))
+
+================================================================================
+For loops
+================================================================================
+
+fn f() {
+    for i in 0..10 {
+        print(i)
+    }
+    for (i, name) in names.enumerate() {
+        print(name)
+    }
+    for i in 1..=n {}
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (for_statement
+        pattern: (identifier)
+        value: (range_expression
+          start: (integer_literal)
+          end: (integer_literal))
+        body: (block
+          (expression_statement
+            (call_expression
+              function: (identifier)
+              arguments: (arguments
+                (identifier))))))
+      (for_statement
+        pattern: (tuple_pattern
+          (identifier)
+          (identifier))
+        value: (call_expression
+          function: (field_expression
+            value: (identifier)
+            field: (field_identifier))
+          arguments: (arguments))
+        body: (block
+          (expression_statement
+            (call_expression
+              function: (identifier)
+              arguments: (arguments
+                (identifier))))))
+      (for_statement
+        pattern: (identifier)
+        value: (range_expression
+          start: (integer_literal)
+          end: (identifier))
+        body: (block)))))
+
+================================================================================
+While, break and continue
+================================================================================
+
+fn f() {
+    while queue.len() > 0 {
+        if done { break }
+        continue
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (while_statement
+        condition: (binary_expression
+          left: (call_expression
+            function: (field_expression
+              value: (identifier)
+              field: (field_identifier))
+            arguments: (arguments))
+          right: (integer_literal))
+        body: (block
+          (expression_statement
+            (if_expression
+              condition: (identifier)
+              consequence: (block
+                (expression_statement
+                  (break_expression)))))
+          (expression_statement
+            (continue_expression)))))))
+
+================================================================================
+Semicolons
+================================================================================
+
+fn f() {
+    let a = 1; let b = 2;
+    a;
+    b
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block
+      (let_declaration
+        pattern: (identifier)
+        value: (integer_literal))
+      (let_declaration
+        pattern: (identifier)
+        value: (integer_literal))
+      (expression_statement
+        (identifier))
+      (expression_statement
+        (identifier)))))
+
+================================================================================
+Empty block and a block with only an expression
+================================================================================
+
+fn f() {}
+fn g() -> Int { 1 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    body: (block))
+  (function_item
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (type_identifier)
+    body: (block
+      (expression_statement
+        (integer_literal)))))

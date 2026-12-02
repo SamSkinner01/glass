@@ -1,0 +1,103 @@
+--- source
+fn f(a: Int, b: Int) -> Int {
+    let total = a
+        - b
+    total
+}
+--- diagnostics
+[
+  {
+    "code": "E0009",
+    "explain": "glass explain E0009",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": " -",
+            "span": {
+              "end": {
+                "col": 18,
+                "line": 2
+              },
+              "start": {
+                "col": 18,
+                "line": 2
+              }
+            }
+          },
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 11,
+                "line": 3
+              },
+              "start": {
+                "col": 9,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "move the `-` to the end of the previous line"
+      },
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "(",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 3
+              },
+              "start": {
+                "col": 9,
+                "line": 3
+              }
+            }
+          },
+          {
+            "replacement": ")",
+            "span": {
+              "end": {
+                "col": 12,
+                "line": 3
+              },
+              "start": {
+                "col": 12,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "wrap the negation in parentheses"
+      }
+    ],
+    "labels": [],
+    "message": "a line can't start with `-`: it would be read as a new statement negating a value",
+    "notes": [
+      "to continue the previous line, end that line with the operator; to negate, wrap the expression in parentheses"
+    ],
+    "severity": "error",
+    "snippet": "        - b",
+    "span": {
+      "end": {
+        "col": 10,
+        "line": 3
+      },
+      "start": {
+        "col": 9,
+        "line": 3
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(a: Int, b: Int) -> Int {
+    let total = a -
+        b
+    total
+}

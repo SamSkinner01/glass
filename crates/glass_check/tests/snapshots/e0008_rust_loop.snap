@@ -1,0 +1,74 @@
+--- source
+fn f() -> Int {
+    var i = 0
+    loop {
+        i += 1
+        if i > 3 {
+            break
+        }
+    }
+    i
+}
+--- diagnostics
+[
+  {
+    "code": "E0008",
+    "explain": "glass explain E0008",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "while true",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 3
+              },
+              "start": {
+                "col": 5,
+                "line": 3
+              }
+            }
+          }
+        ],
+        "title": "write `while true`"
+      }
+    ],
+    "labels": [],
+    "message": "Glass has no `loop`: write `while true`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    loop {",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 3
+      },
+      "start": {
+        "col": 5,
+        "line": 3
+      }
+    }
+  }
+]
+--- human
+error[E0008]: Glass has no `loop`: write `while true`
+ --> case.gls:3:5
+  |
+3 |     loop {
+  |     ^^^^
+  |
+  = fix: write `while true`
+--- after certain fixes
+fn f() -> Int {
+    var i = 0
+    while true {
+        i += 1
+        if i > 3 {
+            break
+        }
+    }
+    i
+}

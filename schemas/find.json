@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/find.json",
+  "title": "glass find --json",
+  "description": "Output is JSON Lines: this schema describes ONE line of stdout. One line per occurrence of the name. No lines at all (exit status 1) when nothing is found.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "role",
+        "what",
+        "file",
+        "line",
+        "col",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "definition",
+            "import",
+            "use"
+          ]
+        },
+        "what": {
+          "type": "string",
+          "description": "Kind and qualified name, e.g. `fn main.main`."
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "col": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "The trimmed source line."
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

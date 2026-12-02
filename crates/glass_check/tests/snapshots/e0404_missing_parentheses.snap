@@ -1,0 +1,76 @@
+--- source
+enum Shape {
+    Circle(radius: Float),
+    Empty,
+}
+
+fn round(s: Shape) -> Bool {
+    match s {
+        Shape.Circle => true,
+        Shape.Empty => false,
+    }
+}
+--- diagnostics
+[
+  {
+    "code": "E0404",
+    "explain": "glass explain E0404",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "(..)",
+            "span": {
+              "end": {
+                "col": 21,
+                "line": 8
+              },
+              "start": {
+                "col": 21,
+                "line": 8
+              }
+            }
+          }
+        ],
+        "title": "ignore the fields"
+      }
+    ],
+    "labels": [],
+    "message": "`Shape.Circle` has fields: write `Shape.Circle(..)` to ignore them",
+    "notes": [],
+    "severity": "error",
+    "snippet": "        Shape.Circle => true,",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 8
+      },
+      "start": {
+        "col": 9,
+        "line": 8
+      }
+    }
+  }
+]
+--- human
+error[E0404]: `Shape.Circle` has fields: write `Shape.Circle(..)` to ignore them
+ --> case.gls:8:9
+  |
+8 |         Shape.Circle => true,
+  |         ^^^^^^^^^^^^
+  |
+  = fix: ignore the fields: `(..)`
+--- after certain fixes
+enum Shape {
+    Circle(radius: Float),
+    Empty,
+}
+
+fn round(s: Shape) -> Bool {
+    match s {
+        Shape.Circle(..) => true,
+        Shape.Empty => false,
+    }
+}

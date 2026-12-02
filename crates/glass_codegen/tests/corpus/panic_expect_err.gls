@@ -1,0 +1,11 @@
+fn parse(s: String) -> Result[Int, String] {
+    match s.parse_int() {
+        Some(n) => Ok(n),
+        None => Err("not a number: ${s}"),
+    }
+}
+
+fn main() uses io {
+    print(parse("12").expect("valid"))
+    print(parse("x1").expect("input is numeric"))
+}

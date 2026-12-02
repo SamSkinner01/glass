@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/explain.json",
+  "title": "glass explain --json",
+  "description": "One JSON document, or an error object for an unknown code.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "code",
+        "title",
+        "explain"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[EWRT][0-9]{4}$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "explain": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

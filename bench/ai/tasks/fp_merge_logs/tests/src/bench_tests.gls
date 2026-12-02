@@ -1,0 +1,146 @@
+use std.fs
+use solution.{LogError, merge_logs}
+
+fn write(path: String, text: String) uses fs {
+    fs.write_text(path: path, text: text).expect("the test directory is writable")
+}
+
+fn read(path: String) -> String uses fs {
+    fs.read_text(path).expect("the output was written")
+}
+
+test "two files interleaved" {
+    write(
+        path: "two_a.log",
+        text: "2026-01-05T10:00:00Z INFO a1\n2026-01-05T10:00:02Z WARN a2\n2026-01-05T10:00:04Z ERROR a3\n",
+    )
+    write(path: "two_b.log", text: "2026-01-05T10:00:01Z INFO b1\n2026-01-05T10:00:03Z DEBUG b2\n")
+    assert(merge_logs(["two_a.log", "two_b.log"], output: "two_out.log") == Ok(5))
+    let expected = [
+        "2026-01-05T10:00:00Z INFO a1",
+        "2026-01-05T10:00:01Z INFO b1",
+        "2026-01-05T10:00:02Z WARN a2",
+        "2026-01-05T10:00:03Z DEBUG b2",
+        "2026-01-05T10:00:04Z ERROR a3",
+    ]
+    assert(read("two_out.log") == expected.join("\n") + "\n")
+}
+
+test "ties keep input order" {
+    write(path: "tie_a.log", text: "2026-01-05T10:00:00Z INFO a1\n2026-01-05T10:00:00Z INFO a2\n")
+    write(path: "tie_b.log", text: "2026-01-05T09:59:59Z INFO b0\n2026-01-05T10:00:00Z INFO b1\n")
+    write(path: "tie_c.log", text: "2026-01-05T10:00:00Z INFO c1\n")
+    assert(merge_logs(["tie_c.log", "tie_a.log", "tie_b.log"], output: "tie_out.log") == Ok(5))
+    let expected = [
+        "2026-01-05T09:59:59Z INFO b0",
+        "2026-01-05T10:00:00Z INFO c1",
+        "2026-01-05T10:00:00Z INFO a1",
+        "2026-01-05T10:00:00Z INFO a2",
+        "2026-01-05T10:00:00Z INFO b1",
+    ]
+    assert(read("tie_out.log") == expected.join("\n") + "\n")
+}
+
+test "unsorted input files are sorted too" {
+    write(
+        path: "unsorted.log",
+        text: "2026-01-05T10:00:09Z INFO late\n2026-01-05T10:00:01Z INFO early\n",
+    )
+    assert(merge_logs(["unsorted.log"], output: "unsorted_out.log") == Ok(2))
+    assert(
+        read("unsorted_out.log") == "2026-01-05T10:00:01Z INFO early\n2026-01-05T10:00:09Z INFO late\n",
+    )
+}
+
+test "blank lines, CRLF and bare levels" {
+    write(
+        path: "crlf_a.log",
+        text: "\r\n2026-02-01T00:00:00Z WARN\r\n   \r\n2026-02-01T00:00:01Z INFO \r\n",
+    )
+    write(path: "crlf_b.log", text: "2026-02-01T00:00:02Z ERROR disk ünïcödé  spaces ")
+    assert(merge_logs(["crlf_a.log", "crlf_b.log"], output: "crlf_out.log") == Ok(3))
+    let expected = [
+        "2026-02-01T00:00:00Z WARN",
+        "2026-02-01T00:00:01Z INFO ",
+        "2026-02-01T00:00:02Z ERROR disk ünïcödé  spaces ",
+    ]
+    assert(read("crlf_out.log") == expected.join("\n") + "\n")
+}
+
+test "no lines" {
+    write(path: "empty.log", text: "")
+    write(path: "blank.log", text: "\n \n\t\n")
+    assert(merge_logs(["empty.log", "blank.log"], output: "none_out.log") == Ok(0))
+    assert(read("none_out.log") == "")
+    assert(merge_logs([], output: "none_out2.log") == Ok(0))
+    assert(read("none_out2.log") == "")
+}
+
+test "the output is replaced" {
+    write(path: "replace_out.log", text: "old content\nmore old content\n")
+    write(path: "replace_in.log", text: "2026-01-01T00:00:00Z INFO new\n")
+    assert(merge_logs(["replace_in.log"], output: "replace_out.log") == Ok(1))
+    assert(read("replace_out.log") == "2026-01-01T00:00:00Z INFO new\n")
+}
+
+test "invalid lines" {
+    let bad = [
+        "2026-1-05T10:00:00Z INFO x",
+        "2026-01-05 10:00:00Z INFO x",
+        "2026-01-05T10:00:00Z NOTICE x",
+        "2026-01-05T10:00:00Z INFOx",
+        "2026-01-05T10:00:00Z  INFO x",
+        "2026-01-05T10:00:00 INFO x",
+        "2026-01-05T10:0a:00Z INFO x",
+        "2026-01-05T10:00:00Z",
+        "2026-01-05T10:00:00Z info x",
+        "x2026-01-05T10:00:00Z INFO x",
+    ]
+    for (i, line) in bad.enumerate() {
+        let input = "bad${i}.log"
+        let output = "bad_out${i}.log"
+        write(path: input, text: "2026-01-05T09:00:00Z INFO ok\n\n${line}\n")
+        assert(merge_logs([input], output: output) == Err(LogError.BadLine(path: input, line: 3)))
+        assert(!fs.exists(output))
+    }
+}
+
+test "the first problem wins" {
+    write(path: "first_good.log", text: "2026-01-05T09:00:00Z INFO ok\n")
+    write(path: "first_bad.log", text: "2026-01-05T09:00:00Z INFO ok\noops\nalso bad\n")
+    let inputs = ["first_good.log", "first_bad.log", "first_missing.log"]
+    assert(
+        merge_logs(inputs, output: "first_out.log") ==
+            Err(LogError.BadLine(path: "first_bad.log", line: 2)),
+    )
+    let reordered = ["first_good.log", "first_missing.log", "first_bad.log"]
+    assert(
+        merge_logs(reordered, output: "first_out.log") ==
+            Err(LogError.Unreadable(path: "first_missing.log")),
+    )
+    assert(!fs.exists("first_out.log"))
+}
+
+test "an existing output is left alone on error" {
+    write(path: "keep_out.log", text: "keep me\n")
+    write(path: "keep_bad.log", text: "nope\n")
+    assert(
+        merge_logs(["keep_bad.log"], output: "keep_out.log") ==
+            Err(LogError.BadLine(path: "keep_bad.log", line: 1)),
+    )
+    assert(read("keep_out.log") == "keep me\n")
+}
+
+fn stamp(second: Int) -> String {
+    "2026-03-01T12:00:${"${second}".pad_left(2, fill: '0')}Z"
+}
+
+test "merged output is sorted and complete" for a: Int in 0..60, b: Int in 0..60, c: Int in 0..60, e: Int in 0..60 {
+    let one = ["${stamp(a)} INFO one-1", "${stamp(b)} WARN one-2"]
+    let two = ["${stamp(c)} ERROR two-1", "${stamp(e)} DEBUG two-2"]
+    write(path: "prop_one.log", text: one.join("\n") + "\n")
+    write(path: "prop_two.log", text: two.join("\n"))
+    assert(merge_logs(["prop_one.log", "prop_two.log"], output: "prop_out.log") == Ok(4))
+    let expected = (one + two).sorted_by(fn(line) => line.slice(start: 0, end: 20))
+    assert(read("prop_out.log") == expected.map(fn(line) => "${line}\n").join(""))
+}

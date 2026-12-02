@@ -1,0 +1,50 @@
+use std.csv
+use std.fs
+
+/// One sale from the input file.
+struct Sale {
+    region: String,
+    amount_cents: Int as "Amount (cents)",
+}
+
+/// Totals per region, in cents, in first-seen order.
+fn totals_by_region(sales: List[Sale]) -> Map[String, Int] {
+    var totals: Map[String, Int] = [:]
+    for s in sales {
+        totals.update(key: s.region, default: 0, fn(t) => t + s.amount_cents)
+    }
+    totals
+}
+
+/// Formats cents as dollars: 1234 becomes "12.34".
+fn dollars(cents: Int) -> String {
+    let sign = if cents < 0 { "-" } else { "" }
+    let abs = cents.abs()
+    let rest = "${abs % 100}".pad_left(2, fill: '0')
+    "${sign}${abs / 100}.${rest}"
+}
+
+fn main(args: List[String]) -> Result[(), String] uses fs, io {
+    let path = args.get(0).ok_or("usage: csv_report <file.csv>")?
+    let text = fs.read_text(path).map_err(fn(e) => "can't read ${path}: ${e}")?
+    let sales: List[Sale] = csv.decode(text).map_err(fn(e) => "bad CSV: ${e}")?
+    let report = """
+        Sales report
+        ============
+        """
+    print(report)
+    for e in totals_by_region(sales).entries() {
+        print("${e.key.pad_right(12)} ${dollars(e.value).pad_left(10)}")
+    }
+    Ok(())
+}
+
+test "dollars pads cents" {
+    assert(dollars(1205) == "12.05")
+    assert(dollars(-7) == "-0.07")
+}
+
+test "totals add up" for a: Int in 0..1_000_000, b: Int in 0..1_000_000 {
+    let sales = [Sale { region: "n", amount_cents: a }, Sale { region: "n", amount_cents: b }]
+    assert(totals_by_region(sales)["n"] == a + b)
+}

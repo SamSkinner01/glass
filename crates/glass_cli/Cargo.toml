@@ -1,0 +1,37 @@
+[package]
+name = "glass_cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "glass"
+path = "src/main.rs"
+
+# `llvm` (default) builds the native backend against the system LLVM 22. Without it
+# (`--no-default-features`), `glass build` and `--native` report that LLVM is missing.
+[features]
+default = ["llvm"]
+llvm = ["glass_codegen/llvm"]
+
+[dependencies]
+clap = { workspace = true }
+glass_codegen = { path = "../glass_codegen" }
+glass_check = { path = "../glass_check" }
+glass_diag = { path = "../glass_diag" }
+glass_fmt = { path = "../glass_fmt" }
+glass_lower = { path = "../glass_lower" }
+glass_ir = { path = "../glass_ir" }
+glass_runtime = { path = "../glass_runtime" }
+glass_sandbox = { path = "../glass_sandbox" }
+glass_vm = { path = "../glass_vm" }
+glass_lsp = { path = "../glass_lsp" }
+glass_pkg = { path = "../glass_pkg" }
+# `glass test --native` hands each test child its record file as fd 3 (dup2).
+libc = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+libc = { workspace = true }
+jsonschema = { version = "0.60", default-features = false }
+serde_json = { workspace = true }

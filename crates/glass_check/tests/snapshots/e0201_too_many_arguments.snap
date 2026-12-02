@@ -1,0 +1,71 @@
+--- source
+fn square(x: Int) -> Int {
+    x * x
+}
+
+fn nine() -> Int {
+    square(3, 4)
+}
+--- diagnostics
+[
+  {
+    "code": "E0201",
+    "explain": "glass explain E0201",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "",
+            "span": {
+              "end": {
+                "col": 16,
+                "line": 6
+              },
+              "start": {
+                "col": 15,
+                "line": 6
+              }
+            }
+          }
+        ],
+        "title": "remove the extra argument"
+      }
+    ],
+    "labels": [],
+    "message": "too many arguments: this takes 1 argument(s)",
+    "notes": [
+      "signature: fn square(x: Int) -> Int  (case.gls:1)"
+    ],
+    "severity": "error",
+    "snippet": "    square(3, 4)",
+    "span": {
+      "end": {
+        "col": 16,
+        "line": 6
+      },
+      "start": {
+        "col": 15,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0201]: too many arguments: this takes 1 argument(s)
+ --> case.gls:6:15
+  |
+6 |     square(3, 4)
+  |               ^
+  |
+  = note: signature: fn square(x: Int) -> Int  (case.gls:1)
+  = maybe: remove the extra argument
+--- after certain fixes
+fn square(x: Int) -> Int {
+    x * x
+}
+
+fn nine() -> Int {
+    square(3, 4)
+}

@@ -1,0 +1,175 @@
+--- source
+fn f(x: Float, n: Int) -> String {
+    "{x:.2f} {n:>4} {n:05d}"
+}
+--- diagnostics
+[
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "${x.to_fixed(2)}",
+            "span": {
+              "end": {
+                "col": 13,
+                "line": 2
+              },
+              "start": {
+                "col": 6,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `${x.to_fixed(2)}`"
+      }
+    ],
+    "labels": [],
+    "message": "`{x:.2f}` prints literally; Glass has no format specs: write `${x.to_fixed(2)}`",
+    "notes": [
+      "`x` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the braces, escape the first one: `\\{x:.2f}`",
+      "`to_fixed` is a Float method; for an Int, convert first with `.to_float()`"
+    ],
+    "severity": "error",
+    "snippet": "    \"{x:.2f} {n:>4} {n:05d}\"",
+    "span": {
+      "end": {
+        "col": 13,
+        "line": 2
+      },
+      "start": {
+        "col": 6,
+        "line": 2
+      }
+    }
+  },
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "${\"${n}\".pad_left(4)}",
+            "span": {
+              "end": {
+                "col": 20,
+                "line": 2
+              },
+              "start": {
+                "col": 14,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `${\"${n}\".pad_left(4)}`"
+      }
+    ],
+    "labels": [],
+    "message": "`{n:>4}` prints literally; Glass has no format specs: write `${\"${n}\".pad_left(4)}`",
+    "notes": [
+      "`n` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the braces, escape the first one: `\\{n:>4}`"
+    ],
+    "severity": "error",
+    "snippet": "    \"{x:.2f} {n:>4} {n:05d}\"",
+    "span": {
+      "end": {
+        "col": 20,
+        "line": 2
+      },
+      "start": {
+        "col": 14,
+        "line": 2
+      }
+    }
+  },
+  {
+    "code": "E0007",
+    "explain": "glass explain E0007",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "${\"${n}\".pad_left(5, fill: '0')}",
+            "span": {
+              "end": {
+                "col": 28,
+                "line": 2
+              },
+              "start": {
+                "col": 21,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "write `${\"${n}\".pad_left(5, fill: '0')}`"
+      }
+    ],
+    "labels": [],
+    "message": "`{n:05d}` prints literally; Glass has no format specs: write `${\"${n}\".pad_left(5, fill: '0')}`",
+    "notes": [
+      "`n` is a variable in scope, so this is almost certainly meant to interpolate",
+      "to print the braces, escape the first one: `\\{n:05d}`"
+    ],
+    "severity": "error",
+    "snippet": "    \"{x:.2f} {n:>4} {n:05d}\"",
+    "span": {
+      "end": {
+        "col": 28,
+        "line": 2
+      },
+      "start": {
+        "col": 21,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0007]: `{x:.2f}` prints literally; Glass has no format specs: write `${x.to_fixed(2)}`
+ --> case.gls:2:6
+  |
+2 |     "{x:.2f} {n:>4} {n:05d}"
+  |      ^^^^^^^
+  |
+  = note: `x` is a variable in scope, so this is almost certainly meant to interpolate
+  = note: to print the braces, escape the first one: `\{x:.2f}`
+  = note: `to_fixed` is a Float method; for an Int, convert first with `.to_float()`
+  = maybe: write `${x.to_fixed(2)}`
+
+error[E0007]: `{n:>4}` prints literally; Glass has no format specs: write `${"${n}".pad_left(4)}`
+ --> case.gls:2:14
+  |
+2 |     "{x:.2f} {n:>4} {n:05d}"
+  |              ^^^^^^
+  |
+  = note: `n` is a variable in scope, so this is almost certainly meant to interpolate
+  = note: to print the braces, escape the first one: `\{n:>4}`
+  = fix: write `${"${n}".pad_left(4)}`
+
+error[E0007]: `{n:05d}` prints literally; Glass has no format specs: write `${"${n}".pad_left(5, fill: '0')}`
+ --> case.gls:2:21
+  |
+2 |     "{x:.2f} {n:>4} {n:05d}"
+  |                     ^^^^^^^
+  |
+  = note: `n` is a variable in scope, so this is almost certainly meant to interpolate
+  = note: to print the braces, escape the first one: `\{n:05d}`
+  = fix: write `${"${n}".pad_left(5, fill: '0')}`
+--- after certain fixes
+fn f(x: Float, n: Int) -> String {
+    "{x:.2f} ${"${n}".pad_left(4)} ${"${n}".pad_left(5, fill: '0')}"
+}

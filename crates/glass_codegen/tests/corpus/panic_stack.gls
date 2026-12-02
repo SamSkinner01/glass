@@ -1,0 +1,8 @@
+fn depth(n: Int) -> Int {
+    if n == 0 { 0 } else { 1 + depth(n - 1) }
+}
+
+fn main() uses io {
+    print(depth(10000))
+    print(depth(100000000))
+}

@@ -1,0 +1,112 @@
+--- source
+fn f() -> String {
+    'ab'
+}
+--- diagnostics
+[
+  {
+    "code": "E0010",
+    "explain": "glass explain E0010",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "\"ab\"",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use a string"
+      }
+    ],
+    "labels": [],
+    "message": "a character literal holds exactly one character",
+    "notes": [
+      "strings use double quotes"
+    ],
+    "severity": "error",
+    "snippet": "    'ab'",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "code": "E0310",
+    "explain": "glass explain E0310",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": false,
+        "edits": [
+          {
+            "replacement": "\"${'ab'}\"",
+            "span": {
+              "end": {
+                "col": 9,
+                "line": 2
+              },
+              "start": {
+                "col": 5,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "interpolate it"
+      }
+    ],
+    "labels": [],
+    "message": "expected `String` because of the return type declared at line 1, found `Char`",
+    "notes": [],
+    "severity": "error",
+    "snippet": "    'ab'",
+    "span": {
+      "end": {
+        "col": 9,
+        "line": 2
+      },
+      "start": {
+        "col": 5,
+        "line": 2
+      }
+    }
+  }
+]
+--- human
+error[E0010]: a character literal holds exactly one character
+ --> case.gls:2:5
+  |
+2 |     'ab'
+  |     ^^^^
+  |
+  = note: strings use double quotes
+  = maybe: use a string: `"ab"`
+
+error[E0310]: expected `String` because of the return type declared at line 1, found `Char`
+ --> case.gls:2:5
+  |
+2 |     'ab'
+  |     ^^^^
+  |
+  = maybe: interpolate it: `"${'ab'}"`
+--- after certain fixes
+fn f() -> String {
+    'ab'
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fp_dir_stats",
+  "category": "file_processing",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/solution.gls"],
+  "python_files": ["solution.py"],
+  "summary": "Walk a directory tree and report file count and bytes per extension, largest first."
+}

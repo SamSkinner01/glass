@@ -1,0 +1,15 @@
+// std.io
+/// Reads one line from stdin without its trailing newline. Returns `None` at end of input, so loop until `None`.
+///
+/// ```
+/// // Under `glass test` stdin is empty.
+/// assert(io.read_line() == None)
+/// ```
+fn read_line() -> Option[String] uses io             // None at end of input; no trailing newline
+/// Reads the rest of stdin as one string; empty when there is nothing left.
+///
+/// ```
+/// assert(io.read_all() == "")
+/// ```
+fn read_all() -> String uses io
+

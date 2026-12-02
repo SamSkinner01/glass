@@ -1,0 +1,153 @@
+// A small `head` + `cut`: prints the first lines of a file or stdin, optionally cut down
+// to some delimited fields.
+//   glass run examples/cli_flags.gls --allow fs=.:read -- -n 3 -f 3,1 -d , scores.csv
+
+use std.fs
+use std.io
+
+const USAGE: String = "usage: cli_flags [-n LINES] [-f FIELDS] [-d DELIM] [-s] [FILE]"
+
+/// What the user asked for on the command line.
+pub struct Options
+    requires lines >= 0
+{
+    lines: Int,
+    fields: List[Int],
+    delimiter: String,
+    skip_blank: Bool,
+    help: Bool,
+    path: Option[String],
+}
+
+/// Parses the arguments after the program name. A mistake is a message for the user.
+pub fn parse_args(args: List[String]) -> Result[Options, String] {
+    var lines = 10
+    var fields: List[Int] = []
+    var delimiter = "\t"
+    var skip_blank = false
+    var help = false
+    var path: Option[String] = None
+    var i = 0
+    while i < args.len() {
+        let arg = args[i]
+        match arg {
+            "-h" | "--help" => help = true,
+            "-s" | "--skip-blank" => skip_blank = true,
+            "-n" | "--lines" => {
+                lines = parse_count(value_after(args, i, flag: arg)?)?
+                i += 1
+            },
+            "-f" | "--fields" => {
+                fields = parse_fields(value_after(args, i, flag: arg)?)?
+                i += 1
+            },
+            "-d" | "--delimiter" => {
+                delimiter = value_after(args, i, flag: arg)?
+                i += 1
+            },
+            _ if arg.starts_with("-") => return Err("unknown flag ${arg}"),
+            _ => match path {
+                None => path = Some(arg),
+                Some(first) => return Err("expected one file, got ${first} and ${arg}"),
+            },
+        }
+        i += 1
+    }
+    if delimiter.is_empty() {
+        return Err("the delimiter can't be empty")
+    }
+    Ok(Options { lines, fields, delimiter, skip_blank, help, path })
+}
+
+/// The argument after the flag at position `i`.
+fn value_after(args: List[String], i: Int, flag: String) -> Result[String, String] {
+    args.get(i + 1).ok_or("${flag} needs a value")
+}
+
+/// Parses a line count such as "20".
+fn parse_count(text: String) -> Result[Int, String] {
+    match text.parse_int() {
+        Some(n) if n >= 0 => Ok(n),
+        Some(_) | None => Err("expected a line count, got \"${text}\""),
+    }
+}
+
+/// Parses a field list such as "1,3": positions start at 1.
+fn parse_fields(text: String) -> Result[List[Int], String] {
+    var fields: List[Int] = []
+    for part in text.split(",") {
+        match part.trim().parse_int() {
+            Some(n) if n >= 1 => fields.push(n),
+            Some(_) | None => return Err("bad field \"${part}\" in \"${text}\""),
+        }
+    }
+    Ok(fields)
+}
+
+/// The first `opts.lines` lines of `text`, cut down to the chosen fields.
+pub fn snip(text: String, opts: Options) -> List[String]
+    ensures result.len() <= opts.lines
+{
+    text.lines()
+        .filter(fn(line) => !(opts.skip_blank && line.trim().is_empty()))
+        .take(opts.lines)
+        .map(fn(line) => cut(line, opts))
+}
+
+/// Keeps the chosen fields of one line, in the order asked for. Missing fields are empty.
+fn cut(line: String, opts: Options) -> String {
+    if opts.fields.is_empty() {
+        return line
+    }
+    let parts = line.split(opts.delimiter)
+    opts.fields.map(fn(f) => parts.get(f - 1).unwrap_or("")).join(opts.delimiter)
+}
+
+fn main(args: List[String]) -> Result[(), String] uses fs, io {
+    let opts = parse_args(args).map_err(fn(e) => "${e}\n${USAGE}")?
+    if opts.help {
+        print(USAGE)
+        return Ok(())
+    }
+    let text = match opts.path {
+        Some(path) => fs.read_text(path).map_err(fn(e) => "can't read ${path}: ${e}")?,
+        None => io.read_all(),
+    }
+    for line in snip(text, opts) {
+        print(line)
+    }
+    Ok(())
+}
+
+test "defaults: ten lines, whole lines, tab-separated" {
+    let opts = parse_args([]).expect("no arguments is valid")
+    assert(opts.lines == 10 && opts.fields == [] && opts.delimiter == "\t")
+    assert(!opts.skip_blank && !opts.help && opts.path == None)
+}
+
+test "short and long flags mean the same" {
+    let short = ["-n", "3", "-f", "2,1", "-d", ",", "-s", "data.csv"]
+    let long = ["--lines", "3", "--fields", "2,1", "--delimiter", ",", "--skip-blank", "data.csv"]
+    assert(parse_args(short) == parse_args(long))
+    let opts = parse_args(short).expect("valid flags")
+    assert(opts.lines == 3 && opts.fields == [2, 1] && opts.path == Some("data.csv"))
+}
+
+test "mistakes are errors, not panics" {
+    assert(parse_args(["-x"]) == Err("unknown flag -x"))
+    assert(parse_args(["-n"]) == Err("-n needs a value"))
+    assert(parse_args(["-n", "many"]) == Err("expected a line count, got \"many\""))
+    assert(parse_args(["-f", "1,0"]) == Err("bad field \"0\" in \"1,0\""))
+    assert(parse_args(["a.txt", "b.txt"]) == Err("expected one file, got a.txt and b.txt"))
+}
+
+test "cuts and reorders fields" {
+    let opts = parse_args(["-f", "3,1", "-d", ",", "-s"]).expect("valid flags")
+    let text = "name,team,score\n\nada,red,9\nbob,blue\n"
+    assert(snip(text, opts) == ["score,name", "9,ada", ",bob"])
+}
+
+test "never prints more lines than asked" for text: String, n: Int in 0..20 {
+    let opts = parse_args(["-n", "${n}"]).expect("a valid count")
+    assert(snip(text, opts).len() <= n)
+}

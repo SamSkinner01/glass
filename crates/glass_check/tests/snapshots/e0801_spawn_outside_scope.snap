@@ -1,0 +1,52 @@
+--- source
+fn work() -> Int {
+    1
+}
+
+fn start() -> Int {
+    let t = spawn work()
+    t.join()
+}
+--- diagnostics
+[
+  {
+    "code": "E0801",
+    "explain": "glass explain E0801",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "`spawn` must be inside a `scope` block in the same function",
+    "notes": [
+      "wrap the code that spawns and joins in `scope { ... }`; for a parallel map, use `xs.par_map(f)`"
+    ],
+    "severity": "error",
+    "snippet": "    let t = spawn work()",
+    "span": {
+      "end": {
+        "col": 25,
+        "line": 6
+      },
+      "start": {
+        "col": 13,
+        "line": 6
+      }
+    }
+  }
+]
+--- human
+error[E0801]: `spawn` must be inside a `scope` block in the same function
+ --> case.gls:6:13
+  |
+6 |     let t = spawn work()
+  |             ^^^^^^^^^^^^
+  |
+  = note: wrap the code that spawns and joins in `scope { ... }`; for a parallel map, use `xs.par_map(f)`
+--- after certain fixes
+fn work() -> Int {
+    1
+}
+
+fn start() -> Int {
+    let t = spawn work()
+    t.join()
+}

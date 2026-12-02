@@ -1,0 +1,171 @@
+// Tokenizer: split Glass-like source text from stdin into tokens, walking it character by
+// character with `slice`, then count the tokens by kind.
+use std.io
+
+enum Kind {
+    Ident,
+    Keyword,
+    Int,
+    Float,
+    Str,
+    Op,
+    Punct,
+    Comment,
+    Unknown,
+}
+
+const KEYWORDS: List[String] = [
+    "fn", "let", "var", "if", "else", "for", "in", "while", "return", "match", "struct", "true",
+    "false",
+]
+const TWO_CHAR_OPS: List[String] = [
+    "==", "!=", "<=", ">=", "=>", "->", "&&", "||", "+=", "-=", "..",
+]
+
+struct Token {
+    kind: Kind,
+    text: String,
+    line: Int,
+}
+
+fn kind_name(kind: Kind) -> String {
+    match kind {
+        Kind.Ident => "ident",
+        Kind.Keyword => "keyword",
+        Kind.Int => "int",
+        Kind.Float => "float",
+        Kind.Str => "string",
+        Kind.Op => "op",
+        Kind.Punct => "punct",
+        Kind.Comment => "comment",
+        Kind.Unknown => "unknown",
+    }
+}
+
+fn is_digit(c: String) -> Bool {
+    c >= "0" && c <= "9"
+}
+
+fn is_ident_start(c: String) -> Bool {
+    (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c == "_"
+}
+
+fn is_ident_char(c: String) -> Bool {
+    is_ident_start(c) || is_digit(c)
+}
+
+fn tokenize(src: String) -> List[Token] {
+    let keywords = Set.from(KEYWORDS)
+    let two_char_ops = Set.from(TWO_CHAR_OPS)
+    let one_char_ops = "+-*/%=<>!&|."
+    let punctuation = "(){}[],;:"
+    var tokens: List[Token] = []
+    var line = 1
+    var i = 0
+    let n = src.len()
+    while i < n {
+        let c = src.slice(start: i, end: i + 1)
+        let start = i
+        if c == "\n" {
+            line += 1
+            i += 1
+            continue
+        }
+        if c == " " || c == "\t" || c == "\r" {
+            i += 1
+            continue
+        }
+        var kind = Kind.Unknown
+        if c == "/" && i + 1 < n && src.slice(start: i + 1, end: i + 2) == "/" {
+            while i < n && src.slice(start: i, end: i + 1) != "\n" {
+                i += 1
+            }
+            kind = Kind.Comment
+        } else if is_ident_start(c) {
+            while i < n && is_ident_char(src.slice(start: i, end: i + 1)) {
+                i += 1
+            }
+            kind = if keywords.contains(src.slice(start: start, end: i)) {
+                Kind.Keyword
+            } else {
+                Kind.Ident
+            }
+        } else if is_digit(c) {
+            while i < n && is_digit(src.slice(start: i, end: i + 1)) {
+                i += 1
+            }
+            kind = Kind.Int
+            if i + 1 < n &&
+                src.slice(start: i, end: i + 1) == "." &&
+                is_digit(src.slice(start: i + 1, end: i + 2)) {
+                i += 1
+                while i < n && is_digit(src.slice(start: i, end: i + 1)) {
+                    i += 1
+                }
+                kind = Kind.Float
+            }
+        } else if c == "\"" {
+            i += 1
+            var closed = false
+            while i < n && !closed && src.slice(start: i, end: i + 1) != "\n" {
+                let d = src.slice(start: i, end: i + 1)
+                if d == "\\" {
+                    i += 2
+                } else {
+                    i += 1
+                    closed = d == "\""
+                }
+            }
+            i = i.min(n)
+            kind = Kind.Str
+        } else if i + 1 < n && two_char_ops.contains(src.slice(start: i, end: i + 2)) {
+            i += 2
+            kind = Kind.Op
+        } else if one_char_ops.contains(c) {
+            i += 1
+            kind = Kind.Op
+        } else if punctuation.contains(c) {
+            i += 1
+            kind = Kind.Punct
+        } else {
+            i += 1
+        }
+        tokens.push(Token { kind: kind, text: src.slice(start: start, end: i), line: line })
+    }
+    tokens
+}
+
+fn main() uses io {
+    let src = io.read_all()
+    let tokens = tokenize(src)
+    var by_kind: Map[String, Int] = [:]
+    var by_keyword: Map[String, Int] = [:]
+    var int_sum = 0
+    var longest = ""
+    var longest_line = 0
+    for t in tokens {
+        let name = kind_name(t.kind)
+        by_kind[name] = by_kind.get(name).unwrap_or(0) + 1
+        match t.kind {
+            Kind.Keyword => by_keyword[t.text] = by_keyword.get(t.text).unwrap_or(0) + 1,
+            Kind.Int => int_sum += t.text.parse_int().expect("an Int token is digits"),
+            Kind.Ident => {
+                if t.text.len() > longest.len() {
+                    longest = t.text
+                    longest_line = t.line
+                }
+            },
+            Kind.Float | Kind.Str | Kind.Op | Kind.Punct | Kind.Comment | Kind.Unknown => {},
+        }
+    }
+    let lines = src.split("\n").len()
+    print("${lines} lines, ${tokens.len()} tokens")
+    for name in [
+        "ident", "keyword", "int", "float", "string", "op", "punct", "comment", "unknown",
+    ] {
+        print("${name} ${by_kind.get(name).unwrap_or(0)}")
+    }
+    print("int literal sum ${int_sum}")
+    print(KEYWORDS.map(fn(k) => "${k} ${by_keyword.get(k).unwrap_or(0)}").join(", "))
+    print("longest identifier ${longest} at line ${longest_line}")
+}

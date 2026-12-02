@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glass-lang.dev/schemas/outline.json",
+  "title": "glass outline --json",
+  "description": "One JSON document per line: a file outline (one per file when given a directory), a std module listing for `std.X`, a diagnostic, or an error object.",
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "signature",
+        "docs",
+        "pub",
+        "span"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "fn",
+            "struct",
+            "enum",
+            "const",
+            "impl",
+            "test",
+            "use"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "docs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pub": {
+          "type": "boolean"
+        },
+        "span": {
+          "type": "object",
+          "required": [
+            "line",
+            "col",
+            "end_line",
+            "end_col"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "col": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "end_line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "end_col": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "description": "Only on `impl` items."
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "title": "file outline",
+      "required": [
+        "file",
+        "items",
+        "diagnostics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "diagnostic.json"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "title": "std module listing",
+      "required": [
+        "module",
+        "listing"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^std(\\.[a-z_]+)*$"
+        },
+        "listing": {
+          "type": "string",
+          "description": "The signatures-only listing from docs/STDLIB.md."
+        },
+        "documented": {
+          "type": "string",
+          "description": "The same listing with `///` docs and examples (docs/std/*.gls); absent with --brief."
+        }
+      }
+    },
+    {
+      "$ref": "diagnostic.json"
+    },
+    {
+      "$ref": "error.json"
+    }
+  ]
+}

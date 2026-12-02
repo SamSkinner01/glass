@@ -1,0 +1,83 @@
+use std.env
+use std.http
+use std.json
+use solution.{Job, JobError, fetch_job}
+
+fn base_url() -> String uses env {
+    env.get("BENCH_MOCK_URL").expect("the benchmark harness sets BENCH_MOCK_URL")
+}
+
+/// One group's counters from the mock server's /__stats.
+struct GroupStats {
+    requests: Int,
+    max_in_flight: Int,
+}
+
+/// How many requests the mock server has seen for one job.
+fn requests_for(job: String) -> Int uses env, net {
+    let resp = http.get("${base_url()}/__stats").expect("the mock server answers /__stats")
+    let stats: Map[String, GroupStats] = json.decode(resp.body).expect("/__stats returns JSON")
+    stats.get(job).map(fn(s) => s.requests).unwrap_or(0)
+}
+
+test "a finished job on the first attempt" {
+    let got = fetch_job(base_url: base_url(), id: "j-ok", max_attempts: 3)
+    assert(got == Ok(Job { id: "j-ok", rows: 42, file: "exports/j-ok.csv" }))
+    assert(requests_for("j-ok") == 1)
+}
+
+test "retries 503 and 429" {
+    let got = fetch_job(base_url: base_url(), id: "j-503", max_attempts: 5)
+    assert(got == Ok(Job { id: "j-503", rows: 7, file: "exports/j-503.csv" }))
+    assert(requests_for("j-503") == 3)
+    let got = fetch_job(base_url: base_url(), id: "j-429", max_attempts: 2)
+    assert(got == Ok(Job { id: "j-429", rows: 0, file: "exports/j-429.csv" }))
+    assert(requests_for("j-429") == 2)
+}
+
+test "polls while the job is running" {
+    let got = fetch_job(base_url: base_url(), id: "j-running", max_attempts: 3)
+    assert(got == Ok(Job { id: "j-running", rows: 1200, file: "exports/j-running.csv" }))
+    assert(requests_for("j-running") == 3)
+}
+
+test "gives up after max_attempts with the last status" {
+    let got = fetch_job(base_url: base_url(), id: "j-giveup", max_attempts: 3)
+    assert(got == Err(JobError.GaveUp(attempts: 3, last_status: 429)))
+    assert(requests_for("j-giveup") == 3)
+    let once = fetch_job(base_url: base_url(), id: "j-once", max_attempts: 1)
+    assert(once == Err(JobError.GaveUp(attempts: 1, last_status: 503)))
+    assert(requests_for("j-once") == 1)
+    let running = fetch_job(base_url: base_url(), id: "j-stillrunning", max_attempts: 4)
+    assert(running == Err(JobError.GaveUp(attempts: 4, last_status: 200)))
+    assert(requests_for("j-stillrunning") == 4)
+}
+
+test "404 is NotFound without retrying" {
+    let got = fetch_job(base_url: base_url(), id: "j-missing", max_attempts: 5)
+    assert(got == Err(JobError.NotFound(id: "j-missing")))
+    assert(requests_for("j-missing") == 1)
+    let late = fetch_job(base_url: base_url(), id: "j-late404", max_attempts: 5)
+    assert(late == Err(JobError.NotFound(id: "j-late404")))
+    assert(requests_for("j-late404") == 2)
+}
+
+test "other statuses fail at once" {
+    let forbidden = fetch_job(base_url: base_url(), id: "j-forbidden", max_attempts: 5)
+    assert(forbidden == Err(JobError.Status(code: 403)))
+    assert(requests_for("j-forbidden") == 1)
+    let server = fetch_job(base_url: base_url(), id: "j-500", max_attempts: 5)
+    assert(server == Err(JobError.Status(code: 500)))
+    assert(requests_for("j-500") == 1)
+}
+
+test "malformed bodies are BadJson at once" {
+    for job in ["j-garbled", "j-noresult"] {
+        let is_bad_json = match fetch_job(base_url: base_url(), id: job, max_attempts: 3) {
+            Err(JobError.BadJson(..)) => true,
+            _ => false,
+        }
+        assert(is_bad_json)
+        assert(requests_for(job) == 1)
+    }
+}

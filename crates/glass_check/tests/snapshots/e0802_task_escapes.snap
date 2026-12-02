@@ -1,0 +1,56 @@
+--- source
+fn work() -> Int {
+    1
+}
+
+fn start() -> Int {
+    let t = scope {
+        spawn work()
+    }
+    t.join()
+}
+--- diagnostics
+[
+  {
+    "code": "E0802",
+    "explain": "glass explain E0802",
+    "file": "case.gls",
+    "fixes": [],
+    "labels": [],
+    "message": "a `scope` can't produce a `Task` or a function that spawns (this one produces `Task[Int]`)",
+    "notes": [
+      "join the tasks inside the scope and return their results: `tasks.map(fn(t) => t.join())`"
+    ],
+    "severity": "error",
+    "snippet": "        spawn work()",
+    "span": {
+      "end": {
+        "col": 21,
+        "line": 7
+      },
+      "start": {
+        "col": 9,
+        "line": 7
+      }
+    }
+  }
+]
+--- human
+error[E0802]: a `scope` can't produce a `Task` or a function that spawns (this one produces `Task[Int]`)
+ --> case.gls:7:9
+  |
+7 |         spawn work()
+  |         ^^^^^^^^^^^^
+  |
+  = note: join the tasks inside the scope and return their results: `tasks.map(fn(t) => t.join())`
+--- after certain fixes
+fn work() -> Int {
+    1
+}
+
+fn start() -> Int {
+    let t = scope {
+        spawn work()
+    }
+    t.join()
+}

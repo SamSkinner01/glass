@@ -1,0 +1,11 @@
+{
+  "id": "fix_tokenizer",
+  "category": "bug_fix",
+  "difficulty": "medium",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/lexer.gls"],
+  "python_files": ["lexer.py"],
+  "starter_compiles": true,
+  "summary": "Bug report against an expression tokenizer: lost final token, split `<=`, escaped quote ends a string."
+}
