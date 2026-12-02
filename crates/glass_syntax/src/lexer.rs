@@ -668,17 +668,23 @@ impl<'a> Lexer<'a> {
     fn lex_multiline(&mut self, start: usize) -> TokenValue {
         self.pos += 3;
         let line_end = self.src[self.pos..].find('\n').map(|i| self.pos + i).unwrap_or(self.b.len());
-        if !self.src[self.pos..line_end].trim().is_empty() {
+        let rest = &self.src[self.pos..line_end];
+        // `"""text"""` on one line (Python's habit) is read as a one-line string, so the
+        // rest of the file isn't swallowed; it is reported, with a fix, once its end is known.
+        let one_line = !rest.trim().is_empty() && rest.contains("\"\"\"");
+        if !one_line && !rest.trim().is_empty() {
             let span = Span::new(self.pos, line_end);
             let d = self.err("E0015", "a `\"\"\"` string starts on the line after the opening `\"\"\"`", span);
             d.notes.push("for a one-line string, use `\"...\"`".to_string());
         }
-        if line_end >= self.b.len() {
+        if !one_line && line_end >= self.b.len() {
             self.pos = self.b.len();
             self.err("E0002", "unterminated `\"\"\"` string", Span::new(start, self.pos));
             return TokenValue::Str(Box::new(StrToken { kind: StrKind::Multiline, parts: Vec::new(), suspects: Vec::new() }));
         }
-        self.pos = line_end + 1;
+        if !one_line {
+            self.pos = line_end + 1;
+        }
         let content_start = self.pos;
         let mut segs: Vec<Seg> = Vec::new();
         let mut seg_start = self.pos;
@@ -689,7 +695,7 @@ impl<'a> Lexer<'a> {
                 self.err("E0002", "unterminated `\"\"\"` string", Span::new(start, self.pos));
                 break;
             }
-            if self.src[self.pos..].starts_with("\"\"\"") {
+            if self.b[self.pos..].starts_with(b"\"\"\"") {
                 segs.push(Seg::Raw(seg_start, self.pos));
                 close = Some(self.pos);
                 self.pos += 3;
@@ -713,6 +719,14 @@ impl<'a> Lexer<'a> {
             self.pos += 1;
         }
         let close_pos = close.unwrap_or(self.b.len());
+        if one_line {
+            let end = (close_pos + 3).min(self.b.len());
+            let fixed = self.one_line_str(&segs);
+            let d = self.err("E0015", "a `\"\"\"` string starts on the line after the opening `\"\"\"`", Span::new(start, end));
+            d.notes.push("for a one-line string, use `\"...\"`".to_string());
+            d.fixes.push(Fix::replace("use `\"...\"`", Span::new(start, end), fixed));
+            return self.cook(StrKind::Multiline, segs);
+        }
         // The closing line and its indentation.
         let close_line_start = self.src[content_start..close_pos].rfind('\n').map(|i| content_start + i + 1).unwrap_or(content_start);
         let before_close = &self.src[close_line_start..close_pos];
@@ -773,6 +787,34 @@ impl<'a> Lexer<'a> {
             }
         }
         self.cook(StrKind::Multiline, clipped)
+    }
+
+    /// The `"..."` literal with the value of a one-line `"""` string: `"` gets a backslash
+    /// outside interpolations. Escapes mean the same in both.
+    fn one_line_str(&self, segs: &[Seg]) -> String {
+        let mut out = String::from("\"");
+        for seg in segs {
+            match seg {
+                Seg::Raw(s, e) => {
+                    let mut cs = self.src[*s..*e].chars();
+                    while let Some(c) = cs.next() {
+                        match c {
+                            '\\' => {
+                                out.push(c);
+                                if let Some(n) = cs.next() {
+                                    out.push(n);
+                                }
+                            }
+                            '"' => out.push_str("\\\""),
+                            c => out.push(c),
+                        }
+                    }
+                }
+                Seg::Interp(_, sp) => out.push_str(&self.src[sp.start as usize..sp.end as usize]),
+            }
+        }
+        out.push('"');
+        out
     }
 
     /// Turns raw segments into string parts: processes escapes, merges text,

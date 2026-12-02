@@ -79,7 +79,7 @@ Only places can be assigned: a `var` binding followed by any chain of `.field` a
 
 ### E0015: invalid multi-line string
 
-A `"""` string starts on the line after the opening `"""`, and the closing `"""` goes on its own line. Its indentation is removed from every line, so no content line may be indented less than it.
+A `"""` string starts on the line after the opening `"""`, and the closing `"""` goes on its own line. Its indentation is removed from every line, so no content line may be indented less than it. A one-line `"""text"""`, as in Python, gets a fix that rewrites it as `"text"`.
 
 Wrong:
     let s = """Hello

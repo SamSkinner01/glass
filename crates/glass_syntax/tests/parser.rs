@@ -401,6 +401,9 @@ fn multiline_strings() {
     // Text after the opening quotes, or under-indented lines, are errors.
     assert_eq!(sx("let s = \"\"\"hi\n    \"\"\"").1, vec!["E0015"]);
     assert_eq!(sx("let s = \"\"\"\n  a\n    \"\"\"").1, vec!["E0015"]);
+    // A one-line `"""..."""` is one error, and non-ASCII text after it doesn't panic.
+    assert_eq!(sx("let s = \"\"\"{\"x\": 1}\"\"\"\nlet t = \"é\"").1, vec!["E0015"]);
+    assert_eq!(ok("let s = \"\"\"\n    café ☕\n    \"\"\""), r#"(let s (str "café ☕"))"#);
 }
 
 // ----- recovery -----

@@ -39,7 +39,7 @@ codes! {
     "E0012", "missing comma", "Items in a list, map, struct literal, argument list or parameter list are separated by commas.";
     "E0013", "expected expression", "An expression was expected here.";
     "E0014", "invalid assignment target", "Only places can be assigned: a `var` binding followed by any chain of `.field` and `[index]`.";
-    "E0015", "invalid multi-line string", "A `\"\"\"` string starts on the line after the opening `\"\"\"`, and the closing `\"\"\"` goes on its own line. Its indentation is removed from every line, so no content line may be indented less than it.\n\nWrong:\n    let s = \"\"\"Hello\n      world\"\"\"\nRight:\n    let s = \"\"\"\n        Hello\n          world\n        \"\"\"";
+    "E0015", "invalid multi-line string", "A `\"\"\"` string starts on the line after the opening `\"\"\"`, and the closing `\"\"\"` goes on its own line. Its indentation is removed from every line, so no content line may be indented less than it. A one-line `\"\"\"text\"\"\"`, as in Python, gets a fix that rewrites it as `\"text\"`.\n\nWrong:\n    let s = \"\"\"Hello\n      world\"\"\"\nRight:\n    let s = \"\"\"\n        Hello\n          world\n        \"\"\"";
     "E0016", "chained comparison", "Comparisons don't chain: Python reads `a < b < c` as `a < b && b < c`, while C compares the Bool `a < b` with `c`. Write the two comparisons explicitly.\n\nWrong: if 0 <= i < n { ... }\nRight: if 0 <= i && i < n { ... }";
 
     // ---- names, modules, items ----

@@ -237,6 +237,12 @@ fn inc(x: Int) -> Int {
     }
 }
 "#;
+    // Python's one-line docstring habit: read as one string, not as the rest of the file.
+    one_line_triple_string: "E0015", true, r##"fn f(n: Int) -> String {
+    let a = """{"n": ${n}, "name": "café"}"""
+    "é" + a
+}
+"##;
 }
 
 /// Phase 1 acceptance (d): independent errors are all reported, without

@@ -1,0 +1,56 @@
+--- source
+fn f(n: Int) -> String {
+    let a = """{"n": ${n}, "name": "café"}"""
+    "é" + a
+}
+--- diagnostics
+[
+  {
+    "code": "E0015",
+    "explain": "glass explain E0015",
+    "file": "case.gls",
+    "fixes": [
+      {
+        "certain": true,
+        "edits": [
+          {
+            "replacement": "\"{\\\"n\\\": ${n}, \\\"name\\\": \\\"café\\\"}\"",
+            "span": {
+              "end": {
+                "col": 46,
+                "line": 2
+              },
+              "start": {
+                "col": 13,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "title": "use `\"...\"`"
+      }
+    ],
+    "labels": [],
+    "message": "a `\"\"\"` string starts on the line after the opening `\"\"\"`",
+    "notes": [
+      "for a one-line string, use `\"...\"`"
+    ],
+    "severity": "error",
+    "snippet": "    let a = \"\"\"{\"n\": ${n}, \"name\": \"café\"}\"\"\"",
+    "span": {
+      "end": {
+        "col": 46,
+        "line": 2
+      },
+      "start": {
+        "col": 13,
+        "line": 2
+      }
+    }
+  }
+]
+--- after certain fixes
+fn f(n: Int) -> String {
+    let a = "{\"n\": ${n}, \"name\": \"café\"}"
+    "é" + a
+}
