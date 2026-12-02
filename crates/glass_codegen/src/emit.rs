@@ -1252,6 +1252,32 @@ impl<'m> Cg<'m> {
                     self.emit(format!("br label %{lend}"));
                     self.start(&lend);
                 }
+                // `assert(a == b)`: both sides and where they first differ, as the VM shows
+                // them (`glass_vm::native::eq_diff`), when both were evaluated.
+                if let Some((l, r)) = info.eq_sides {
+                    if let (Some(lp), Some(rp)) = (info.parts.get(l), info.parts.get(r)) {
+                        let (lv, rv) = (lp.value, rp.value);
+                        let (lt, rt) = (self.local_ty(lv), self.local_ty(rv));
+                        self.reflect(lt);
+                        self.reflect(rt);
+                        let mut both = "true".to_string();
+                        for v in [lv, rv] {
+                            if let Some(fl) = self.part_flags.get(&v.0).cloned() {
+                                let set = self.val(format!("load i1, ptr {fl}"));
+                                both = self.val(format!("and i1 {both}, {set}"));
+                            }
+                        }
+                        let (ldiff, lafter) = (self.label(), self.label());
+                        self.emit(format!("br i1 {both}, label %{ldiff}, label %{lafter}"));
+                        self.start(&ldiff);
+                        self.emit(format!(
+                            "call void @glass_rt_assert_eq_diff(ptr {sb}, ptr %l{}, i32 {}, ptr %l{}, i32 {})",
+                            lv.0, lt.0, rv.0, rt.0
+                        ));
+                        self.emit(format!("br label %{lafter}"));
+                        self.start(&lafter);
+                    }
+                }
                 let _ = plan;
                 let msg = format!("assertion failed: `{}`", info.text);
                 let mp = self.bytes_global(msg.as_bytes());

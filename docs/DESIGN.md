@@ -3488,3 +3488,29 @@ For comparison, peak memory is 2,096 KiB for C, 2,132 KiB for Go and 2,196 KiB f
 - The projection test is syntactic, so an equivalent key written differently, such as through a helper function, takes the key-array path.
 
 **Revisit if:** a §10.2 program sorts presorted data in its hot path (add run detection), or huge pages are seen to raise peak memory measurably.
+
+## ADR-257: Native asserts keep their parts alive until the check, and `assert(a == b)` shows the VM's diff
+
+**Status:** accepted
+
+**Context:** ADR-076 says a failed `assert` prints the value of every subexpression, including a structural diff for `==`. Native code in 0.1.0 fell short of this in two ways.
+- **Parts could be freed before they were shown.** The ownership pass (ADR-239) treated a `check` as using only its condition. A part whose last other use came before the check, such as `ys` in `assert(ys.contains(5) || xs.contains(9))`, was released there. If the assert then failed, the report read freed memory: garbage values, or a crash reported as an internal error.
+- **No diff for `a == b`.** The VM appended `left:`, `right:`, the first differing index of two lists and the differing fields of two structs. Native code showed only the parts. A property test failing on `assert(half * 2 == n)` printed `left: 14 / right: 15` on the VM and nothing natively.
+
+**Decision:**
+- **Parts are used by the check.** The ownership pass counts every part of an assert as borrowed by its `check`, so parts and the locals they borrow from stay alive until it runs. On success they are released right after it.
+- **The diff is the VM's.** For `assert(a == b)` where both sides are parts, codegen registers both types for reflection and, once both sides were evaluated, calls `glass_rt_assert_eq_diff`. This converts the two values to VM values through the reflection table and appends `glass_vm::native::eq_diff`'s note.
+  - The diff stays one function, so native and VM output can't drift apart.
+  - A side compared with a literal (`n == 0`) isn't a part, so it gets no diff note, on either backend.
+- **The reflection table is decoded on first use**, not at start: a program that carries one only for an assert never decodes it unless the assert fails. Under `GLASS_RT_LEAKS` it is still decoded before counting starts, since it lives as long as the program.
+
+**Results:**
+- A new differential test (`assert_notes_match_the_vm`) runs failing asserts on both backends and requires identical `glass test` output. It covers parts that die early, lists, strings, structs, a short-circuited `&&` and a property test.
+- An executable whose `main` contains an equality assert on a struct with a list field grows by 92 KB of code, which is the value conversion and display code from `glass_vm`. Its peak memory is unchanged within noise (±50 KiB). Programs without such an assert, which is every program in the performance suite, are unchanged.
+
+**Why:** O2 and O4. A failure report is most useful when it shows the data, it must be the same on both backends (PROMPT.md §9.2), and it must never read freed memory. Keeping parts alive costs nothing until a check fails, except that a part's release moves a few instructions later.
+
+**Trade-offs:**
+- The code added for the diff is linked into any ordinary executable that has an equality assert with two non-literal sides. A native diff written against the runtime's own value layout would be smaller, but it would be a second copy of the diff to keep identical.
+
+**Revisit if:** equality asserts become common in hot, size-sensitive executables, or the diff note grows beyond lists and structs.

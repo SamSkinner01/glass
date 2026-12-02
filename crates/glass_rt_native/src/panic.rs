@@ -342,6 +342,19 @@ pub unsafe extern "C" fn glass_rt_panic_notes(code: u32, msg: *const u8, len: u6
     panic_with(leak_code(code), m, list, site)
 }
 
+/// `assert(a == b)` failed: appends a note with both sides and where they first differ,
+/// the VM's own (`glass_vm::native::eq_diff`). `a` and `b` point to values of the types
+/// `at` and `bt`, which generated code registered for reflection.
+#[no_mangle]
+pub unsafe extern "C" fn glass_rt_assert_eq_diff(notes: *mut crate::show::Sb, a: *const u8, at: u32, b: *const u8, bt: u32) {
+    let r = crate::reflect::reflect();
+    let (at, bt) = (glass_ir::TypeId(at), glass_ir::TypeId(bt));
+    let (va, vb) = (r.to_value(a, at), r.to_value(b, bt));
+    let note = glass_vm::native::eq_diff(&r.types, &va, at, &vb, bt);
+    (*notes).push(b"\0");
+    (*notes).push(note.as_bytes());
+}
+
 /// `expect` failed (R0008): `note` holds the shown error of a `Result` (empty for `None`).
 #[no_mangle]
 pub unsafe extern "C" fn glass_rt_panic_expect(msg: GStr, note: *mut crate::show::Sb, site: *const Site, _unused: *const u8) -> ! {

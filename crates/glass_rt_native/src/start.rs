@@ -231,13 +231,15 @@ unsafe fn start(
     if let Err(e) = glass_sandbox::lockdown(&st.caps, &opts) {
         fail_start(&e.to_string());
     }
-    if !(*info).reflect.is_null() {
-        crate::reflect::reflect();
-    }
     crate::sched::init(test, seed.unwrap_or(0));
     // Not for test executables: a failed case abandons what its task held.
     let leaks = !test && std::env::var_os("GLASS_RT_LEAKS").is_some();
     if leaks {
+        // The reflection table (decoded on first use) lives as long as the program, like
+        // the rest of the runtime's state: decode it before counting starts.
+        if !(*info).reflect.is_null() {
+            crate::reflect::reflect();
+        }
         crate::alloc::count_blocks();
     }
     let base = crate::alloc::live_blocks();

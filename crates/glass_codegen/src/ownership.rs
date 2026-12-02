@@ -170,7 +170,16 @@ pub fn occurrences(inst: &InstKind, conv: &Conventions, m: &Module) -> Vec<(Loca
                 }
             }
         }
-        InstKind::Check(c, _) => op(c, Mode::Borrow, &mut out),
+        InstKind::Check(c, kind) => {
+            op(c, Mode::Borrow, &mut out);
+            // A failed assert shows its parts, so they (and what they borrow from) stay
+            // alive until the check.
+            if let CheckKind::Assert(info) = kind {
+                for p in &info.parts {
+                    out.push((p.value, Mode::Borrow));
+                }
+            }
+        }
         InstKind::CheckInvariant(p) => place(p, Mode::Borrow, &mut out),
         InstKind::ScopeExit { scope, .. } => out.push((*scope, Mode::Borrow)),
         InstKind::ScopeEnter(_) | InstKind::Dup(_) | InstKind::Drop(_) | InstKind::Nop => {}

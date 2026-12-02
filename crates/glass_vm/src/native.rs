@@ -914,7 +914,7 @@ impl DecodeChecks {
 // Assertion diffs
 
 /// A note for a failed `assert(a == b)`: both sides and where they first differ.
-pub(crate) fn eq_diff(types: &TypeTable, a: &Value, at: TypeId, b: &Value, bt: TypeId) -> String {
+pub fn eq_diff(types: &TypeTable, a: &Value, at: TypeId, b: &Value, bt: TypeId) -> String {
     let mut s = format!(
         "left:  {}\nright: {}",
         show_limited(types, a, at, 400),

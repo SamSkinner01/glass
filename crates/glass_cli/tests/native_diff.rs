@@ -270,6 +270,71 @@ fn failing_tests_report_like_the_vm() {
     assert_eq!(normalize_test_output(&vm.stdout), normalize_test_output(&native.stdout), "{}", String::from_utf8_lossy(&native.stderr));
 }
 
+/// A failed `assert` shows the same notes natively: the value of every part, even one whose
+/// last other use came before the check (it must still be alive when the failure is
+/// reported), and for `assert(a == b)` both sides and where they first differ.
+#[test]
+fn assert_notes_match_the_vm() {
+    if !native_available() {
+        return;
+    }
+    let tmp = std::env::temp_dir().join(format!("glass-assert-notes-{}.gls", std::process::id()));
+    std::fs::write(
+        &tmp,
+        r#"struct Pt {
+    x: Int,
+    label: String,
+}
+
+fn scaled(xs: List[Int], k: Int) -> List[Int] {
+    xs.map(fn(v) => v * k)
+}
+
+test "parts that die early" {
+    let ys = scaled([1, 2, 3, 4], k: 1000)
+    assert(ys.contains(5) || ys.len() > 10)
+}
+
+test "lists differ" {
+    let xs = [1, 2, 3, 4]
+    let ys = scaled(xs, k: 1).map(fn(v) => if v == 3 { 30 } else { v })
+    assert(xs == ys)
+}
+
+test "strings differ" {
+    let words = ["alpha", "beta"]
+    let got = words.map(fn(w) => w.to_upper())
+    assert(got == words)
+}
+
+test "structs differ" {
+    let a = Pt { x: 2, label: "a long label that is not inline" }
+    let b = Pt { x: 3, label: "another long label, not inline" }
+    assert(a == b)
+}
+
+test "short circuit" {
+    let xs = scaled([1, 2], k: 2)
+    assert(xs.len() == 3 && xs == [2, 4, 6])
+}
+
+test "property" for n: Int in 0..100 {
+    let half = n / 2
+    assert(half * 2 == n)
+}
+"#,
+    )
+    .expect("write");
+    let vm = glass().args(["test"]).arg(&tmp).output().expect("test vm");
+    let native = glass().args(["test", "--native"]).arg(&tmp).output().expect("test native");
+    let _ = std::fs::remove_file(&tmp);
+    assert_eq!(vm.status.code(), Some(1));
+    let vm_out = normalize_test_output(&vm.stdout);
+    assert!(vm_out.contains("first difference at index 2: 3 vs 30"), "{vm_out}");
+    assert!(vm_out.contains("field `label` differs"), "{vm_out}");
+    assert_eq!(vm_out, normalize_test_output(&native.stdout), "{}", String::from_utf8_lossy(&native.stderr));
+}
+
 #[test]
 fn build_writes_a_working_binary() {
     if !native_available() {

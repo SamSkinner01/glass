@@ -22,6 +22,7 @@ declare i64 @llvm.bswap.i64(i64)
 
 declare i32 @glass_rt_start(i32, ptr, ptr, ptr)
 declare i32 @glass_rt_start_tests(i32, ptr, ptr, ptr)
+declare void @glass_rt_assert_eq_diff(ptr, ptr, i32, ptr, i32)
 declare zeroext i1 @glass_rt_read_line(ptr)
 declare {i64, i64} @glass_rt_read_all()
 declare noalias ptr @glass_rt_alloc(i64)
