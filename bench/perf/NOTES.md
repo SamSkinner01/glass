@@ -160,7 +160,7 @@ the comparison fair:
     grants are baked into the binary (ADR-244).
   - The Glass version binds with `http.listen` before it starts the clients, serves in a
     task, and leaves the `scope` with `return` when the clients are done, which cancels
-    the server task (ADR-252). Up to 0.1.1, `http.serve` bound 0.0.0.0 inside the serving
+    the server task (ADR-252). Before 0.2.0, `http.serve` bound 0.0.0.0 inside the serving
     task, so the program polled a health URL until the server answered.
 
   Rust's std has no HTTP, so its version has a minimal HTTP/1.1 server (a thread per

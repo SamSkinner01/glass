@@ -1,4 +1,4 @@
-# Glass Standard Library (v0.1)
+# Glass Standard Library (v0.2)
 
 > `glass spec` prints this file right after the [language reference](LANGUAGE.md), so a model writing Glass always has the real API in context. The checker reads its signatures from this file, and `glass outline std --brief` prints it. `glass outline std` adds a doc and a tested example for every item (`docs/std/`).
 

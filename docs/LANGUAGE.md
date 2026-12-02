@@ -1,4 +1,4 @@
-# Glass Language Reference (v0.1)
+# Glass Language Reference (v0.2)
 
 > `glass spec` prints this file followed by the [standard library listing](STDLIB.md). The test suite parses and type-checks these examples. For a gentler introduction, see [the guide](guide/README.md).
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+This release changes the standard library's server API, so programs that call `http.serve` or `net.listen(port, handler)` need updating: `glass check --fix` rewrites them. The design decision is ADR-252 in [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Servers bind first, then serve (ADR-252)
 
