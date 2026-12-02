@@ -1,0 +1,26 @@
+/// A place in a template's source. Lines and columns count from 1, and columns count characters.
+pub struct Pos {
+    line: Int,
+    column: Int,
+}
+
+/// The start of a template.
+pub fn start() -> Pos {
+    Pos { line: 1, column: 1 }
+}
+
+/// Where reading `text` from `pos` ends: each newline starts the next line at column 1, and every
+/// other character moves one column to the right.
+pub fn advance(pos: Pos, text: String) -> Pos {
+    var line = pos.line
+    var column = pos.column
+    for c in text.chars() {
+        if c == '\n' {
+            line += 1
+            column = 1
+        } else {
+            column += 1
+        }
+    }
+    Pos { line: line, column: column }
+}

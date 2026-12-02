@@ -1,0 +1,53 @@
+use value.{Value}
+
+/// The values a template can see while it renders: the data, then the value of each section
+/// entered, innermost last.
+pub struct Context {
+    frames: List[Value],
+}
+
+impl Context {
+    /// The context at the top of a template: just the data.
+    pub fn new(root: Value) -> Self {
+        Context { frames: [root] }
+    }
+
+    /// This context with `value` as the innermost frame.
+    pub fn with(self, value: Value) -> Context {
+        Context { frames: self.frames + [value] }
+    }
+
+    /// The innermost frame's value, which `.` names.
+    pub fn current(self) -> Value {
+        self.frames[self.frames.len() - 1]
+    }
+
+    /// Looks up a dotted name, given as its parts ([] for `.`).
+    pub fn lookup(self, path: List[String]) -> Option[Value] {
+        if path.is_empty() {
+            return Some(self.current())
+        }
+        for frame in self.frames {
+            match field(frame, name: path[0]) {
+                Some(found) => return descend(found, path: path.skip(1)),
+                None => {},
+            }
+        }
+        None
+    }
+}
+
+fn descend(value: Value, path: List[String]) -> Option[Value] {
+    var current = value
+    for name in path {
+        current = field(current, name: name)?
+    }
+    Some(current)
+}
+
+fn field(value: Value, name: String) -> Option[Value] {
+    match value {
+        Value.Record(fields) => fields.get(name),
+        Value.Text(..) | Value.Number(..) | Value.Flag(..) | Value.Items(..) => None,
+    }
+}

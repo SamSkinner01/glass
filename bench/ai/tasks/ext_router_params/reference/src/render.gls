@@ -1,0 +1,17 @@
+use message.{Response, reason}
+
+/// The response as HTTP/1.1 text, lines separated by "\n": the status line "HTTP/1.1 STATUS REASON",
+/// the headers plus `content-length` (the body's length in UTF-8 bytes) as "name: value", sorted by
+/// name, an empty line, and the body. For a HEAD request the body is left out, but `content-length`
+/// still gives its length.
+pub fn render(response: Response, method: String) -> String {
+    var headers = response.headers
+    headers["content-length"] = "${response.body.bytes().len()}"
+    var lines = ["HTTP/1.1 ${response.status} ${reason(response.status)}"]
+    for name in headers.keys().sorted() {
+        lines.push("${name}: ${headers[name]}")
+    }
+    lines.push("")
+    let body = if method == "HEAD" { "" } else { response.body }
+    lines.join("\n") + "\n" + body
+}

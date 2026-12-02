@@ -1,0 +1,95 @@
+use commands.{Command, JournalLine}
+use dates.{parse_date}
+use validate.{MAX_QTY, parse_delta, parse_quantity, valid_location, valid_sku}
+
+/// Parses one journal line: a date, a command word and its arguments, separated by any
+/// whitespace.
+///
+///   DATE receive SKU LOCATION QTY
+///   DATE ship SKU QTY
+///   DATE adjust SKU LOCATION DELTA
+///   DATE transfer SKU FROM TO QTY
+///
+/// Errors, checked in this order: "empty line"; "invalid date `X`"; "missing command";
+/// "unknown command `X`"; "`VERB` takes N arguments, got M"; then each argument from left to
+/// right ("invalid SKU `X`", "invalid location `X`", the quantity or adjustment message);
+/// then "`transfer` needs two different locations".
+pub fn parse_line(line: String) -> Result[JournalLine, String] {
+    let words = line.split_whitespace()
+    if words.is_empty() {
+        return Err("empty line")
+    }
+    let date = parse_date(words[0]).ok_or("invalid date `${words[0]}`")?
+    if words.len() == 1 {
+        return Err("missing command")
+    }
+    let command = parse_command(words[1], args: words.skip(2))?
+    Ok(JournalLine { date, command })
+}
+
+fn parse_command(verb: String, args: List[String]) -> Result[Command, String] {
+    match verb {
+        "receive" => {
+            expect_args(verb, args: args, count: 3)?
+            let sku = sku(args[0])?
+            let location = location(args[1])?
+            let qty = quantity(args[2])?
+            Ok(Command.Receive(sku: sku, location: location, qty: qty))
+        },
+        "ship" => {
+            expect_args(verb, args: args, count: 2)?
+            let sku = sku(args[0])?
+            let qty = quantity(args[1])?
+            Ok(Command.Ship(sku: sku, qty: qty))
+        },
+        "adjust" => {
+            expect_args(verb, args: args, count: 3)?
+            let sku = sku(args[0])?
+            let location = location(args[1])?
+            let delta = delta(args[2])?
+            Ok(Command.Adjust(sku: sku, location: location, delta: delta))
+        },
+        "transfer" => {
+            expect_args(verb, args: args, count: 4)?
+            let sku = sku(args[0])?
+            let source = location(args[1])?
+            let target = location(args[2])?
+            let qty = quantity(args[3])?
+            if source == target {
+                return Err("`transfer` needs two different locations")
+            }
+            Ok(Command.Transfer(sku: sku, source: source, target: target, qty: qty))
+        },
+        other => Err("unknown command `${other}`"),
+    }
+}
+
+fn expect_args(verb: String, args: List[String], count: Int) -> Result[(), String] {
+    if args.len() != count {
+        return Err("`${verb}` takes ${count} arguments, got ${args.len()}")
+    }
+    Ok(())
+}
+
+fn sku(text: String) -> Result[String, String] {
+    if !valid_sku(text) {
+        return Err("invalid SKU `${text}`")
+    }
+    Ok(text)
+}
+
+fn location(text: String) -> Result[String, String] {
+    if !valid_location(text) {
+        return Err("invalid location `${text}`")
+    }
+    Ok(text)
+}
+
+fn quantity(text: String) -> Result[Int, String] {
+    parse_quantity(text).ok_or("quantity must be a whole number from 1 to ${MAX_QTY}, got `${text}`")
+}
+
+fn delta(text: String) -> Result[Int, String] {
+    let message = "adjustment must be a non-zero whole number from -${MAX_QTY} to ${MAX_QTY}, got `${text}`"
+    parse_delta(text).ok_or(message)
+}

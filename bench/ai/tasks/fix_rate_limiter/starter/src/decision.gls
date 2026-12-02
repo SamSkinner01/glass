@@ -1,0 +1,30 @@
+use bucket.{MILLI}
+use config.{Limit}
+
+/// What the limiter decided for one request.
+pub enum Decision {
+    /// Let through; `remaining` whole tokens are left in the bucket.
+    Allow(remaining: Int),
+    /// Turned away; the bucket holds a whole token again after `retry_after_ms`.
+    Deny(retry_after_ms: Int),
+    /// Let through without a bucket: the client is exempt.
+    Exempt,
+}
+
+/// How many milliseconds until a bucket holding `milli_tokens` (less than one token) holds a
+/// whole token again at the limit's refill rate.
+pub fn retry_after_ms(milli_tokens: Int, limit: Limit) -> Int
+    requires milli_tokens >= 0, milli_tokens < MILLI
+{
+    let needed = MILLI - milli_tokens
+    needed * limit.period_ms / (limit.tokens * MILLI) + 1
+}
+
+/// "allow remaining=2", "deny retry_after=400" or "exempt".
+pub fn describe(decision: Decision) -> String {
+    match decision {
+        Decision.Allow(remaining) => "allow remaining=${remaining}",
+        Decision.Deny(retry_after_ms) => "deny retry_after=${retry_after_ms}",
+        Decision.Exempt => "exempt",
+    }
+}

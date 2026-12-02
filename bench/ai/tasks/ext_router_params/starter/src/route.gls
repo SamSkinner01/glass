@@ -1,0 +1,26 @@
+/// The methods a route table may use, in alphabetical order. HEAD requests are answered by GET routes.
+pub const METHODS: List[String] = ["DELETE", "GET", "PATCH", "POST", "PUT"]
+
+/// One route from the route table.
+pub struct Route {
+    method: String,
+    /// The path pattern's segments: "/users/show" is ["users", "show"], "/" is [].
+    segments: List[String],
+    /// The name of the handler that answers it (see `handlers.HANDLERS`).
+    handler: String,
+    /// Whether the route is marked `auth` (see `middleware.Middleware.RequireToken`).
+    auth: Bool,
+    /// The table line the route was read from, counting from 1.
+    line: Int,
+}
+
+/// The route's path pattern as written in the table: "/users/show", or "/" for the root.
+pub fn pattern(route: Route) -> String {
+    "/" + route.segments.join("/")
+}
+
+/// One line for a route listing: "GET /users list_users", with " (auth)" at the end for a route marked `auth`.
+pub fn describe(route: Route) -> String {
+    let mark = if route.auth { " (auth)" } else { "" }
+    "${route.method} ${pattern(route)} ${route.handler}${mark}"
+}

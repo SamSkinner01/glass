@@ -1,0 +1,67 @@
+use std.json
+
+/// The data a template is rendered with.
+pub enum Value {
+    Text(value: String),
+    Number(value: Int),
+    Flag(value: Bool),
+    Items(items: List[Value]),
+    Record(fields: Map[String, Value]),
+}
+
+/// How a value prints: text as is, a number in decimal, a flag as "true" or "false".
+/// Lists and records don't print.
+pub fn to_text(value: Value) -> Option[String] {
+    match value {
+        Value.Text(value) => Some(value),
+        Value.Number(value) => Some("${value}"),
+        Value.Flag(value) => Some(if value { "true" } else { "false" }),
+        Value.Items(..) | Value.Record(..) => None,
+    }
+}
+
+/// Whether a section shows: false, "", 0 and [] don't; everything else, records included, does.
+pub fn truthy(value: Value) -> Bool {
+    match value {
+        Value.Text(value) => !value.is_empty(),
+        Value.Number(value) => value != 0,
+        Value.Flag(value) => value,
+        Value.Items(items) => !items.is_empty(),
+        Value.Record(..) => true,
+    }
+}
+
+/// Converts JSON text: strings, booleans, arrays and objects map to Text, Flag, Items and Record,
+/// and numbers must be whole (Number). `null` and fractional numbers are errors.
+pub fn from_json(text: String) -> Result[Value, String] {
+    let parsed: json.Value = json.decode(text).map_err(fn(e) => "invalid JSON: ${e}")?
+    convert(parsed)
+}
+
+fn convert(value: json.Value) -> Result[Value, String] {
+    match value {
+        json.Value.Null => Err("null is not supported"),
+        json.Value.Bool(value) => Ok(Value.Flag(value: value)),
+        json.Value.Number(value) => {
+            if value != value.floor() || value.abs() > 1.0e15 {
+                return Err("${value} is not a whole number")
+            }
+            Ok(Value.Number(value: value.to_int()))
+        },
+        json.Value.Text(value) => Ok(Value.Text(value: value)),
+        json.Value.Array(items) => {
+            var out: List[Value] = []
+            for item in items {
+                out.push(convert(item)?)
+            }
+            Ok(Value.Items(items: out))
+        },
+        json.Value.Object(fields) => {
+            var out: Map[String, Value] = [:]
+            for e in fields.entries() {
+                out[e.key] = convert(e.value)?
+            }
+            Ok(Value.Record(fields: out))
+        },
+    }
+}

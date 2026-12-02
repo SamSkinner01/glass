@@ -1,0 +1,34 @@
+use accounts.{lineage}
+use journal.{Journal}
+
+/// The balances of every declared account, in declaration order: currency code to cents, for
+/// each currency the account has a posting in, even if they sum to zero. Unused accounts map to [:].
+pub fn balances(journal: Journal) -> Map[String, Map[String, Int]] {
+    var out: Map[String, Map[String, Int]] = [:]
+    for name in journal.accounts {
+        out[name] = [:]
+    }
+    for t in journal.transactions {
+        for p in t.postings {
+            out[p.account].update(key: p.amount.currency, default: 0, fn(n) => n + p.amount.cents)
+        }
+    }
+    out
+}
+
+/// The balances with every ancestor account added: each account in `balances` and each of its
+/// ancestors maps to the sum, per currency, of its own balances and those of all accounts below it.
+pub fn rollup(balances: Map[String, Map[String, Int]]) -> Map[String, Map[String, Int]] {
+    var out: Map[String, Map[String, Int]] = [:]
+    for e in balances.entries() {
+        for name in lineage(e.key) {
+            if !out.contains_key(name) {
+                out[name] = [:]
+            }
+            for c in e.value.entries() {
+                out[name].update(key: c.key, default: 0, fn(n) => n + c.value)
+            }
+        }
+    }
+    out
+}

@@ -1,0 +1,117 @@
+use context.{Context}
+use message.{Response, empty, text}
+use paths.{explain_target, parse_query}
+use store.{Store, StoreError, explain_store, store_status}
+
+/// The handler names a route table may use.
+pub const HANDLERS: List[String] = [
+    "health",
+    "list_users",
+    "create_user",
+    "show_user",
+    "delete_user",
+    "list_posts",
+    "add_post",
+    "show_post",
+]
+
+/// Runs the named handler and returns the store after the request (unchanged when it fails) and the
+/// response. Handlers read their inputs with `ctx.require(...)`:
+/// - `health`: 200 "ok".
+/// - `list_users`: 200, one line "NAME: DISPLAY" per user, or "no users".
+/// - `create_user`: reads a form body `name=...&display=...` (display defaults to the name); 201
+///   "created user `NAME`". A name is 1 to 20 lowercase ASCII letters and digits.
+/// - `show_user` (argument `name`): 200 "NAME: DISPLAY (posts: N)".
+/// - `delete_user` (argument `name`): 204 with no body.
+/// - `list_posts` (argument `name`): 200, one line "N. TEXT" per post, or "no posts".
+/// - `add_post` (argument `name`): the trimmed body is the post; 201 "post N by `NAME`".
+/// - `show_post` (arguments `name` and `number`): 200 with the post's text.
+pub fn dispatch(handler: String, ctx: Context, store: Store) -> (Store, Response) {
+    let result = match handler {
+        "health" => Ok((store, text(200, body: "ok"))),
+        "list_users" => Ok((store, list_users(store))),
+        "create_user" => create_user(ctx, store),
+        "show_user" => show_user(ctx, store).map(fn(r) => (store, r)),
+        "delete_user" => delete_user(ctx, store),
+        "list_posts" => list_posts(ctx, store).map(fn(r) => (store, r)),
+        "add_post" => add_post(ctx, store),
+        "show_post" => show_post(ctx, store).map(fn(r) => (store, r)),
+        other => Ok((store, text(500, body: "no handler `${other}`"))),
+    }
+    match result {
+        Ok(pair) => pair,
+        Err(response) => (store, response),
+    }
+}
+
+fn list_users(store: Store) -> Response {
+    if store.users.is_empty() {
+        return text(200, body: "no users")
+    }
+    let lines = store.users.values().map(fn(u) => "${u.name}: ${u.display}")
+    text(200, body: lines.join("\n"))
+}
+
+fn create_user(ctx: Context, store: Store) -> Result[(Store, Response), Response] {
+    let form = parse_query(ctx.request.body).map_err(fn(e) => text(400, body: explain_target(e)))?
+    let name = form.get("name").ok_or(text(400, body: "missing field `name`"))?
+    if !valid_name(name) {
+        return Err(text(400, body: "invalid user name `${name}`"))
+    }
+    let display = form.get("display").unwrap_or(name)
+    var store = store
+    store.add_user(name: name, display: display).map_err(failed)?
+    Ok((store, text(201, body: "created user `${name}`")))
+}
+
+fn show_user(ctx: Context, store: Store) -> Result[Response, Response] {
+    let user = store.user(ctx.require("name")?).map_err(failed)?
+    Ok(text(200, body: "${user.name}: ${user.display} (posts: ${user.posts.len()})"))
+}
+
+fn delete_user(ctx: Context, store: Store) -> Result[(Store, Response), Response] {
+    let name = ctx.require("name")?
+    var store = store
+    store.remove_user(name).map_err(failed)?
+    Ok((store, empty(204)))
+}
+
+fn list_posts(ctx: Context, store: Store) -> Result[Response, Response] {
+    let user = store.user(ctx.require("name")?).map_err(failed)?
+    if user.posts.is_empty() {
+        return Ok(text(200, body: "no posts"))
+    }
+    let lines = user.posts.enumerate().map(fn(p) => "${p.0 + 1}. ${p.1}")
+    Ok(text(200, body: lines.join("\n")))
+}
+
+fn add_post(ctx: Context, store: Store) -> Result[(Store, Response), Response] {
+    let name = ctx.require("name")?
+    let post = ctx.request.body.trim()
+    if post.is_empty() {
+        return Err(text(400, body: "empty post"))
+    }
+    var store = store
+    let number = store.add_post(name: name, text: post).map_err(failed)?
+    Ok((store, text(201, body: "post ${number} by `${name}`")))
+}
+
+fn show_post(ctx: Context, store: Store) -> Result[Response, Response] {
+    let name = ctx.require("name")?
+    let raw = ctx.require("number")?
+    let number = match raw.parse_int() {
+        Some(n) if n >= 1 => n,
+        _ => return Err(text(400, body: "invalid post number `${raw}`")),
+    }
+    let post = store.post(name: name, number: number).map_err(failed)?
+    Ok(text(200, body: post))
+}
+
+fn failed(error: StoreError) -> Response {
+    text(store_status(error), body: explain_store(error))
+}
+
+fn valid_name(name: String) -> Bool {
+    let chars = name.chars()
+    chars.len() >= 1 && chars.len() <= 20 && chars.all(fn(c) => (c >= 'a' && c <= 'z') || c.is_digit())
+}

@@ -1,0 +1,111 @@
+use constraint.{parse_constraint}
+use registry.{Registry, Release, Requirement}
+use version.{Version, format_version, parse_version}
+
+/// A parsed manifest: what the project requires, in file order, and what the registry offers.
+pub struct Manifest {
+    requirements: List[Requirement],
+    registry: Registry,
+}
+
+/// Why a manifest was rejected. Lines count from 1.
+pub enum ManifestError {
+    UnknownKeyword(line: Int, word: String),
+    Malformed(line: Int, usage: String),
+    BadName(line: Int, name: String),
+    BadVersion(line: Int, text: String),
+    BadConstraint(line: Int, text: String),
+    Orphan(line: Int),
+    DuplicateRelease(line: Int, name: String, version: Version),
+}
+
+/// A message for people, such as "line 3: unknown keyword `pkg`".
+pub fn explain_manifest(error: ManifestError) -> String {
+    match error {
+        ManifestError.UnknownKeyword(line, word) => "line ${line}: unknown keyword `${word}`",
+        ManifestError.Malformed(line, usage) => "line ${line}: expected `${usage}`",
+        ManifestError.BadName(line, name) => "line ${line}: invalid package name `${name}`",
+        ManifestError.BadVersion(line, text) => "line ${line}: invalid version `${text}`",
+        ManifestError.BadConstraint(line, text) => "line ${line}: invalid constraint `${text}`",
+        ManifestError.Orphan(line) => "line ${line}: `needs` must follow a `package` line",
+        ManifestError.DuplicateRelease(line, name, version) => {
+            "line ${line}: `${name}` ${format_version(version)} is listed twice"
+        },
+    }
+}
+
+/// Parses a manifest. Each line is `require NAME CONSTRAINT` (a requirement of the project),
+/// `package NAME VERSION` (a release in the registry) or `needs NAME CONSTRAINT` (a requirement
+/// of the release on the closest `package` line above). Blank lines and lines whose first word
+/// starts with `#` are skipped. The error is the first problem in file order.
+pub fn parse_manifest(text: String) -> Result[Manifest, ManifestError] {
+    var requirements: List[Requirement] = []
+    var packages: Map[String, List[Release]] = [:]
+    var current: Option[String] = None
+    for (i, raw) in text.lines().enumerate() {
+        let line = i + 1
+        let words = raw.split_whitespace()
+        if words.is_empty() || words[0].starts_with("#") {
+            continue
+        }
+        match words[0] {
+            "require" => requirements.push(requirement(line, words: words)?),
+            "needs" => {
+                let need = requirement(line, words: words)?
+                let name = current.ok_or(ManifestError.Orphan(line: line))?
+                let last = packages[name].len() - 1
+                packages[name][last].needs.push(need)
+            },
+            "package" => {
+                if words.len() != 3 {
+                    return Err(ManifestError.Malformed(line: line, usage: "package NAME VERSION"))
+                }
+                let name = package_name(line, text: words[1])?
+                let version = parse_version(words[2])
+                    .ok_or(ManifestError.BadVersion(line: line, text: words[2]))?
+                if packages.get(name).unwrap_or([]).any(fn(r) => r.version == version) {
+                    return Err(
+                        ManifestError.DuplicateRelease(line: line, name: name, version: version),
+                    )
+                }
+                let release = Release { version: version, needs: [] }
+                packages.update(key: name, default: [], fn(releases) => releases + [release])
+                current = Some(name)
+            },
+            other => return Err(ManifestError.UnknownKeyword(line: line, word: other)),
+        }
+    }
+    Ok(Manifest { requirements: requirements, registry: Registry { packages: packages } })
+}
+
+/// A package name is a lowercase ASCII letter followed by lowercase ASCII letters, digits and `-`.
+pub fn valid_name(name: String) -> Bool {
+    let chars = name.chars()
+    if chars.is_empty() || !is_lower(chars[0]) {
+        return false
+    }
+    chars.all(fn(c) => is_lower(c) || c.is_digit() || c == '-')
+}
+
+/// `require NAME CONSTRAINT` or `needs NAME CONSTRAINT`; the constraint is the rest of the line.
+fn requirement(line: Int, words: List[String]) -> Result[Requirement, ManifestError] {
+    if words.len() < 3 {
+        return Err(ManifestError.Malformed(line: line, usage: "${words[0]} NAME CONSTRAINT"))
+    }
+    let name = package_name(line, text: words[1])?
+    let text = words.skip(2).join(" ")
+    let constraint = parse_constraint(text)
+        .ok_or(ManifestError.BadConstraint(line: line, text: text))?
+    Ok(Requirement { name: name, constraint: constraint })
+}
+
+fn package_name(line: Int, text: String) -> Result[String, ManifestError] {
+    if !valid_name(text) {
+        return Err(ManifestError.BadName(line: line, name: text))
+    }
+    Ok(text)
+}
+
+fn is_lower(c: Char) -> Bool {
+    c >= 'a' && c <= 'z'
+}

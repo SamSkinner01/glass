@@ -1,0 +1,10 @@
+use std.io
+use plan.{explain, plan}
+
+/// Reads a manifest from standard input and prints its install plan.
+fn main() -> Result[(), String] uses io {
+    for line in plan(io.read_all()).map_err(explain)? {
+        print(line)
+    }
+    Ok(())
+}

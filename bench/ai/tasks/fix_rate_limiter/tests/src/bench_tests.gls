@@ -1,0 +1,424 @@
+use bucket.{Bucket}
+use config.{Config, Limit, format_limit, parse_config}
+use decision.{Decision, describe, retry_after_ms}
+use limiter.{Limiter}
+use names.{normalize_route, valid_route}
+use replay.{format_outcome, replay}
+use request_log.{Request, parse_requests}
+use summary.{summarize}
+
+fn per_second(tokens: Int, burst: Int) -> Limit {
+    Limit { tokens, period_ms: 1000, burst }
+}
+
+fn per_minute(tokens: Int, burst: Int) -> Limit {
+    Limit { tokens, period_ms: 60000, burst }
+}
+
+fn only_default(limit: Limit) -> Config {
+    Config { default: limit, routes: [:], exempt: [] }
+}
+
+fn config_of(lines: List[String]) -> Config {
+    parse_config(lines).expect("a valid test config")
+}
+
+fn config_error(lines: List[String]) -> String {
+    match parse_config(lines) {
+        Ok(_) => "no error",
+        Err(message) => message,
+    }
+}
+
+fn log_error(lines: List[String]) -> String {
+    match parse_requests(lines) {
+        Ok(_) => "no error",
+        Err(message) => message,
+    }
+}
+
+fn decide(config: Config, log: List[String]) -> List[String] {
+    let requests = parse_requests(log).expect("a valid test log")
+    replay(config, requests: requests).map(format_outcome)
+}
+
+fn allowed(decision: Decision) -> Bool {
+    match decision {
+        Decision.Allow(..) => true,
+        Decision.Deny(..) => false,
+        Decision.Exempt => true,
+    }
+}
+
+test "config parses limits" {
+    let lines = [
+        "# limits",
+        "",
+        "default 10/s burst 20",
+        "  route /api/search   2/s burst 5",
+        "route /login 5/m burst 3",
+        "\troute /export 1/h burst 1",
+        "exempt ops-bot",
+        "   # done",
+    ]
+    let expected = Config {
+        default: per_second(tokens: 10, burst: 20),
+        routes: [
+            "/api/search": per_second(tokens: 2, burst: 5),
+            "/login": per_minute(tokens: 5, burst: 3),
+            "/export": Limit { tokens: 1, period_ms: 3600000, burst: 1 },
+        ],
+        exempt: ["ops-bot"],
+    }
+    assert(parse_config(lines) == Ok(expected))
+    assert(format_limit(per_second(tokens: 2, burst: 5)) == "2/s burst 5")
+    assert(format_limit(per_minute(tokens: 30, burst: 10)) == "30/m burst 10")
+    assert(format_limit(Limit { tokens: 1, period_ms: 3600000, burst: 1 }) == "1/h burst 1")
+    let max = config_of(["default 10000/s burst 10000"])
+    assert(max.default == per_second(tokens: 10000, burst: 10000))
+    assert(max.routes.is_empty())
+}
+
+test "config errors" {
+    let d = "default 1/s burst 1"
+    assert(config_error([]) == "missing default")
+    assert(config_error(["# nothing", "route /a 1/s burst 1"]) == "missing default")
+    assert(config_error([d, "default 2/s burst 2"]) == "line 2: duplicate default")
+    assert(config_error([d, "", "default x burst 2"]) == "line 3: invalid rate `x`")
+    assert(config_error(["default 1/s"]) == "line 1: expected `default RATE burst N`")
+    assert(config_error(["default 1/s cap 3"]) == "line 1: expected `default RATE burst N`")
+    for bad in ["0/s", "1/d", "1", "10001/s", "1/s/s", "/s", "+1/s", "1/S"] {
+        assert(config_error(["default ${bad} burst 1"]) == "line 1: invalid rate `${bad}`")
+    }
+    assert(config_error(["default x burst 0"]) == "line 1: invalid rate `x`")
+    for bad in ["0", "10001", "-1", "two"] {
+        assert(config_error(["default 1/s burst ${bad}"]) == "line 1: invalid burst `${bad}`")
+    }
+    assert(config_error([d, "route api 1/s burst 1"]) == "line 2: route must start with `/`")
+    assert(config_error([d, "route /a 1/s"]) == "line 2: expected `route PATH RATE burst N`")
+    assert(config_error([d, "route api x burst 1"]) == "line 2: route must start with `/`")
+    assert(config_error([d, "route /a x burst 1"]) == "line 2: invalid rate `x`")
+    assert(config_error([d, "limit /a"]) == "line 2: unknown directive `limit`")
+    assert(config_error([d, "exempt"]) == "line 2: expected `exempt CLIENT`")
+    assert(config_error([d, "exempt a b"]) == "line 2: expected `exempt CLIENT`")
+    assert(config_error([d, "exempt Ops"]) == "line 2: invalid client `Ops`")
+    assert(config_error([d, "exempt ops", "exempt ops"]) == "line 3: duplicate exempt client `ops`")
+}
+
+test "configured routes are stored normalized" {
+    let config = config_of(
+        ["default 10/s burst 10", "route /Login/ 1/m burst 2", "route /API/Search//?v=2 2/s burst 5"],
+    )
+    let routes = [
+        "/login": per_minute(tokens: 1, burst: 2),
+        "/api/search": per_second(tokens: 2, burst: 5),
+    ]
+    assert(config.routes == routes)
+    assert(config.limit_for("/login") == per_minute(tokens: 1, burst: 2))
+    assert(config.limit_for("/LOGIN/?next=/home") == per_minute(tokens: 1, burst: 2))
+    assert(config.limit_for("/api/search?q=x") == per_second(tokens: 2, burst: 5))
+    assert(config.limit_for("/api") == per_second(tokens: 10, burst: 10))
+}
+
+test "duplicate routes are found after normalizing" {
+    let lines = ["default 1/s burst 1", "route /a 1/s burst 1", "route /A/ 2/s burst 2"]
+    assert(config_error(lines) == "line 3: duplicate route `/a`")
+    let query = ["default 1/s burst 1", "route /b?x=1 1/s burst 1", "route /b 1/s burst 1"]
+    assert(config_error(query) == "line 3: duplicate route `/b`")
+}
+
+test "routes are normalized" {
+    assert(normalize_route("/API/Search/?q=x") == "/api/search")
+    assert(normalize_route("/") == "/")
+    assert(normalize_route("///") == "/")
+    assert(normalize_route("/a//") == "/a")
+    assert(normalize_route("/a?b/") == "/a")
+    assert(normalize_route("/?x") == "/")
+    assert(normalize_route("/a/B") == "/a/b")
+    assert(valid_route("/x"))
+    assert(!valid_route("x/"))
+    assert(!valid_route(""))
+}
+
+test "unconfigured routes use the default" {
+    let config = config_of(["route /a 1/s burst 1", "default 5/s burst 7"])
+    assert(config.limit_for("/b") == per_second(tokens: 5, burst: 7))
+    assert(config.limit_for("/a/b") == per_second(tokens: 5, burst: 7))
+    assert(config.limit_for("/A") == per_second(tokens: 1, burst: 1))
+}
+
+test "a new bucket starts full" {
+    assert(
+        Bucket.full(per_second(tokens: 2, burst: 3), now_ms: 50) ==
+            Bucket { milli_tokens: 3000, updated_ms: 50 },
+    )
+    var limiter = Limiter.new(only_default(per_second(tokens: 1, burst: 3)))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 10) == Decision.Allow(remaining: 2))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 10) == Decision.Allow(remaining: 1))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 10) == Decision.Allow(remaining: 0))
+    assert(
+        limiter.check(client: "a", route: "/x", now_ms: 10) == Decision.Deny(retry_after_ms: 1000),
+    )
+    assert(
+        limiter.bucket(client: "a", route: "/x") == Some(Bucket { milli_tokens: 0, updated_ms: 10 }),
+    )
+}
+
+test "fractional tokens carry over between requests" {
+    let empty = Bucket { milli_tokens: 0, updated_ms: 0 }
+    let one = per_second(tokens: 1, burst: 5)
+    assert(empty.refill(one, now_ms: 600) == Bucket { milli_tokens: 600, updated_ms: 600 })
+    let twice = empty.refill(one, now_ms: 600).refill(one, now_ms: 1200)
+    assert(twice == Bucket { milli_tokens: 1200, updated_ms: 1200 })
+    let slow = per_minute(tokens: 5, burst: 5)
+    assert(empty.refill(slow, now_ms: 7000) == Bucket { milli_tokens: 583, updated_ms: 7000 })
+    assert(
+        empty.refill(per_second(tokens: 3, burst: 2), now_ms: 1) ==
+            Bucket { milli_tokens: 3, updated_ms: 1 },
+    )
+    var limiter = Limiter.new(only_default(per_second(tokens: 2, burst: 1)))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 0) == Decision.Allow(remaining: 0))
+    assert(
+        limiter.check(client: "a", route: "/x", now_ms: 250) == Decision.Deny(retry_after_ms: 250),
+    )
+    assert(limiter.check(client: "a", route: "/x", now_ms: 500) == Decision.Allow(remaining: 0))
+}
+
+test "a bucket never holds more than its burst" {
+    let limit = per_second(tokens: 1, burst: 2)
+    let partial = Bucket { milli_tokens: 1500, updated_ms: 0 }
+    assert(partial.refill(limit, now_ms: 10000) == Bucket { milli_tokens: 2000, updated_ms: 10000 })
+    assert(partial.refill(limit, now_ms: 500) == Bucket { milli_tokens: 2000, updated_ms: 500 })
+    assert(partial.refill(limit, now_ms: 499) == Bucket { milli_tokens: 1999, updated_ms: 499 })
+    var limiter = Limiter.new(only_default(per_second(tokens: 1, burst: 3)))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 0) == Decision.Allow(remaining: 2))
+    var later: List[Decision] = []
+    for _ in 0..5 {
+        later.push(limiter.check(client: "a", route: "/x", now_ms: 10000))
+    }
+    let expected = [
+        Decision.Allow(remaining: 2),
+        Decision.Allow(remaining: 1),
+        Decision.Allow(remaining: 0),
+        Decision.Deny(retry_after_ms: 1000),
+        Decision.Deny(retry_after_ms: 1000),
+    ]
+    assert(later == expected)
+}
+
+test "retry-after rounds up to a whole millisecond" {
+    assert(retry_after_ms(0, limit: per_second(tokens: 1, burst: 1)) == 1000)
+    assert(retry_after_ms(200, limit: per_second(tokens: 2, burst: 1)) == 400)
+    assert(retry_after_ms(201, limit: per_second(tokens: 2, burst: 1)) == 400)
+    assert(retry_after_ms(199, limit: per_second(tokens: 2, burst: 1)) == 401)
+    assert(retry_after_ms(0, limit: per_minute(tokens: 5, burst: 1)) == 12000)
+    assert(retry_after_ms(583, limit: per_minute(tokens: 5, burst: 1)) == 5004)
+    assert(retry_after_ms(999, limit: Limit { tokens: 3, period_ms: 3600000, burst: 1 }) == 1200)
+    assert(retry_after_ms(0, limit: per_second(tokens: 7, burst: 1)) == 143)
+    assert(retry_after_ms(999, limit: per_second(tokens: 1000, burst: 1)) == 1)
+}
+
+test "decisions are described" {
+    assert(describe(Decision.Allow(remaining: 2)) == "allow remaining=2")
+    assert(describe(Decision.Deny(retry_after_ms: 400)) == "deny retry_after=400")
+    assert(describe(Decision.Exempt) == "exempt")
+}
+
+test "buckets are kept per client and route" {
+    var limiter = Limiter.new(only_default(per_second(tokens: 1, burst: 1)))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 0) == Decision.Allow(remaining: 0))
+    assert(
+        limiter.check(client: "a", route: "/x", now_ms: 0) == Decision.Deny(retry_after_ms: 1000),
+    )
+    assert(limiter.check(client: "b", route: "/x", now_ms: 0) == Decision.Allow(remaining: 0))
+    assert(limiter.check(client: "a", route: "/y", now_ms: 0) == Decision.Allow(remaining: 0))
+    assert(
+        limiter.check(client: "a", route: "/X/?page=2", now_ms: 0) == Decision.Deny(retry_after_ms: 1000),
+    )
+    assert(
+        limiter.bucket(client: "a", route: "/x/") == Some(Bucket { milli_tokens: 0, updated_ms: 0 }),
+    )
+    assert(limiter.bucket(client: "c", route: "/x") == None)
+}
+
+test "denied requests take no tokens" {
+    var limiter = Limiter.new(only_default(per_second(tokens: 2, burst: 1)))
+    assert(limiter.check(client: "a", route: "/x", now_ms: 0) == Decision.Allow(remaining: 0))
+    assert(
+        limiter.check(client: "a", route: "/x", now_ms: 100) == Decision.Deny(retry_after_ms: 400),
+    )
+    assert(
+        limiter.check(client: "a", route: "/x", now_ms: 300) == Decision.Deny(retry_after_ms: 200),
+    )
+    assert(
+        limiter.bucket(client: "a", route: "/x") == Some(Bucket { milli_tokens: 600, updated_ms: 300 }),
+    )
+    assert(limiter.check(client: "a", route: "/x", now_ms: 500) == Decision.Allow(remaining: 0))
+}
+
+test "exempt clients are never limited" {
+    let config = config_of(["default 1/s burst 1", "exempt ops", "exempt ci-2"])
+    var limiter = Limiter.new(config)
+    for _ in 0..5 {
+        assert(limiter.check(client: "ops", route: "/x", now_ms: 0) == Decision.Exempt)
+    }
+    assert(limiter.bucket(client: "ops", route: "/x") == None)
+    assert(config.is_exempt("ci-2"))
+    assert(!config.is_exempt("ops2"))
+    let lines = decide(config, log: ["t=0 client=ops route=/x", "t=0 client=ops route=/x"])
+    assert(lines == ["0 ops /x exempt", "0 ops /x exempt"])
+}
+
+test "the request log parses" {
+    let lines = [
+        "# replay",
+        "t=0 client=a route=/x",
+        "",
+        "  route=/S?q=a=b   client=x_1 t=5  ",
+        "client=a t=5 route=/x",
+        "t=1000000000 client=b-2 route=/",
+    ]
+    let expected = [
+        Request { t_ms: 0, client: "a", route: "/x" },
+        Request { t_ms: 5, client: "x_1", route: "/S?q=a=b" },
+        Request { t_ms: 5, client: "a", route: "/x" },
+        Request { t_ms: 1000000000, client: "b-2", route: "/" },
+    ]
+    assert(parse_requests(lines) == Ok(expected))
+    assert(parse_requests([]) == Ok([]))
+}
+
+test "request log errors" {
+    assert(log_error(["hello"]) == "line 1: expected `key=value`, got `hello`")
+    assert(log_error(["t=1 user=a route=/x"]) == "line 1: unknown field `user`")
+    assert(log_error(["t=1 client=a t=2 route=/x"]) == "line 1: duplicate field `t`")
+    assert(log_error(["client=a route=/x"]) == "line 1: missing field `t`")
+    assert(log_error(["t=1 route=/x"]) == "line 1: missing field `client`")
+    assert(log_error(["t=1 client=a"]) == "line 1: missing field `route`")
+    for bad in ["-5", "1.5", "1000000001", "", "x"] {
+        assert(log_error(["t=${bad} client=a route=/x"]) == "line 1: invalid time `${bad}`")
+    }
+    assert(log_error(["t=1 client=A route=/x"]) == "line 1: invalid client `A`")
+    assert(log_error(["t=1 client= route=/x"]) == "line 1: invalid client ``")
+    assert(log_error(["t=1 client=a route=x"]) == "line 1: invalid route `x`")
+    assert(log_error(["t=x client=B route=y"]) == "line 1: invalid time `x`")
+    let backwards = ["t=1000 client=a route=/x", "# later", "t=900 client=a route=/x"]
+    assert(log_error(backwards) == "line 3: time 900 is before 1000")
+}
+
+test "replay decides every request" {
+    let config = config_of(["default 2/s burst 2", "route /login 1/m burst 1", "exempt ops"])
+    let log = [
+        "t=0 client=a route=/Login",
+        "t=0 client=a route=/home",
+        "t=10 client=a route=/login/",
+        "t=20 client=b route=/login",
+        "t=30 client=a route=/home?tab=1",
+        "t=40 client=a route=/HOME",
+        "t=40 client=ops route=/login",
+        "t=290 client=a route=/home",
+        "t=60010 client=a route=/login",
+    ]
+    let expected = [
+        "0 a /login allow remaining=0",
+        "0 a /home allow remaining=1",
+        "10 a /login deny retry_after=60000",
+        "20 b /login allow remaining=0",
+        "30 a /home allow remaining=0",
+        "40 a /home deny retry_after=460",
+        "40 ops /login exempt",
+        "290 a /home deny retry_after=210",
+        "60010 a /login allow remaining=0",
+    ]
+    assert(decide(config, log: log) == expected)
+}
+
+test "the summary adds up" {
+    let config = config_of(["default 1/s burst 2", "exempt ops"])
+    let requests = parse_requests(
+        [
+            "t=0 client=b route=/x",
+            "t=0 client=a route=/y",
+            "t=0 client=b route=/x",
+            "t=0 client=b route=/x",
+            "t=100 client=b route=/x",
+            "t=100 client=ops route=/x",
+            "t=200 client=a route=/Y/",
+        ],
+    )
+        .expect("a valid test log")
+    let expected = [
+        "a /y: 2 allowed, 0 denied",
+        "b /x: 2 allowed, 2 denied, longest retry 1000 ms",
+        "ops /x: 1 allowed, 0 denied",
+        "total: 5 allowed, 2 denied",
+    ]
+    assert(summarize(replay(config, requests: requests)) == expected)
+    assert(summarize([]) == ["total: 0 allowed, 0 denied"])
+}
+
+test "reported: requests 600 ms apart" {
+    let log = ["t=0 client=a route=/x", "t=600 client=a route=/x", "t=1200 client=a route=/x"]
+    let expected = [
+        "0 a /x allow remaining=0",
+        "600 a /x deny retry_after=400",
+        "1200 a /x allow remaining=0",
+    ]
+    assert(decide(config_of(["default 1/s burst 1"]), log: log) == expected)
+}
+
+test "reported: a route configured with capitals and a slash" {
+    let config = config_of(["default 10/s burst 10", "route /Login/ 1/m burst 2"])
+    let log = [
+        "t=0 client=b route=/login",
+        "t=1 client=b route=/login",
+        "t=2 client=b route=/login",
+        "t=3 client=b route=/login",
+    ]
+    let expected = [
+        "0 b /login allow remaining=1",
+        "1 b /login allow remaining=0",
+        "2 b /login deny retry_after=60000",
+        "3 b /login deny retry_after=60000",
+    ]
+    assert(decide(config, log: log) == expected)
+}
+
+test "reported: retry-after at an exact boundary" {
+    let log = ["t=0 client=a route=/x", "t=0 client=a route=/x", "t=1000 client=a route=/x"]
+    let expected = [
+        "0 a /x allow remaining=0",
+        "0 a /x deny retry_after=1000",
+        "1000 a /x allow remaining=0",
+    ]
+    assert(decide(config_of(["default 1/s burst 1"]), log: log) == expected)
+}
+
+test "waiting exactly the retry-after is enough" for tokens: Int in 1..20, unit: Int in 0..3, burst: Int in 1..5, gaps: List[Int] {
+    let period_ms = [1000, 60000, 3600000][unit]
+    var limiter = Limiter.new(only_default(Limit { tokens, period_ms, burst }))
+    var now = 0
+    for g in gaps {
+        now += (g % 3000 + 3000) % 3000
+        match limiter.check(client: "a", route: "/x", now_ms: now) {
+            Decision.Allow(remaining) => assert(remaining >= 0 && remaining < burst),
+            Decision.Deny(retry_after_ms) => {
+                assert(retry_after_ms >= 1)
+                var early = limiter
+                let too_soon = early.check(
+                    client: "a",
+                    route: "/x",
+                    now_ms: now + retry_after_ms - 1,
+                )
+                assert(!allowed(too_soon))
+                var on_time = limiter
+                let then = on_time.check(client: "a", route: "/x", now_ms: now + retry_after_ms)
+                assert(allowed(then))
+            },
+            Decision.Exempt => assert(false),
+        }
+        let held = limiter.bucket(client: "a", route: "/x").expect("a has made a request")
+        assert(held.milli_tokens >= 0 && held.milli_tokens <= burst * 1000)
+        assert(held.updated_ms == now)
+    }
+}

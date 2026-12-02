@@ -1,0 +1,47 @@
+use bucket.{Bucket, MILLI}
+use config.{Config}
+use decision.{Decision, retry_after_ms}
+use names.{normalize_route}
+
+/// The token buckets of every client and normalized route seen so far.
+pub struct Limiter {
+    config: Config,
+    buckets: Map[(String, String), Bucket],
+}
+
+impl Limiter {
+    /// A limiter that has seen no requests.
+    pub fn new(config: Config) -> Self {
+        Limiter { config, buckets: [:] }
+    }
+
+    /// Decides a request from `client` for `route` at `now_ms`, which is never earlier than
+    /// the previous request's time. Exempt clients are let through without a bucket. Otherwise
+    /// the bucket of (client, normalized route) is created full or refilled; then the request
+    /// takes a token if there is a whole one.
+    pub fn check(var self, client: String, route: String, now_ms: Int) -> Decision {
+        if self.config.is_exempt(client) {
+            return Decision.Exempt
+        }
+        let key = (client, normalize_route(route))
+        let limit = self.config.limit_for(route)
+        var bucket = match self.buckets.get(key) {
+            Some(held) => held.refill(limit, now_ms: now_ms),
+            None => Bucket.full(limit, now_ms: now_ms),
+        }
+        let decision = if bucket.milli_tokens >= MILLI {
+            bucket.milli_tokens -= MILLI
+            Decision.Allow(remaining: bucket.whole_tokens())
+        } else {
+            Decision.Deny(retry_after_ms: retry_after_ms(bucket.milli_tokens, limit: limit))
+        }
+        self.buckets[key] = bucket
+        decision
+    }
+
+    /// The bucket of `client` on `route` (normalized) after its latest request, if it has
+    /// made one.
+    pub fn bucket(self, client: String, route: String) -> Option[Bucket] {
+        self.buckets.get((client, normalize_route(route)))
+    }
+}

@@ -1,0 +1,27 @@
+use errors.{Problem}
+use journal.{Posting}
+
+/// A posting as written: its amount is None when the line leaves it out.
+pub struct Draft {
+    account: String,
+    cents: Option[Int],
+}
+
+/// Checks a transaction's postings and fills in the one left without an amount.
+/// A transaction needs at least two postings (TooFewPostings), at most one may omit its amount
+/// (TwoElided), and that one gets the negated sum of the others. Without one, the amounts must
+/// sum to zero (Unbalanced, with the sum).
+pub fn complete(drafts: List[Draft]) -> Result[List[Posting], Problem] {
+    if drafts.len() < 2 {
+        return Err(Problem.TooFewPostings)
+    }
+    if drafts.filter(fn(d) => d.cents.is_none()).len() > 1 {
+        return Err(Problem.TwoElided)
+    }
+    let sum = drafts.map(fn(d) => d.cents.unwrap_or(0)).sum()
+    let elided = drafts.any(fn(d) => d.cents.is_none())
+    if !elided && sum != 0 {
+        return Err(Problem.Unbalanced(cents: sum))
+    }
+    Ok(drafts.map(fn(d) => Posting { account: d.account, cents: d.cents.unwrap_or(-sum) }))
+}

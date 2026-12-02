@@ -1,0 +1,111 @@
+/// Why a request target couldn't be split into path segments and query arguments.
+pub enum TargetError {
+    NotAbsolute(target: String),
+    AboveRoot(target: String),
+    BadEscape(text: String),
+}
+
+/// A request target, split and percent-decoded.
+pub struct Target {
+    segments: List[String],
+    query: Map[String, String],
+}
+
+/// Splits a request target such as "/users/./ada/../bob?x=1&y" into decoded path segments
+/// (["users", "bob"]) and query arguments (["x": "1", "y": ""]).
+///
+/// The path is the part before the first `?` and must start with `/`. Empty segments and `.`
+/// are dropped, and `..` drops the segment before it (an error at the root). Each remaining
+/// segment is percent-decoded on its own, so "a%2Fb" is the one segment "a/b".
+pub fn parse_target(target: String) -> Result[Target, TargetError] {
+    let (path, query_text) = match target.index_of("?") {
+        Some(i) => (target.slice(start: 0, end: i), target.slice(start: i + 1, end: target.len())),
+        None => (target, ""),
+    }
+    if !path.starts_with("/") {
+        return Err(TargetError.NotAbsolute(target: target))
+    }
+    var segments: List[String] = []
+    for raw in path.split("/") {
+        if raw == "" || raw == "." {
+            continue
+        }
+        if raw == ".." {
+            if segments.is_empty() {
+                return Err(TargetError.AboveRoot(target: target))
+            }
+            let _ = segments.pop()
+            continue
+        }
+        segments.push(decode(raw, plus_is_space: false)?)
+    }
+    Ok(Target { segments: segments, query: parse_query(query_text)? })
+}
+
+/// Parses "a=1&b=two+words&c" into ["a": "1", "b": "two words", "c": ""]. Names and values are
+/// percent-decoded and `+` is a space. Empty pieces are skipped, and a later value for a name
+/// replaces an earlier one. Also used for form bodies.
+pub fn parse_query(text: String) -> Result[Map[String, String], TargetError] {
+    var out: Map[String, String] = [:]
+    for piece in text.split("&") {
+        if piece == "" {
+            continue
+        }
+        let (name, value) = match piece.index_of("=") {
+            Some(i) => (piece.slice(start: 0, end: i), piece.slice(start: i + 1, end: piece.len())),
+            None => (piece, ""),
+        }
+        out[decode(name, plus_is_space: true)?] = decode(value, plus_is_space: true)?
+    }
+    Ok(out)
+}
+
+/// The path for a list of segments: "/users/ada", or "/" for none.
+pub fn render_path(segments: List[String]) -> String {
+    "/" + segments.join("/")
+}
+
+/// A message for people: "target `users` must start with `/`", "target `/..` goes above the root"
+/// or "bad percent-escape in `a%2`".
+pub fn explain_target(error: TargetError) -> String {
+    match error {
+        TargetError.NotAbsolute(target) => "target `${target}` must start with `/`",
+        TargetError.AboveRoot(target) => "target `${target}` goes above the root",
+        TargetError.BadEscape(text) => "bad percent-escape in `${text}`",
+    }
+}
+
+/// Decodes %XX escapes (and `+` when `plus_is_space`). The decoded bytes must be UTF-8.
+fn decode(text: String, plus_is_space: Bool) -> Result[String, TargetError] {
+    let bad = TargetError.BadEscape(text: text)
+    let chars = text.chars()
+    var bytes = Bytes.from([])
+    var i = 0
+    while i < chars.len() {
+        let c = chars[i]
+        if c == '%' {
+            if i + 2 >= chars.len() {
+                return Err(bad)
+            }
+            let high = hex_value(chars[i + 1]).ok_or(bad)?
+            let low = hex_value(chars[i + 2]).ok_or(bad)?
+            bytes.push(high * 16 + low)
+            i += 3
+        } else {
+            let piece = if c == '+' && plus_is_space { " " } else { "${c}" }
+            bytes = bytes + piece.bytes()
+            i += 1
+        }
+    }
+    bytes.decode_utf8().ok_or(bad)
+}
+
+fn hex_value(c: Char) -> Option[Int] {
+    match c.to_digit() {
+        Some(d) => Some(d),
+        None => {
+            let lower = c.to_lower()
+            if lower >= 'a' && lower <= 'f' { Some(lower.code() - 'a'.code() + 10) } else { None }
+        },
+    }
+}

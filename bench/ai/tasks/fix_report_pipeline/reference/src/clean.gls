@@ -1,0 +1,127 @@
+use csv_reader.{Record}
+
+/// The columns a sales file must have, in the order a missing one is reported.
+pub const REQUIRED: List[String] = ["date", "region", "units", "amount"]
+
+/// The largest number of units one row may have.
+pub const MAX_UNITS: Int = 100000
+
+/// Where the required columns are in each row, and how many fields every row must have.
+pub struct Columns {
+    date: Int,
+    region: Int,
+    units: Int,
+    amount: Int,
+    fields: Int,
+}
+
+/// One valid row: the trimmed date and region (as written), the units and the amount in cents.
+pub struct Sale {
+    line: Int,
+    date: String,
+    region: String,
+    units: Int,
+    cents: Int,
+}
+
+/// The valid sales in file order, and the line numbers of the rows that were skipped.
+pub struct Cleaned {
+    sales: List[Sale],
+    skipped: List[Int],
+}
+
+/// Finds the required columns in the header's fields. Names are compared trimmed and
+/// lowercased, the first match wins and other columns are ignored.
+/// The error is "missing column `NAME`" for the first missing one in REQUIRED order.
+pub fn find_columns(header: List[String]) -> Result[Columns, String] {
+    let names = header.map(fn(h) => h.trim().to_lower())
+    var at: List[Int] = []
+    for name in REQUIRED {
+        at.push(names.index_of(name).ok_or("missing column `${name}`")?)
+    }
+    Ok(Columns { date: at[0], region: at[1], units: at[2], amount: at[3], fields: header.len() })
+}
+
+/// Turns data rows into sales, skipping the rows `to_sale` rejects.
+pub fn clean(rows: List[Record], columns: Columns) -> Cleaned {
+    var sales: List[Sale] = []
+    var skipped: List[Int] = []
+    for row in rows {
+        match to_sale(row, columns: columns) {
+            Some(sale) => sales.push(sale),
+            None => skipped.push(row.line),
+        }
+    }
+    Cleaned { sales: sales, skipped: skipped }
+}
+
+/// The sale in a row, or None if the row has the wrong number of fields, an invalid date,
+/// an empty region, or invalid units or amount. Fields are trimmed before they are checked.
+pub fn to_sale(row: Record, columns: Columns) -> Option[Sale] {
+    if row.fields.len() != columns.fields {
+        return None
+    }
+    let date = row.fields[columns.date].trim()
+    let region = row.fields[columns.region].trim()
+    if !valid_date(date) || region.is_empty() {
+        return None
+    }
+    let units = parse_units(row.fields[columns.units].trim())?
+    let cents = parse_amount(row.fields[columns.amount].trim())?
+    Some(Sale { line: row.line, date: date, region: region, units: units, cents: cents })
+}
+
+/// Whether `text` is YYYY-MM-DD with a month from 01 to 12 and a day from 01 to 31.
+pub fn valid_date(text: String) -> Bool {
+    let parts = text.split("-")
+    if parts.len() != 3 || parts.map(fn(p) => p.len()) != [4, 2, 2] || !parts.all(digits) {
+        return false
+    }
+    let month = parts[1].parse_int().expect("two digits")
+    let day = parts[2].parse_int().expect("two digits")
+    month >= 1 && month <= 12 && day >= 1 && day <= 31
+}
+
+/// A whole number of units from 1 to MAX_UNITS, written with digits only.
+pub fn parse_units(text: String) -> Option[Int] {
+    if text.is_empty() || text.len() > 6 || !digits(text) {
+        return None
+    }
+    let units = text.parse_int()?
+    if units < 1 || units > MAX_UNITS {
+        return None
+    }
+    Some(units)
+}
+
+/// An amount in cents: an optional `$`, then digits in which commas are ignored, then optionally
+/// `.` and one or two digits. At most 9 digits before the point; the amount must be above zero.
+/// "$1,234.5" is 123450.
+pub fn parse_amount(text: String) -> Option[Int] {
+    let body = if text.starts_with("$") { text.slice(start: 1, end: text.len()) } else { text }
+    let parts = body.replace(old: ",", new: "").split(".")
+    let whole = parts[0]
+    if parts.len() > 2 || whole.is_empty() || whole.len() > 9 || !digits(whole) {
+        return None
+    }
+    var cents = whole.parse_int()? * 100
+    if parts.len() == 2 {
+        let fraction = parts[1]
+        if fraction.is_empty() || fraction.len() > 2 || !digits(fraction) {
+            return None
+        }
+        cents += if fraction.len() == 1 {
+            fraction.parse_int()? * 10
+        } else {
+            fraction.parse_int()?
+        }
+    }
+    if cents == 0 {
+        return None
+    }
+    Some(cents)
+}
+
+fn digits(text: String) -> Bool {
+    text.chars().all(fn(c) => c.is_digit())
+}

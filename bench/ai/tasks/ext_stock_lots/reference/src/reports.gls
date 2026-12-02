@@ -1,0 +1,79 @@
+use audit_log.{AuditEntry, entry_sku}
+use products.{Catalog}
+use stock.{Lot, Stock}
+
+/// The stock report. For each SKU held anywhere, sorted, a line "A-100 Paracetamol 500mg: 45"
+/// (SKU, catalog name, total). Under it, for each lot of the SKU, by expiry date, then lot id,
+/// a line "  lot L1, expires 2026-05-01: 30" (two spaces; the lot's total over every
+/// location), then a line "    MAIN: 20" (four spaces) for each location holding that lot,
+/// sorted.
+pub fn stock_report(stock: Stock, catalog: Catalog) -> List[String] {
+    var lines: List[String] = []
+    for sku in stock.skus() {
+        lines.push("${sku} ${catalog.name_of(sku)}: ${stock.total(sku)}")
+        var by_lot: Map[String, List[(String, Lot)]] = [:]
+        for location in stock.locations(sku) {
+            for lot in stock.lots(sku: sku, location: location) {
+                by_lot.update(key: lot.id, default: [], fn(held) => held + [(location, lot)])
+            }
+        }
+        for group in by_lot.values().sorted_by(fn(g) => (g[0].1.expiry.key(), g[0].1.id)) {
+            let first = group[0].1
+            let qty = group.map(fn(p) => p.1.qty).sum()
+            lines.push("  lot ${first.id}, expires ${first.expiry.iso()}: ${qty}")
+            for (location, lot) in group {
+                lines.push("    ${location}: ${lot.qty}")
+            }
+        }
+    }
+    lines
+}
+
+/// The products, in catalog order, whose total stock is below their reorder level:
+/// "A-100 Paracetamol 500mg: 5 on hand, reorder level 20".
+pub fn reorder_report(stock: Stock, catalog: Catalog) -> List[String] {
+    var lines: List[String] = []
+    for product in catalog.products.values() {
+        let total = stock.total(product.sku)
+        if total < product.reorder_level {
+            lines.push(
+                "${product.sku} ${product.name}: ${total} on hand, reorder level ${product.reorder_level}",
+            )
+        }
+    }
+    lines
+}
+
+/// What happened to each SKU over a run of audit entries, SKUs in the order they first
+/// appear: "A-100: received 50, shipped 20, adjusted -3, moved 10, discarded 5". Each number is the sum
+/// over that kind of entry (adjusted is the sum of the deltas, so it may be negative).
+pub fn activity_report(entries: List[AuditEntry]) -> List[String] {
+    var totals: Map[String, Activity] = [:]
+    for entry in entries {
+        let sku = entry_sku(entry)
+        if !totals.contains_key(sku) {
+            totals[sku] = Activity { received: 0, shipped: 0, adjusted: 0, moved: 0, discarded: 0 }
+        }
+        match entry {
+            AuditEntry.Received(qty, ..) => totals[sku].received += qty,
+            AuditEntry.Shipped(qty, ..) => totals[sku].shipped += qty,
+            AuditEntry.Adjusted(delta, ..) => totals[sku].adjusted += delta,
+            AuditEntry.Moved(qty, ..) => totals[sku].moved += qty,
+            AuditEntry.Discarded(qty, ..) => totals[sku].discarded += qty,
+        }
+    }
+    totals.entries()
+        .map(fn(e) => {
+            let a = e.value
+            let counts = "received ${a.received}, shipped ${a.shipped}, adjusted ${a.adjusted}"
+            "${e.key}: ${counts}, moved ${a.moved}, discarded ${a.discarded}"
+        })
+}
+
+struct Activity {
+    received: Int,
+    shipped: Int,
+    adjusted: Int,
+    moved: Int,
+    discarded: Int,
+}

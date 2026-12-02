@@ -1,0 +1,85 @@
+use route.{Route, Segment}
+
+/// The result of looking up a request in the route table.
+pub enum RouteMatch {
+    /// The route that answers the request, and the value of each of its parameters by name.
+    Found(route: Route, params: Map[String, String]),
+    /// Some route's pattern matches the path, but none has the request's method. `allowed` holds the
+    /// methods of the routes whose pattern matches, plus HEAD when GET is among them, sorted.
+    MethodNotAllowed(allowed: List[String]),
+    NotFound,
+}
+
+/// Finds the route for a request method and its decoded path segments. HEAD requests are answered
+/// by GET routes. Of the routes with that method whose pattern matches, the most specific wins:
+/// at the first position where one pattern has a static segment and the other a parameter, the
+/// static one wins; between equally specific routes, the earlier one in `routes` wins.
+pub fn find_route(routes: List[Route], method: String, segments: List[String]) -> RouteMatch {
+    let wanted = route_method(method)
+    var best: Option[(Route, Map[String, String])] = None
+    var methods: List[String] = []
+    for route in routes {
+        let params = match bind(route.segments, path: segments) {
+            Some(p) => p,
+            None => continue,
+        }
+        methods.push(route.method)
+        if route.method != wanted {
+            continue
+        }
+        let better = match best {
+            Some((current, _)) => specificity(route.segments) < specificity(current.segments),
+            None => true,
+        }
+        if better {
+            best = Some((route, params))
+        }
+    }
+    match best {
+        Some((route, params)) => RouteMatch.Found(route: route, params: params),
+        None => {
+            if methods.is_empty() {
+                return RouteMatch.NotFound
+            }
+            if methods.contains("GET") {
+                methods.push("HEAD")
+            }
+            RouteMatch.MethodNotAllowed(allowed: methods.unique().sorted())
+        },
+    }
+}
+
+/// The table method that answers a request method: GET for HEAD, otherwise the method itself.
+pub fn route_method(method: String) -> String {
+    if method == "HEAD" { "GET" } else { method }
+}
+
+/// The parameters a pattern binds when it matches the path, or None when it doesn't match.
+fn bind(pattern: List[Segment], path: List[String]) -> Option[Map[String, String]] {
+    if pattern.len() != path.len() {
+        return None
+    }
+    var params: Map[String, String] = [:]
+    for (segment, value) in pattern.zip(path) {
+        match segment {
+            Segment.Static(text) => {
+                if text != value {
+                    return None
+                }
+            },
+            Segment.Param(name) => params[name] = value,
+        }
+    }
+    Some(params)
+}
+
+/// Orders patterns of one length so that the more specific one is smaller: `false` for a static
+/// segment sorts before `true` for a parameter.
+fn specificity(pattern: List[Segment]) -> List[Bool] {
+    pattern.map(fn(s) => {
+        match s {
+            Segment.Static(..) => false,
+            Segment.Param(..) => true,
+        }
+    })
+}

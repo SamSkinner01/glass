@@ -1,0 +1,41 @@
+use audit_log.{AuditEntry}
+use dates.{Date}
+use engine.{apply}
+use parse.{parse_line}
+use products.{Catalog}
+use stock.{Stock, explain}
+
+/// The stock after running a journal, and every audit entry in order.
+pub struct Session {
+    stock: Stock,
+    audit: List[AuditEntry],
+}
+
+/// Runs journal lines in order, starting from an empty stock. Blank lines are skipped.
+/// The first line that fails gives "line N: message", where N counts every line from 1 and
+/// message is the `parse_line` error, "date D comes before D0" when the line's date D is
+/// earlier than the date of the previous journal line D0, or `explain` of the stock error.
+pub fn run(catalog: Catalog, lines: List[String]) -> Result[Session, String] {
+    var stock = Stock.empty()
+    var audit: List[AuditEntry] = []
+    var last: Option[Date] = None
+    for (i, text) in lines.enumerate() {
+        if text.trim().is_empty() {
+            continue
+        }
+        let at = "line ${i + 1}"
+        let line = parse_line(text).map_err(fn(e) => "${at}: ${e}")?
+        match last {
+            Some(previous) if line.date.is_before(previous) => {
+                return Err("${at}: date ${line.date.iso()} comes before ${previous.iso()}")
+            },
+            _ => {},
+        }
+        let (next, entries) = apply(stock, catalog: catalog, line: line)
+            .map_err(fn(e) => "${at}: ${explain(e)}")?
+        stock = next
+        audit = audit + entries
+        last = Some(line.date)
+    }
+    Ok(Session { stock, audit })
+}

@@ -1,0 +1,30 @@
+/// Whether `text` is a real calendar date written YYYY-MM-DD, such as "2026-02-28".
+pub fn valid_date(text: String) -> Bool {
+    let parts = text.split("-")
+    if text.len() != 10 || parts.len() != 3 {
+        return false
+    }
+    if parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
+        return false
+    }
+    if !parts.all(fn(p) => p.chars().all(fn(c) => c.is_digit())) {
+        return false
+    }
+    let year = parts[0].parse_int().expect("four digits")
+    let month = parts[1].parse_int().expect("two digits")
+    let day = parts[2].parse_int().expect("two digits")
+    month >= 1 && month <= 12 && day >= 1 && day <= days_in_month(year: year, month: month)
+}
+
+/// The number of days in a month of the Gregorian calendar.
+pub fn days_in_month(year: Int, month: Int) -> Int {
+    match month {
+        2 => if is_leap(year) { 29 } else { 28 },
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+fn is_leap(year: Int) -> Bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}

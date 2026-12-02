@@ -1,0 +1,51 @@
+use dates.{Date}
+
+/// One change to the stock, as recorded in the audit log.
+pub enum AuditEntry {
+    Received(date: Date, sku: String, location: String, lot: String, expiry: Date, qty: Int),
+    Shipped(date: Date, sku: String, location: String, lot: String, qty: Int),
+    Adjusted(date: Date, sku: String, location: String, lot: String, delta: Int),
+    Moved(date: Date, sku: String, source: String, target: String, lot: String, qty: Int),
+    Discarded(date: Date, sku: String, location: String, lot: String, qty: Int),
+}
+
+/// One audit log line:
+///   "2026-03-01 received 50 x A-100 lot L1 at MAIN, expires 2026-09-30"
+///   "2026-03-02 shipped 20 x A-100 lot L1 from MAIN"
+///   "2026-03-02 adjusted A-100 lot L1 at MAIN by -3" (a positive delta is written "+3")
+///   "2026-03-03 moved 10 x A-100 lot L1 from MAIN to B2"
+///   "2026-03-04 discarded 5 x A-100 lot L1 at MAIN"
+pub fn format_entry(entry: AuditEntry) -> String {
+    match entry {
+        AuditEntry.Received(date, sku, location, lot, expiry, qty) => {
+            "${date.iso()} received ${qty} x ${sku} lot ${lot} at ${location}, expires ${expiry.iso()}"
+        },
+        AuditEntry.Shipped(date, sku, location, lot, qty) => {
+            "${date.iso()} shipped ${qty} x ${sku} lot ${lot} from ${location}"
+        },
+        AuditEntry.Adjusted(date, sku, location, lot, delta) => {
+            "${date.iso()} adjusted ${sku} lot ${lot} at ${location} by ${signed(delta)}"
+        },
+        AuditEntry.Moved(date, sku, source, target, lot, qty) => {
+            "${date.iso()} moved ${qty} x ${sku} lot ${lot} from ${source} to ${target}"
+        },
+        AuditEntry.Discarded(date, sku, location, lot, qty) => {
+            "${date.iso()} discarded ${qty} x ${sku} lot ${lot} at ${location}"
+        },
+    }
+}
+
+/// The SKU an entry is about.
+pub fn entry_sku(entry: AuditEntry) -> String {
+    match entry {
+        AuditEntry.Received(sku, ..) => sku,
+        AuditEntry.Shipped(sku, ..) => sku,
+        AuditEntry.Adjusted(sku, ..) => sku,
+        AuditEntry.Moved(sku, ..) => sku,
+        AuditEntry.Discarded(sku, ..) => sku,
+    }
+}
+
+fn signed(n: Int) -> String {
+    if n > 0 { "+${n}" } else { "${n}" }
+}

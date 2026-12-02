@@ -1,0 +1,165 @@
+use config.{Config}
+use events.{Event, Outcome, job_of}
+use jobs.{Job, Step, step_for}
+use logfmt.{format_event}
+use metrics.{Metrics}
+use state.{JobState, is_finished, next_state}
+use timeline.{Timeline}
+
+/// What a simulated run produced.
+pub struct Run {
+    /// One line per event, in the order the events were handled (see `format_event`).
+    log: List[String],
+    /// Each job's final state, in config order.
+    states: Map[String, JobState],
+    metrics: Metrics,
+}
+
+/// Runs every job in `config` on `config.workers` workers, in virtual time, until nothing is left
+/// to happen.
+pub fn simulate(config: Config) -> Run {
+    var sim = Sim.new(config)
+    while true {
+        let now = match sim.timeline.next_time() {
+            Some(t) => t,
+            None => break,
+        }
+        while sim.timeline.next_time() == Some(now) {
+            let item = sim.timeline.pop().expect("an event is due now")
+            sim.handle(item.at_ms, event: item.event)
+        }
+        sim.dispatch(now)
+    }
+    for e in sim.states.entries() {
+        if !is_finished(e.value) {
+            panic("job `${e.key}` never finished")
+        }
+    }
+    Run { log: sim.log, states: sim.states, metrics: sim.metrics }
+}
+
+/// The simulator between events.
+struct Sim {
+    config: Config,
+    timeline: Timeline,
+    states: Map[String, JobState],
+    /// The idle workers' numbers, lowest first.
+    idle: List[Int],
+    log: List[String],
+    metrics: Metrics,
+}
+
+impl Sim {
+    fn new(config: Config) -> Self {
+        var timeline = Timeline.new()
+        var states: Map[String, JobState] = [:]
+        for job in config.jobs {
+            timeline.push(job.at_ms, event: Event.Submit(job: job.name))
+            states[job.name] = JobState.Waiting
+        }
+        Sim {
+            config: config,
+            timeline: timeline,
+            states: states,
+            idle: (1..=config.workers).to_list(),
+            log: [],
+            metrics: Metrics {},
+        }
+    }
+
+    /// Handles one event that is due at `at_ms`.
+    fn handle(var self, at_ms: Int, event: Event) {
+        match event {
+            Event.Finish(worker, ..) => self.idle = (self.idle + [worker]).sorted(),
+            Event.Submit(..) | Event.Start(..) | Event.Retry(..) => {},
+        }
+        self.apply(at_ms, event: event)
+    }
+
+    /// Moves the event's job to its next state, then counts and logs the change.
+    fn apply(var self, at_ms: Int, event: Event) {
+        let job = job_of(event)
+        let before = self.states[job]
+        let after = self.retry_if_allowed(
+            job,
+            state: next_state(before, event: event, at_ms: at_ms),
+        )
+        self.states[job] = after
+        self.metrics.record(at_ms, before: before, after: after)
+        self.log.push(format_event(at_ms, event: event))
+    }
+
+    /// Turns a failure into a retry when the job has retries left, and schedules the retry.
+    fn retry_if_allowed(var self, job: String, state: JobState) -> JobState {
+        match state {
+            JobState.Failed(at_ms, attempts) if attempts <= self.config.max_retries => {
+                let due = at_ms +
+                    retry_delay_ms(backoff_ms: self.config.backoff_ms, attempt: attempts)
+                self.timeline.push(due, event: Event.Retry(job: job, attempt: attempts + 1))
+                JobState.Retrying(attempt: attempts + 1, at_ms: due)
+            },
+            other => other,
+        }
+    }
+
+    /// Hands queued jobs to idle workers at `now`, lowest-numbered worker first.
+    fn dispatch(var self, now: Int) {
+        while !self.idle.is_empty() {
+            let (job, attempt) = match self.next_queued() {
+                Some(pick) => pick,
+                None => break,
+            }
+            let worker = self.idle[0]
+            self.idle.remove_at(0)
+            self.apply(now, event: Event.Start(job: job.name, worker: worker, attempt: attempt))
+            let (took, outcome) = attempt_result(self.config, job: job, attempt: attempt)
+            let finish = Event.Finish(
+                job: job.name,
+                worker: worker,
+                attempt: attempt,
+                outcome: outcome,
+            )
+            self.timeline.push(now + took, event: finish)
+        }
+    }
+
+    /// The queued job to start next, and which attempt it is: the highest priority first, then
+    /// the one queued earliest, then the one that comes first in the config.
+    fn next_queued(self) -> Option[(Job, Int)] {
+        var best: Option[(Job, Int)] = None
+        var best_key = (0, 0, 0)
+        for (i, job) in self.config.jobs.enumerate() {
+            match self.states[job.name] {
+                JobState.Queued(since_ms, attempt) => {
+                    let key = (0 - job.priority, since_ms, i)
+                    if best.is_none() || key < best_key {
+                        best = Some((job, attempt))
+                        best_key = key
+                    }
+                },
+                JobState.Waiting | JobState.Running(..) | JobState.Succeeded(..) | JobState.Failed(..) | JobState.Retrying(..) => {},
+            }
+        }
+        best
+    }
+}
+
+/// How long to wait after attempt `attempt` failed before the job joins the queue again:
+/// `backoff_ms` times 2 to the power `attempt - 1`.
+pub fn retry_delay_ms(backoff_ms: Int, attempt: Int) -> Int {
+    backoff_ms * 2.pow(attempt - 1)
+}
+
+/// How long attempt `attempt` of `job` runs, and how it ends. An attempt that would run longer
+/// than the timeout is stopped when the timeout runs out.
+fn attempt_result(config: Config, job: Job, attempt: Int) -> (Int, Outcome) {
+    match config.timeout_ms {
+        Some(limit) if job.takes_ms > limit => (limit, Outcome.TimedOut),
+        _ => {
+            match step_for(job, attempt: attempt) {
+                Step.Pass => (job.takes_ms, Outcome.Succeeded),
+                Step.Fail => (job.takes_ms, Outcome.Failed),
+            }
+        },
+    }
+}

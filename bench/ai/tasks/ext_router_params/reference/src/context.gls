@@ -1,0 +1,24 @@
+use message.{Request, Response, text}
+
+/// What a handler gets: the request, its decoded query arguments and the matched route's parameters.
+pub struct Context {
+    request: Request,
+    query: Map[String, String],
+    params: Map[String, String] = [:],
+}
+
+impl Context {
+    /// The argument `name`: the path parameter with that name if the route has one, otherwise the
+    /// query argument with that name, if there is one.
+    pub fn arg(self, name: String) -> Option[String] {
+        match self.params.get(name) {
+            Some(value) => Some(value),
+            None => self.query.get(name),
+        }
+    }
+
+    /// The argument `name`, or a 400 response "missing argument `name`".
+    pub fn require(self, name: String) -> Result[String, Response] {
+        self.arg(name).ok_or(text(400, body: "missing argument `${name}`"))
+    }
+}

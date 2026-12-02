@@ -1,0 +1,42 @@
+use clean.{Sale}
+use stats.{Group}
+
+/// How to order the groups in the report.
+pub enum SortBy {
+    Total,
+    Orders,
+    Average,
+    Region,
+}
+
+/// The sales whose region is one of `wanted`, whatever their case and spacing; every sale
+/// when `wanted` is empty. Order is kept.
+pub fn only_regions(sales: List[Sale], wanted: List[String]) -> List[Sale] {
+    if wanted.is_empty() {
+        return sales
+    }
+    let keys = Set.from(wanted.map(fn(w) => w.trim().to_lower()))
+    sales.filter(fn(s) => keys.contains(s.region.to_lower()))
+}
+
+/// The groups in report order: largest first for Total, Orders and Average, with ties in
+/// alphabetical order of region; alphabetical order of region for Region.
+pub fn sort_groups(groups: List[Group], by: SortBy) -> List[Group] {
+    match by {
+        SortBy.Total => groups.sorted_by(fn(g) => (-g.total_cents, g.region)),
+        SortBy.Orders => groups.sorted_by(fn(g) => (-g.orders, g.region)),
+        SortBy.Average => groups.sorted_by(fn(g) => (-g.average_cents, g.region)),
+        SortBy.Region => groups.sorted_by(fn(g) => g.region),
+    }
+}
+
+/// The sort order named on the command line: "total", "orders", "average" or "region".
+pub fn sort_by(name: String) -> Option[SortBy] {
+    match name {
+        "total" => Some(SortBy.Total),
+        "orders" => Some(SortBy.Orders),
+        "average" => Some(SortBy.Average),
+        "region" => Some(SortBy.Region),
+        _ => None,
+    }
+}

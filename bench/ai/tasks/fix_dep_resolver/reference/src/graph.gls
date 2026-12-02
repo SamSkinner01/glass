@@ -1,0 +1,44 @@
+/// The first dependency cycle in `deps` (each package's dependencies), if there is one. The
+/// search starts from every package in name order, follows dependencies in name order, and never
+/// explores a package twice. The first time it reaches a package that is already on the path it
+/// followed, the cycle is that part of the path, then the package again: ["a", "b", "a"].
+pub fn find_cycle(deps: Map[String, List[String]]) -> Option[List[String]] {
+    var search = Search { deps: deps, done: Set.new() }
+    for name in deps.keys().sorted() {
+        if search.done.contains(name) {
+            continue
+        }
+        match search.visit(name, path: []) {
+            Some(cycle) => return Some(cycle),
+            None => {},
+        }
+    }
+    None
+}
+
+struct Search {
+    deps: Map[String, List[String]],
+    /// Packages whose dependencies have all been explored.
+    done: Set[String],
+}
+
+impl Search {
+    /// Explores `name`, reached along `path`, and returns the first cycle found.
+    fn visit(var self, name: String, path: List[String]) -> Option[List[String]] {
+        let here = path + [name]
+        for dep in self.deps.get(name).unwrap_or([]).sorted() {
+            match here.index_of(dep) {
+                Some(i) => return Some(here.skip(i) + [dep]),
+                None => {},
+            }
+            if !self.done.contains(dep) {
+                match self.visit(dep, path: here) {
+                    Some(cycle) => return Some(cycle),
+                    None => {},
+                }
+            }
+        }
+        self.done.insert(name)
+        None
+    }
+}

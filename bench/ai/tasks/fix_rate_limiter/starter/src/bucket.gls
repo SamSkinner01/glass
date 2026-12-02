@@ -1,0 +1,33 @@
+use config.{Limit}
+
+/// Milli-tokens per token. A request costs one token.
+pub const MILLI: Int = 1000
+
+/// A token bucket for one client on one route. It counts milli-tokens, so the fraction of a
+/// token that refills between two requests isn't lost.
+pub struct Bucket {
+    milli_tokens: Int,
+    updated_ms: Int,
+}
+
+impl Bucket {
+    /// A full bucket at `now_ms`, as at a client's first request on a route.
+    pub fn full(limit: Limit, now_ms: Int) -> Self {
+        Bucket { milli_tokens: limit.burst * MILLI, updated_ms: now_ms }
+    }
+
+    /// The bucket at `now_ms`, refilled at the limit's rate for the time since it was last
+    /// updated.
+    pub fn refill(self, limit: Limit, now_ms: Int) -> Bucket
+        requires now_ms >= self.updated_ms
+    {
+        let elapsed = now_ms - self.updated_ms
+        let added = elapsed * limit.tokens / limit.period_ms * MILLI
+        Bucket { milli_tokens: self.milli_tokens + added, updated_ms: now_ms }
+    }
+
+    /// The whole tokens in the bucket.
+    pub fn whole_tokens(self) -> Int {
+        self.milli_tokens / MILLI
+    }
+}

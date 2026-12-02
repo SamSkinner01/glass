@@ -1,0 +1,67 @@
+use config.{Config}
+use logfmt.{format_time}
+use metrics.{Metrics}
+use pool.{Run}
+use state.{JobState}
+
+/// The summary printed after the log: totals, then one line per job in config order.
+pub fn summary(config: Config, run: Run) -> List[String] {
+    let m = run.metrics
+    var lines = [
+        "jobs: ${config.jobs.len()} on ${plural(config.workers, word: "worker")}",
+        "succeeded: ${m.succeeded}",
+        "failed: ${m.failed}",
+        "retries: ${m.retries}",
+        "makespan: ${format_time(m.makespan_ms)}",
+        "utilization: ${utilization(m, workers: config.workers)}%",
+        "average wait: ${average_wait(m)} ms",
+    ]
+    for job in config.jobs {
+        lines.push(job_line(job.name, state: run.states[job.name]))
+    }
+    lines
+}
+
+/// One line about a job, such as "build: succeeded at 00:00.300 after 1 attempt".
+pub fn job_line(name: String, state: JobState) -> String {
+    let text = match state {
+        JobState.Waiting => "waiting",
+        JobState.Queued(since_ms, attempt) => {
+            "queued since ${format_time(since_ms)} (attempt ${attempt})"
+        },
+        JobState.Running(worker, attempt, since_ms) => {
+            "running on w${worker} since ${format_time(since_ms)} (attempt ${attempt})"
+        },
+        JobState.Succeeded(at_ms, attempts) => {
+            "succeeded at ${format_time(at_ms)} after ${plural(attempts, word: "attempt")}"
+        },
+        JobState.Failed(at_ms, attempts) => {
+            "failed at ${format_time(at_ms)} after ${plural(attempts, word: "attempt")}"
+        },
+        JobState.Retrying(attempt, at_ms) => {
+            "retrying at ${format_time(at_ms)} (attempt ${attempt})"
+        },
+    }
+    "${name}: ${text}"
+}
+
+/// "1 worker", "2 workers".
+fn plural(n: Int, word: String) -> String {
+    if n == 1 { "1 ${word}" } else { "${n} ${word}s" }
+}
+
+/// The share of worker time spent running attempts, as a whole percentage rounded down.
+fn utilization(m: Metrics, workers: Int) -> Int {
+    if m.makespan_ms == 0 {
+        return 0
+    }
+    m.busy_ms * 100 / (m.makespan_ms * workers)
+}
+
+/// The average time an attempt waited in the queue, rounded down.
+fn average_wait(m: Metrics) -> Int {
+    if m.started == 0 {
+        return 0
+    }
+    m.wait_ms / m.started
+}

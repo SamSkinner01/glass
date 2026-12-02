@@ -1,0 +1,420 @@
+use clean.{Cleaned, Columns, Sale, clean, find_columns, parse_amount, parse_units, valid_date}
+use csv_reader.{CsvError, Record, parse_csv, parse_line}
+use filters.{SortBy, only_regions, sort_by, sort_groups}
+use main.{Options, build_report, parse_args}
+use pages.{page_count, paginate}
+use regions.{display_region, region_key}
+use report.{render}
+use stats.{Group, average_cents, overall, summarize}
+
+fn sale(line: Int, region: String, units: Int = 1, cents: Int = 100) -> Sale {
+    Sale { line: line, date: "2026-03-01", region: region, units: units, cents: cents }
+}
+
+fn group(region: String, orders: Int, total: Int, average: Int) -> Group {
+    Group {
+        region: region,
+        orders: orders,
+        units: orders,
+        total_cents: total,
+        average_cents: average,
+    }
+}
+
+fn options(page_size: Int) -> Options {
+    Options { page_size: page_size, sort: SortBy.Total, only: [] }
+}
+
+fn sales_csv() -> String {
+    """
+        date,region,product,units,amount
+        2026-03-01,North,"Widget, large",3,"$1,200.00"
+        2026-03-01,south,Gadget,1,19.99
+        2026-03-02, North  East ,"Cable ""USB-C"" 2m",10,45.5
+        2026-03-02,north east,Monitor 27" 4K,1,329.99
+        2026-03-03,West,Desk,1,0
+        2026-03-03,West,Chair,2,149.00
+        2026-03-04,NORTH,Lamp,1,10.01
+        2026-03-04,East,Gadget,,19.99
+        bad,East,Gadget,1,19.99
+
+        2026-03-05,South,Widget,4,40.00
+        2026-03-06,Central and Northern Isles,Widget,1,5.00
+        """
+}
+
+fn mixed_sales() -> List[Sale] {
+    [
+        sale(line: 2, region: "North", units: 3, cents: 120000),
+        sale(line: 3, region: "south", units: 1, cents: 1999),
+        sale(line: 4, region: "North  East", units: 10, cents: 4550),
+        sale(line: 5, region: "north east", units: 1, cents: 32999),
+        sale(line: 7, region: "NORTH", units: 1, cents: 1001),
+        sale(line: 8, region: "South", units: 4, cents: 4000),
+    ]
+}
+
+test "quoted fields" {
+    assert(parse_line("a,\"b,c\",d") == Ok(["a", "b,c", "d"]))
+    assert(parse_line("\"say \"\"hi\"\"\",x") == Ok(["say \"hi\"", "x"]))
+    assert(parse_line("\"\",\"\"\"\"") == Ok(["", "\""]))
+    assert(parse_line("\"x, y\"") == Ok(["x, y"]))
+    assert(parse_line("a,,") == Ok(["a", "", ""]))
+    assert(parse_line(" a , b ") == Ok([" a ", " b "]))
+    assert(parse_line("") == Ok([""]))
+}
+
+test "a quote inside an unquoted field is an ordinary character" {
+    assert(parse_line("Monitor 27\" 4K,1") == Ok(["Monitor 27\" 4K", "1"]))
+    assert(parse_line("27\" x 18\",2") == Ok(["27\" x 18\"", "2"]))
+    assert(parse_line("a\"b\"c") == Ok(["a\"b\"c"]))
+    assert(parse_line("x,5\"") == Ok(["x", "5\""]))
+}
+
+test "malformed lines" {
+    assert(parse_line("\"abc") == Err("unclosed quote"))
+    assert(parse_line("a,\"b,c") == Err("unclosed quote"))
+    assert(parse_line("\"a\"\"") == Err("unclosed quote"))
+    assert(parse_line("\"ab\"c,d") == Err("text after closing quote"))
+    assert(parse_line("\"ab\" ,d") == Err("text after closing quote"))
+}
+
+test "parse_csv numbers every line and skips blank ones" {
+    let records = [
+        Record { line: 1, fields: ["h1", "h2"] },
+        Record { line: 4, fields: ["a", "b"] },
+        Record { line: 5, fields: ["c", "d"] },
+    ]
+    assert(parse_csv("h1,h2\n\n  \na,\"b\"\nc,d") == Ok(records))
+    let crlf = [Record { line: 1, fields: ["a", "b"] }, Record { line: 2, fields: ["c", "d"] }]
+    assert(parse_csv("a,b\r\nc,d\r\n") == Ok(crlf))
+    assert(parse_csv("h\n\n\"x\nok") == Err(CsvError { line: 3, reason: "unclosed quote" }))
+    assert(parse_csv("") == Ok([]))
+}
+
+test "find_columns" {
+    let header = ["Date", " REGION ", "product", "Units", "amount"]
+    assert(
+        find_columns(header) == Ok(Columns { date: 0, region: 1, units: 3, amount: 4, fields: 5 }),
+    )
+    let shuffled = ["amount", "units", "region", "date", "region"]
+    assert(
+        find_columns(shuffled) == Ok(Columns { date: 3, region: 2, units: 1, amount: 0, fields: 5 }),
+    )
+    assert(find_columns(["date", "units"]) == Err("missing column `region`"))
+    assert(find_columns(["region", "date", "units"]) == Err("missing column `amount`"))
+    assert(find_columns([]) == Err("missing column `date`"))
+}
+
+test "dates, units and amounts" {
+    assert(valid_date("2026-03-01"))
+    assert(valid_date("2026-02-31"))
+    for bad in [
+        "2026-13-01",
+        "2026-03-00",
+        "2026-03-32",
+        "2026-3-01",
+        "20260301",
+        "2026-03-01x",
+        "",
+    ] {
+        assert(!valid_date(bad))
+    }
+    assert(parse_units("1") == Some(1))
+    assert(parse_units("007") == Some(7))
+    assert(parse_units("100000") == Some(100000))
+    for bad in ["0", "100001", "", "+3", "2.0", "-1", "1 000"] {
+        assert(parse_units(bad) == None)
+    }
+    assert(parse_amount("19.99") == Some(1999))
+    assert(parse_amount("$1,200.00") == Some(120000))
+    assert(parse_amount("45.5") == Some(4550))
+    assert(parse_amount("7") == Some(700))
+    assert(parse_amount("$0.01") == Some(1))
+    assert(parse_amount("1,2,3") == Some(12300))
+    assert(parse_amount("999999999.99") == Some(99999999999))
+    for bad in ["0", "0.00", "-5", "1.234", "12.", ".5", "$", "", "1000000000", "1.2.3", "$-1"] {
+        assert(parse_amount(bad) == None)
+    }
+}
+
+test "invalid rows are skipped" {
+    let columns = Columns { date: 0, region: 1, units: 2, amount: 3, fields: 4 }
+    let rows = [
+        Record { line: 2, fields: ["2026-03-01", " North ", "3", "$1,200.00"] },
+        Record { line: 3, fields: ["2026-03-01", "North", "3"] },
+        Record { line: 4, fields: ["2026-03-32", "North", "3", "1.00"] },
+        Record { line: 5, fields: ["2026-03-01", "  ", "3", "1.00"] },
+        Record { line: 6, fields: ["2026-03-01", "West", "0", "1.00"] },
+        Record { line: 7, fields: ["2026-03-01", "West", "1", "0.00"] },
+        Record { line: 9, fields: [" 2026-03-02 ", "north  EAST", " 10 ", " 45.5 "] },
+    ]
+    let expected = Cleaned {
+        sales: [
+            Sale { line: 2, date: "2026-03-01", region: "North", units: 3, cents: 120000 },
+            Sale { line: 9, date: "2026-03-02", region: "north  EAST", units: 10, cents: 4550 },
+        ],
+        skipped: [3, 4, 5, 6, 7],
+    }
+    assert(clean(rows, columns: columns) == expected)
+}
+
+test "region keys" {
+    assert(region_key(" North   EAST ") == "north east")
+    assert(region_key("west") == "west")
+    assert(region_key("\tSouth\tWest") == "south west")
+    assert(display_region("north east") == "North East")
+    assert(display_region("west") == "West")
+}
+
+test "only_regions compares region keys" {
+    let sales = [
+        sale(1, region: "North  East"),
+        sale(2, region: "north east"),
+        sale(3, region: "West"),
+        sale(4, region: "NORTH EAST"),
+        sale(5, region: "North"),
+    ]
+    let lines = fn(kept: List[Sale]) => kept.map(fn(s) => s.line)
+    assert(lines(only_regions(sales, wanted: ["north east"])) == [1, 2, 4])
+    assert(lines(only_regions(sales, wanted: ["North   East", "west"])) == [1, 2, 3, 4])
+    assert(lines(only_regions(sales, wanted: [" WEST "])) == [3])
+    assert(only_regions(sales, wanted: ["south"]) == [])
+    assert(only_regions(sales, wanted: []) == sales)
+}
+
+test "averages round half up" {
+    assert(average_cents(total: 2001, count: 2) == 1001)
+    assert(average_cents(total: 1999, count: 2) == 1000)
+    assert(average_cents(total: 1000, count: 3) == 333)
+    assert(average_cents(total: 2000, count: 3) == 667)
+    assert(average_cents(total: 10, count: 4) == 3)
+    assert(average_cents(total: 9, count: 4) == 2)
+    assert(average_cents(total: 7, count: 4) == 2)
+    assert(average_cents(total: 0, count: 5) == 0)
+    assert(average_cents(total: 0, count: 0) == 0)
+    assert(average_cents(total: 123, count: 0) == 0)
+}
+
+test "summarize groups by region key" {
+    let expected = [
+        Group { region: "North", orders: 2, units: 4, total_cents: 121001, average_cents: 60501 },
+        Group { region: "South", orders: 2, units: 5, total_cents: 5999, average_cents: 3000 },
+        Group {
+            region: "North East",
+            orders: 2,
+            units: 11,
+            total_cents: 37549,
+            average_cents: 18775,
+        },
+    ]
+    assert(summarize(mixed_sales()) == expected)
+    assert(summarize([]) == [])
+}
+
+test "overall" {
+    let all = Group {
+        region: "All regions",
+        orders: 6,
+        units: 20,
+        total_cents: 164549,
+        average_cents: 27425,
+    }
+    assert(overall(mixed_sales()) == all)
+    let none = Group {
+        region: "All regions",
+        orders: 0,
+        units: 0,
+        total_cents: 0,
+        average_cents: 0,
+    }
+    assert(overall([]) == none)
+}
+
+test "sort_groups" {
+    let north = group("North", orders: 2, total: 5000, average: 2500)
+    let east = group("East", orders: 3, total: 5000, average: 1667)
+    let west = group("West", orders: 1, total: 9000, average: 9000)
+    let central = group("Central", orders: 3, total: 100, average: 33)
+    let groups = [north, east, west, central]
+    assert(sort_groups(groups, by: SortBy.Total) == [west, east, north, central])
+    assert(sort_groups(groups, by: SortBy.Orders) == [central, east, north, west])
+    assert(sort_groups(groups, by: SortBy.Average) == [west, north, east, central])
+    assert(sort_groups(groups, by: SortBy.Region) == [central, east, north, west])
+    assert(sort_by("orders") == Some(SortBy.Orders))
+    assert(sort_by("Orders") == None)
+}
+
+test "page counts" {
+    assert(page_count(items: 0, size: 5) == 1)
+    assert(page_count(items: 1, size: 5) == 1)
+    assert(page_count(items: 5, size: 5) == 1)
+    assert(page_count(items: 6, size: 5) == 2)
+    assert(page_count(items: 10, size: 5) == 2)
+    assert(page_count(items: 11, size: 5) == 3)
+    assert(page_count(items: 3, size: 1) == 3)
+    assert(page_count(items: 100, size: 100) == 1)
+}
+
+test "paginate" {
+    assert(paginate([1, 2, 3, 4, 5, 6, 7], size: 3) == [[1, 2, 3], [4, 5, 6], [7]])
+    assert(paginate([1, 2, 3, 4], size: 2) == [[1, 2], [3, 4]])
+    let empty: List[Int] = []
+    assert(paginate(empty, size: 4) == [empty])
+}
+
+test "render a single page" {
+    let groups = [
+        Group { region: "North", orders: 2, units: 4, total_cents: 121001, average_cents: 60501 },
+        Group {
+            region: "South West Coast",
+            orders: 10,
+            units: 120,
+            total_cents: 9999999,
+            average_cents: 1000000,
+        },
+        Group {
+            region: "Central And Northern",
+            orders: 1,
+            units: 1,
+            total_cents: 500,
+            average_cents: 500,
+        },
+    ]
+    let all = Group {
+        region: "All regions",
+        orders: 13,
+        units: 125,
+        total_cents: 10121500,
+        average_cents: 778577,
+    }
+    let expected = """
+        Sales by region                            page 1 of 1
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        North                 2      4     1,210.01     605.01
+        South West Coast     10    120    99,999.99  10,000.00
+        Central And Nor~      1      1         5.00       5.00
+        ---------------- ------ ------ ------------ ----------
+        All regions          13    125   101,215.00   7,785.77
+        Skipped lines: 3, 9
+        """
+    assert(render(groups, overall: all, page_size: 5, skipped: [3, 9]) == expected)
+}
+
+test "render pages that divide evenly" {
+    let groups = [
+        group("Adams", orders: 1, total: 4000, average: 4000),
+        group("Baker", orders: 1, total: 3000, average: 3000),
+        group("Clark", orders: 1, total: 2000, average: 2000),
+        group("Davis", orders: 1, total: 1000, average: 1000),
+    ]
+    let all = group("All regions", orders: 4, total: 10000, average: 2500)
+    let expected = """
+        Sales by region                            page 1 of 2
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        Adams                 1      1        40.00      40.00
+        Baker                 1      1        30.00      30.00
+
+        Sales by region                            page 2 of 2
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        Clark                 1      1        20.00      20.00
+        Davis                 1      1        10.00      10.00
+        ---------------- ------ ------ ------------ ----------
+        All regions           4      4       100.00      25.00
+        """
+    assert(render(groups, overall: all, page_size: 2, skipped: []) == expected)
+}
+
+test "build_report end to end" {
+    let expected = """
+        Sales by region                            page 1 of 2
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        North                 2      4     1,210.01     605.01
+        North East            2     11       375.49     187.75
+        West                  1      2       149.00     149.00
+
+        Sales by region                            page 2 of 2
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        South                 2      5        59.99      30.00
+        Central And Nor~      1      1         5.00       5.00
+        ---------------- ------ ------ ------------ ----------
+        All regions           8     23     1,799.49     224.94
+        Skipped lines: 6, 9, 10
+        """
+    assert(build_report(sales_csv(), options: options(3)) == Ok(expected))
+}
+
+test "build_report keeps only the wanted regions" {
+    let wanted = Options { page_size: 5, sort: SortBy.Orders, only: ["north   east", " West "] }
+    let expected = """
+        Sales by region                            page 1 of 1
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        North East            2     11       375.49     187.75
+        West                  1      2       149.00     149.00
+        ---------------- ------ ------ ------------ ----------
+        All regions           3     13       524.49     174.83
+        Skipped lines: 6, 9, 10
+        """
+    assert(build_report(sales_csv(), options: wanted) == Ok(expected))
+}
+
+test "build_report errors and empty input" {
+    let unclosed = "date,region,units,amount\n2026-01-01,\"North,1,5.00\n"
+    assert(build_report(unclosed, options: options(5)) == Err("line 2: unclosed quote"))
+    assert(build_report("\n  \n", options: options(5)) == Err("no header row"))
+    assert(
+        build_report("date,region,units\n", options: options(5)) == Err("missing column `amount`"),
+    )
+    let empty = """
+        Sales by region                            page 1 of 1
+        Region           Orders  Units        Total    Average
+        ---------------- ------ ------ ------------ ----------
+        ---------------- ------ ------ ------------ ----------
+        All regions           0      0         0.00       0.00
+        """
+    assert(build_report("date,region,units,amount\n", options: options(5)) == Ok(empty))
+}
+
+test "parse_args" {
+    assert(parse_args([]) == Ok(Options { page_size: 5, sort: SortBy.Total, only: [] }))
+    let args = ["--page-size", "3", "--sort", "region", "--only", "North", "--only", "west"]
+    assert(
+        parse_args(args) == Ok(Options { page_size: 3, sort: SortBy.Region, only: ["North", "west"] }),
+    )
+    let size = Err("`--page-size` needs a whole number from 1 to 100")
+    for bad in [
+        ["--page-size", "0"],
+        ["--page-size", "101"],
+        ["--page-size", "x"],
+        ["--page-size"],
+    ] {
+        assert(parse_args(bad) == size)
+    }
+    let sort = Err("`--sort` must be total, orders, average or region")
+    assert(parse_args(["--sort", "name"]) == sort)
+    assert(parse_args(["--sort"]) == sort)
+    assert(parse_args(["--only"]) == Err("`--only` needs a region"))
+    assert(parse_args(["-v"]) == Err("unknown option `-v`"))
+}
+
+test "pages hold every item once" for n: Int in 0..300, size: Int in 1..30 {
+    let items = (0..n).to_list()
+    let pages = paginate(items, size: size)
+    assert(pages.len() == page_count(items: n, size: size))
+    assert(pages.flat_map(fn(p) => p) == items)
+    assert(pages.all(fn(p) => p.len() <= size))
+    assert(n == 0 || pages.all(fn(p) => !p.is_empty()))
+    assert(n == 0 || pages.len() * size < n + size)
+}
+
+test "averages are the nearest cent" for total: Int in 0..100000000, count: Int in 1..10000 {
+    let average = average_cents(total: total, count: count)
+    assert(2 * total >= (2 * average - 1) * count)
+    assert(2 * total < (2 * average + 1) * count)
+}

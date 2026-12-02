@@ -1,0 +1,28 @@
+{
+  "id": "ext_ledger_currency",
+  "category": "extension",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": [
+    "src/money.gls",
+    "src/journal.gls",
+    "src/errors.gls",
+    "src/lines.gls",
+    "src/balancing.gls",
+    "src/parser.gls",
+    "src/ledger.gls",
+    "src/report.gls"
+  ],
+  "python_files": [
+    "money.py",
+    "journal.py",
+    "errors.py",
+    "lines.py",
+    "balancing.py",
+    "parser.py",
+    "ledger.py",
+    "report.py"
+  ],
+  "summary": "Add currencies to an eleven-module double-entry ledger: a Money type through postings, balancing, balances and reports, a currency directive, two new errors."
+}

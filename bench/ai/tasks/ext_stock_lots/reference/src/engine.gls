@@ -1,0 +1,130 @@
+use allocate.{allocate, allocate_at}
+use audit_log.{AuditEntry}
+use commands.{Command, JournalLine, sku_of}
+use products.{Catalog}
+use stock.{Lot, Stock, StockError}
+
+/// Applies one journal line to the stock and returns the new stock with the audit entries
+/// for the change, in order. `stock` itself is not changed.
+///
+/// The command's SKU must be in the catalog (UnknownProduct), checked first. Then:
+/// - Receive adds the quantity to the lot at the location (LotMismatch when the SKU already
+///   holds a lot with that id, anywhere, with another expiry date): one Received entry.
+/// - Ship takes the quantity from the lots `allocate` picks on the line's date: one Shipped
+///   entry per pick, in pick order.
+/// - Adjust adds a positive delta to the lot at the location, or takes a negative one away
+///   (UnknownLot when the lot isn't there, NotEnough when it holds less): one Adjusted entry.
+/// - Transfer takes the quantity from the source's lots by expiry date, then lot id, expired
+///   ones included (NotEnough when the source holds less), and adds each part at the target
+///   under the same lot: one Moved entry per lot, in that order.
+/// - Discard removes every lot of the SKU at the location that has expired on the line's
+///   date: one Discarded entry per lot, by expiry date, then lot id.
+pub fn apply(
+    stock: Stock,
+    catalog: Catalog,
+    line: JournalLine,
+) -> Result[(Stock, List[AuditEntry]), StockError] {
+    let date = line.date
+    let sku = sku_of(line.command)
+    if !catalog.has(sku) {
+        return Err(StockError.UnknownProduct(sku: sku))
+    }
+    var out = stock
+    var entries: List[AuditEntry] = []
+    match line.command {
+        Command.Receive(sku, location, qty, lot, expiry) => {
+            match stock.expiry_of(sku: sku, lot: lot) {
+                Some(existing) if existing != expiry => {
+                    return Err(StockError.LotMismatch(sku: sku, lot: lot, expiry: existing))
+                },
+                _ => {},
+            }
+            out.put(sku: sku, location: location, lot: Lot { id: lot, expiry, qty })
+            entries.push(
+                AuditEntry.Received(
+                    date: date,
+                    sku: sku,
+                    location: location,
+                    lot: lot,
+                    expiry: expiry,
+                    qty: qty,
+                ),
+            )
+        },
+        Command.Ship(sku, qty) => {
+            for pick in allocate(stock, sku: sku, qty: qty, today: date)? {
+                out.take(sku: sku, location: pick.location, lot: pick.lot, qty: pick.qty)?
+                entries.push(
+                    AuditEntry.Shipped(
+                        date: date,
+                        sku: sku,
+                        location: pick.location,
+                        lot: pick.lot,
+                        qty: pick.qty,
+                    ),
+                )
+            }
+        },
+        Command.Adjust(sku, location, lot, delta) => {
+            if delta > 0 {
+                let held = stock.lots(sku: sku, location: location)
+                    .find(fn(l) => l.id == lot)
+                    .ok_or(StockError.UnknownLot(sku: sku, location: location, lot: lot))?
+                out.put(
+                    sku: sku,
+                    location: location,
+                    lot: Lot { id: lot, expiry: held.expiry, qty: delta },
+                )
+            } else {
+                out.take(sku: sku, location: location, lot: lot, qty: -delta)?
+            }
+            entries.push(
+                AuditEntry.Adjusted(
+                    date: date,
+                    sku: sku,
+                    location: location,
+                    lot: lot,
+                    delta: delta,
+                ),
+            )
+        },
+        Command.Transfer(sku, source, target, qty) => {
+            for pick in allocate_at(stock, sku: sku, location: source, qty: qty)? {
+                let expiry = stock.expiry_of(sku: sku, lot: pick.lot).expect("a picked lot is held")
+                out.take(sku: sku, location: source, lot: pick.lot, qty: pick.qty)?
+                out.put(
+                    sku: sku,
+                    location: target,
+                    lot: Lot { id: pick.lot, expiry, qty: pick.qty },
+                )
+                entries.push(
+                    AuditEntry.Moved(
+                        date: date,
+                        sku: sku,
+                        source: source,
+                        target: target,
+                        lot: pick.lot,
+                        qty: pick.qty,
+                    ),
+                )
+            }
+        },
+        Command.Discard(sku, location) => {
+            for lot in stock.lots(sku: sku, location: location) {
+                if lot.expiry.is_before(date) {
+                    out.take(sku: sku, location: location, lot: lot.id, qty: lot.qty)?
+                    entries.push(
+                        AuditEntry.Discarded(
+                            date: date,
+                            sku: sku,
+                            location: location,
+                            lot: lot.id,
+                            qty: lot.qty,
+                        ),
+                    )
+                }
+            }
+        },
+    }
+    Ok((out, entries))
+}

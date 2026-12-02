@@ -1,0 +1,54 @@
+use errors.{Problem}
+use journal.{Posting}
+use money.{Money}
+
+/// A posting as written: its amount is None when the line leaves it out.
+pub struct Draft {
+    account: String,
+    amount: Option[Money],
+}
+
+/// Checks a transaction's postings and fills in the one left without an amount.
+/// A transaction needs at least two postings (TooFewPostings), at most one may omit its amount
+/// (TwoElided), and that one gets the negated sum of the others, which must all be in one
+/// currency (MixedElision). Without one, the amounts in each currency must sum to zero
+/// (Unbalanced, with the sum and code of the first such currency in order of appearance).
+pub fn complete(drafts: List[Draft]) -> Result[List[Posting], Problem] {
+    if drafts.len() < 2 {
+        return Err(Problem.TooFewPostings)
+    }
+    if drafts.filter(fn(d) => d.amount.is_none()).len() > 1 {
+        return Err(Problem.TwoElided)
+    }
+    var sums: Map[String, Int] = [:]
+    for d in drafts {
+        match d.amount {
+            Some(m) => sums.update(key: m.currency, default: 0, fn(n) => n + m.cents),
+            None => {},
+        }
+    }
+    let elided = drafts.any(fn(d) => d.amount.is_none())
+    if elided {
+        if sums.len() > 1 {
+            return Err(Problem.MixedElision)
+        }
+        let currency = sums.keys()[0]
+        let fill = Money { cents: -sums[currency], currency: currency }
+        return Ok(
+            drafts.map(fn(d) => Posting { account: d.account, amount: d.amount.unwrap_or(fill) }),
+        )
+    }
+    for e in sums.entries() {
+        if e.value != 0 {
+            return Err(Problem.Unbalanced(cents: e.value, currency: e.key))
+        }
+    }
+    Ok(
+        drafts.map(
+            fn(d) => Posting {
+                account: d.account,
+                amount: d.amount.expect("no amount is omitted"),
+            },
+        ),
+    )
+}

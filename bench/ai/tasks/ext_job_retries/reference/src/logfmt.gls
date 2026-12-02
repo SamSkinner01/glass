@@ -1,0 +1,30 @@
+use events.{Event, Outcome}
+
+/// A virtual time as "MM:SS.mmm": whole minutes (at least two digits), seconds and milliseconds.
+pub fn format_time(ms: Int) -> String {
+    let minutes = "${ms / 60000}".pad_left(2, fill: '0')
+    let seconds = "${ms / 1000 % 60}".pad_left(2, fill: '0')
+    let millis = "${ms % 1000}".pad_left(3, fill: '0')
+    "${minutes}:${seconds}.${millis}"
+}
+
+/// One log line: the time in brackets, then what happened.
+pub fn format_event(at_ms: Int, event: Event) -> String {
+    let text = match event {
+        Event.Submit(job) => "submit ${job}",
+        Event.Start(job, worker, attempt) => "start ${job} on w${worker} (attempt ${attempt})",
+        Event.Finish(job, worker, attempt, outcome) => {
+            "${job} ${outcome_text(outcome)} on w${worker} (attempt ${attempt})"
+        },
+        Event.Retry(job, attempt) => "retry ${job} (attempt ${attempt})",
+    }
+    "[${format_time(at_ms)}] ${text}"
+}
+
+fn outcome_text(outcome: Outcome) -> String {
+    match outcome {
+        Outcome.Succeeded => "succeeded",
+        Outcome.Failed => "failed",
+        Outcome.TimedOut => "timed out",
+    }
+}

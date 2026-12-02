@@ -1,0 +1,17 @@
+/// The key regions are compared by: lowercase, with the words separated by single spaces,
+/// so " North   EAST" and "north east" are the same region.
+pub fn region_key(name: String) -> String {
+    name.split_whitespace().join(" ").to_lower()
+}
+
+/// How a region key is shown: each word starts with a capital, so "north east" is "North East".
+pub fn display_region(key: String) -> String {
+    key.split(" ").map(capitalize).join(" ")
+}
+
+fn capitalize(word: String) -> String {
+    if word.is_empty() {
+        return word
+    }
+    word.slice(start: 0, end: 1).to_upper() + word.slice(start: 1, end: word.len())
+}

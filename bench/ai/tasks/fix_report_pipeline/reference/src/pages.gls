@@ -1,0 +1,21 @@
+/// How many pages `items` items fill at `size` per page. An empty list still has one page.
+pub fn page_count(items: Int, size: Int) -> Int
+    requires items >= 0, size > 0
+{
+    if items == 0 {
+        return 1
+    }
+    (items + size - 1) / size
+}
+
+/// `items` in pages of `size`, the last one possibly shorter; `[[]]` when `items` is empty.
+pub fn paginate[T](items: List[T], size: Int) -> List[List[T]]
+    requires size > 0
+{
+    var pages: List[List[T]] = []
+    for p in 0..page_count(items: items.len(), size: size) {
+        let start = p * size
+        pages.push(items.slice(start: start, end: (start + size).min(items.len())))
+    }
+    pages
+}

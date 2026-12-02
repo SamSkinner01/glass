@@ -1,0 +1,26 @@
+/// The form of a route that limits and buckets are keyed by: the part before the first `?`,
+/// lowercased, with every trailing `/` removed, except that a route of only slashes is "/".
+/// "/API/Search/?q=x" becomes "/api/search".
+pub fn normalize_route(route: String) -> String {
+    let path = match route.index_of("?") {
+        Some(i) => route.slice(start: 0, end: i),
+        None => route,
+    }
+    var out = path.to_lower()
+    while out.len() > 1 && out.ends_with("/") {
+        out = out.slice(start: 0, end: out.len() - 1)
+    }
+    out
+}
+
+/// Whether `route` can be configured or requested: it starts with `/`.
+pub fn valid_route(route: String) -> Bool {
+    route.starts_with("/")
+}
+
+/// A client name is 1 to 32 characters, each a lowercase ASCII letter, a digit, `-` or `_`.
+pub fn valid_client(name: String) -> Bool {
+    let cs = name.chars()
+    let ok = fn(c: Char) => (c >= 'a' && c <= 'z') || c.is_digit() || c == '-' || c == '_'
+    !cs.is_empty() && cs.len() <= 32 && cs.all(ok)
+}

@@ -1,0 +1,102 @@
+use accounts.{depth, leaf, tree_key, within}
+use journal.{Journal}
+use ledger.{balances, rollup}
+use money.{format_amount}
+
+/// Width of the account column in the balance report.
+pub const NAME_WIDTH: Int = 28
+
+/// Width of the amount column in the balance report.
+pub const AMOUNT_WIDTH: Int = 14
+
+/// The balances of `root` and every account below it, or of all accounts when `root` is "".
+///
+/// One row per account and currency with a non-zero rolled-up balance, ordered so each account
+/// follows its parent and its currencies are in alphabetical order: the leaf name (on the
+/// account's first row only) indented two spaces per level and padded to NAME_WIDTH, the amount
+/// right-aligned in AMOUNT_WIDTH, a space and the currency code. Then a line of dashes, and
+/// `Total` rows the same way: the balances of `root`, or the sum of the top-level accounts, in
+/// every currency they have, zero or not. "no postings" when no posting is to a selected account.
+pub fn balance_report(journal: Journal, root: String) -> String {
+    let posted = journal.transactions.any(
+        fn(t) => t.postings.any(fn(p) => selected(name: p.account, root: root)),
+    )
+    if !posted {
+        return "no postings"
+    }
+    let totals = rollup(balances(journal))
+    let names = totals.keys().filter(fn(n) => selected(name: n, root: root)).sorted_by(tree_key)
+    var rows: List[String] = []
+    for name in names {
+        let label = "  ".repeat(depth(name)) + leaf(name)
+        rows = rows + rows_for(label, amounts: non_zero(totals[name]))
+    }
+    rows.push("-".repeat(NAME_WIDTH + AMOUNT_WIDTH))
+    var total: Map[String, Int] = [:]
+    if root == "" {
+        for name in names.filter(fn(n) => depth(n) == 0) {
+            for e in totals[name].entries() {
+                total.update(key: e.key, default: 0, fn(n) => n + e.value)
+            }
+        }
+    } else {
+        total = totals[root]
+    }
+    rows = rows + rows_for("Total", amounts: total)
+    rows.join("\n")
+}
+
+/// Every posting to `account` or an account below it, in journal order: the date, the
+/// description and the posting's account (each cut to 20 characters by `fit`), the amount and
+/// the running balance in the posting's currency, both right-aligned in 12 characters and
+/// followed by a space and the currency code. "no postings" when there are none.
+pub fn register_report(journal: Journal, account: String) -> String {
+    var rows: List[String] = []
+    var running: Map[String, Int] = [:]
+    for t in journal.transactions {
+        for p in t.postings {
+            if within(name: p.account, root: account) {
+                let code = p.amount.currency
+                running.update(key: code, default: 0, fn(n) => n + p.amount.cents)
+                let amount = format_amount(p.amount.cents).pad_left(12)
+                let balance = format_amount(running[code]).pad_left(12)
+                let what = "${fit(t.description, width: 20)}  ${fit(p.account, width: 20)}"
+                rows.push("${t.date}  ${what}${amount} ${code}${balance} ${code}")
+            }
+        }
+    }
+    if rows.is_empty() {
+        return "no postings"
+    }
+    rows.join("\n")
+}
+
+fn selected(name: String, root: String) -> Bool {
+    root == "" || within(name: name, root: root)
+}
+
+fn row(label: String, cents: Int) -> String {
+    label.pad_right(NAME_WIDTH) + format_amount(cents).pad_left(AMOUNT_WIDTH)
+}
+
+/// One row per currency in alphabetical order, with `label` on the first.
+fn rows_for(label: String, amounts: Map[String, Int]) -> List[String] {
+    var rows: List[String] = []
+    for code in amounts.keys().sorted() {
+        let shown = if rows.is_empty() { label } else { "" }
+        rows.push(row(shown, cents: amounts[code]) + " " + code)
+    }
+    rows
+}
+
+fn non_zero(amounts: Map[String, Int]) -> Map[String, Int] {
+    Map.from(amounts.entries().filter(fn(e) => e.value != 0).map(fn(e) => (e.key, e.value)))
+}
+
+/// `text` padded to `width`, or cut to `width - 2` characters and ".." when it is longer.
+fn fit(text: String, width: Int) -> String {
+    if text.len() > width {
+        return text.slice(start: 0, end: width - 2) + ".."
+    }
+    text.pad_right(width)
+}

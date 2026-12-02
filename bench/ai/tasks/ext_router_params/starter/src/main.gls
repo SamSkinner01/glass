@@ -1,0 +1,67 @@
+use std.io
+use message.{Request}
+use middleware.{Middleware}
+use render.{render}
+use server.{Server}
+use table.{explain}
+
+/// The route table the demo server uses.
+fn routes() -> String {
+    """
+        # The users API.
+        GET     /health         health
+        GET     /users          list_users
+        POST    /users          create_user   auth
+        GET     /users/show     show_user
+        DELETE  /users/show     delete_user   auth
+        GET     /users/posts    list_posts
+        POST    /users/posts    add_post      auth
+        GET     /users/post     show_post
+        """
+}
+
+/// Reads requests from standard input, one per line: `METHOD TARGET`, then any `name:value` headers
+/// (a `+` in a value is a space), then optionally ` -- ` and the body, which is the rest of the line.
+/// Prints each rendered response and an empty line, then the access log.
+fn main() -> Result[(), String] uses io {
+    let middleware = [
+        Middleware.AccessLog,
+        Middleware.RequireToken(token: "s3cret"),
+        Middleware.DefaultHeader(name: "server", value: "glass-router"),
+    ]
+    var server = Server.new(routes(), middleware: middleware).map_err(explain)?
+    for line in server.listing() {
+        print(line)
+    }
+    print("")
+    for line in io.read_all().lines() {
+        if line.trim().is_empty() {
+            continue
+        }
+        let request = parse_request(line)?
+        print(render(server.handle(request), method: request.method))
+        print("")
+    }
+    for entry in server.log {
+        print(entry)
+    }
+    Ok(())
+}
+
+fn parse_request(line: String) -> Result[Request, String] {
+    let (head, body) = match line.index_of(" -- ") {
+        Some(i) => (line.slice(start: 0, end: i), line.slice(start: i + 4, end: line.len())),
+        None => (line, ""),
+    }
+    let words = head.split_whitespace()
+    if words.len() < 2 {
+        return Err("expected `METHOD TARGET`, got `${line}`")
+    }
+    var headers: Map[String, String] = [:]
+    for word in words.skip(2) {
+        let i = word.index_of(":").ok_or("expected a `name:value` header, got `${word}`")?
+        let name = word.slice(start: 0, end: i).to_lower()
+        headers[name] = word.slice(start: i + 1, end: word.len()).replace(old: "+", new: " ")
+    }
+    Ok(Request { method: words[0], target: words[1], headers: headers, body: body })
+}

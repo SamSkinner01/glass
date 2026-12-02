@@ -1,0 +1,60 @@
+use events.{Event, Outcome, job_of}
+
+/// Where a job is in its life.
+pub enum JobState {
+    /// Not submitted yet.
+    Waiting,
+    /// Ready to run attempt `attempt`, since `since_ms`.
+    Queued(since_ms: Int, attempt: Int),
+    /// Attempt `attempt` has been running on worker `worker` since `since_ms`.
+    Running(worker: Int, attempt: Int, since_ms: Int),
+    /// Finished successfully at `at_ms`, after `attempts` attempts.
+    Succeeded(at_ms: Int, attempts: Int),
+    /// Finished unsuccessfully at `at_ms`, after `attempts` attempts.
+    Failed(at_ms: Int, attempts: Int),
+    /// Waiting to join the queue again at `at_ms`, for attempt `attempt`.
+    Retrying(attempt: Int, at_ms: Int),
+}
+
+/// One word for the state: "waiting", "queued", "running", "succeeded", "failed" or "retrying".
+pub fn label(state: JobState) -> String {
+    match state {
+        JobState.Waiting => "waiting",
+        JobState.Queued(..) => "queued",
+        JobState.Running(..) => "running",
+        JobState.Succeeded(..) => "succeeded",
+        JobState.Failed(..) => "failed",
+        JobState.Retrying(..) => "retrying",
+    }
+}
+
+/// Whether the job has finished, one way or the other.
+pub fn is_finished(state: JobState) -> Bool {
+    match state {
+        JobState.Succeeded(..) | JobState.Failed(..) => true,
+        JobState.Waiting | JobState.Queued(..) | JobState.Running(..) | JobState.Retrying(..) => false,
+    }
+}
+
+/// The state after `event` happens, at `at_ms`, to a job in `state`. Panics if the event can't
+/// happen in that state, which would be a bug in the simulator.
+pub fn next_state(state: JobState, event: Event, at_ms: Int) -> JobState {
+    match (state, event) {
+        (JobState.Waiting, Event.Submit(..)) => JobState.Queued(since_ms: at_ms, attempt: 1),
+        (JobState.Queued(attempt, ..), Event.Start(worker, ..)) => {
+            JobState.Running(worker: worker, attempt: attempt, since_ms: at_ms)
+        },
+        (JobState.Running(attempt, ..), Event.Finish(outcome, ..)) => {
+            match outcome {
+                Outcome.Succeeded => JobState.Succeeded(at_ms: at_ms, attempts: attempt),
+                Outcome.Failed | Outcome.TimedOut => {
+                    JobState.Failed(at_ms: at_ms, attempts: attempt)
+                },
+            }
+        },
+        (JobState.Retrying(attempt, ..), Event.Retry(..)) => {
+            JobState.Queued(since_ms: at_ms, attempt: attempt)
+        },
+        (s, e) => panic("job `${job_of(e)}` is ${label(s)} and can't take ${e}"),
+    }
+}

@@ -1,0 +1,19 @@
+use std.io
+use config.{explain, parse_config}
+use pool.{simulate}
+use report.{summary}
+
+/// Reads a config file from standard input, simulates it, and prints the log, a blank line and
+/// the summary.
+fn main() -> Result[(), String] uses io {
+    let config = parse_config(io.read_all()).map_err(explain)?
+    let run = simulate(config)
+    for line in run.log {
+        print(line)
+    }
+    print("")
+    for line in summary(config, run: run) {
+        print(line)
+    }
+    Ok(())
+}

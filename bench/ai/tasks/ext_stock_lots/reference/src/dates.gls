@@ -1,0 +1,61 @@
+/// A calendar day. Build one with `parse_date` or a struct literal.
+pub struct Date {
+    year: Int,
+    month: Int,
+    day: Int,
+}
+
+impl Date {
+    /// The date as the number yyyymmdd (2026-03-01 is 20260301), for comparing and sorting.
+    pub fn key(self) -> Int {
+        self.year * 10000 + self.month * 100 + self.day
+    }
+
+    /// Whether this date comes before `other`.
+    pub fn is_before(self, other: Date) -> Bool {
+        self.key() < other.key()
+    }
+
+    /// The date written YYYY-MM-DD: "2026-03-01".
+    pub fn iso(self) -> String {
+        let month = "${self.month}".pad_left(2, fill: '0')
+        let day = "${self.day}".pad_left(2, fill: '0')
+        "${self.year}-${month}-${day}"
+    }
+}
+
+/// Parses a date written YYYY-MM-DD (four digits, `-`, two digits, `-`, two digits) that names
+/// a real day from 2000-01-01 to 2099-12-31, leap days included.
+pub fn parse_date(text: String) -> Option[Date] {
+    let cs = text.chars()
+    if cs.len() != 10 || cs[4] != '-' || cs[7] != '-' {
+        return None
+    }
+    for (i, c) in cs.enumerate() {
+        if i != 4 && i != 7 && !c.is_digit() {
+            return None
+        }
+    }
+    let year = text.slice(start: 0, end: 4).parse_int()?
+    let month = text.slice(start: 5, end: 7).parse_int()?
+    let day = text.slice(start: 8, end: 10).parse_int()?
+    if year < 2000 || year > 2099 || month < 1 || month > 12 {
+        return None
+    }
+    if day < 1 || day > days_in_month(year: year, month: month) {
+        return None
+    }
+    Some(Date { year, month, day })
+}
+
+fn days_in_month(year: Int, month: Int) -> Int {
+    match month {
+        2 => if is_leap(year) { 29 } else { 28 },
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+fn is_leap(year: Int) -> Bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}

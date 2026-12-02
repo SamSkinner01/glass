@@ -1,0 +1,103 @@
+use handlers.{HANDLERS}
+use route.{METHODS, Route}
+
+/// Why a route table couldn't be loaded. `line` counts from 1.
+pub enum TableError {
+    Syntax(line: Int, detail: String),
+    UnknownMethod(line: Int, method: String),
+    BadPattern(line: Int, pattern: String, reason: String),
+    UnknownHandler(line: Int, name: String),
+    UnknownOption(line: Int, option: String),
+}
+
+/// Reads a route table: one route per line, `METHOD PATTERN HANDLER [auth]`, with words separated
+/// by any whitespace. Blank lines and lines whose first non-blank character is `#` are skipped.
+///
+/// Each line is checked in this order: at least three words, the method (one of `METHODS`), the
+/// pattern (see `parse_pattern`), the handler (one of `HANDLERS`), then any further words, of which
+/// only `auth` is known. Lines are checked from the top, and the first problem is returned.
+pub fn parse_table(text: String) -> Result[List[Route], TableError] {
+    var routes: List[Route] = []
+    for (i, raw) in text.lines().enumerate() {
+        let line = i + 1
+        let trimmed = raw.trim()
+        if trimmed.is_empty() || trimmed.starts_with("#") {
+            continue
+        }
+        let words = trimmed.split_whitespace()
+        if words.len() < 3 {
+            return Err(
+                TableError.Syntax(
+                    line: line,
+                    detail: "expected `METHOD PATTERN HANDLER`, got ${words.len()} word(s)",
+                ),
+            )
+        }
+        let method = words[0]
+        if !METHODS.contains(method) {
+            return Err(TableError.UnknownMethod(line: line, method: method))
+        }
+        let segments = parse_pattern(words[1])
+            .map_err(fn(reason) => {
+                TableError.BadPattern(line: line, pattern: words[1], reason: reason)
+            })?
+        let handler = words[2]
+        if !HANDLERS.contains(handler) {
+            return Err(TableError.UnknownHandler(line: line, name: handler))
+        }
+        var auth = false
+        for option in words.skip(3) {
+            if option != "auth" {
+                return Err(TableError.UnknownOption(line: line, option: option))
+            }
+            auth = true
+        }
+        routes.push(Route { method, segments, handler, auth, line })
+    }
+    Ok(routes)
+}
+
+/// Splits a pattern into segments, or gives the reason it's invalid. "/" is the root, with no segments.
+/// Otherwise the pattern is `/` followed by segments separated by `/`, each checked from left to right:
+/// - an empty segment (as in "/a//b" or "/a/") is "empty segment";
+/// - "." and ".." are "`.` and `..` are not allowed";
+/// - a segment may only use lowercase ASCII letters, digits, `-`, `_` and `.`; the first other
+///   character `c` is "invalid character `c`".
+pub fn parse_pattern(text: String) -> Result[List[String], String] {
+    if !text.starts_with("/") {
+        return Err("must start with `/`")
+    }
+    if text == "/" {
+        return Ok([])
+    }
+    var segments: List[String] = []
+    for segment in text.slice(start: 1, end: text.len()).split("/") {
+        if segment.is_empty() {
+            return Err("empty segment")
+        }
+        if segment == "." || segment == ".." {
+            return Err("`.` and `..` are not allowed")
+        }
+        match segment.chars().find(fn(c) => !static_char(c)) {
+            Some(c) => return Err("invalid character `${c}`"),
+            None => {},
+        }
+        segments.push(segment)
+    }
+    Ok(segments)
+}
+
+/// A message for people, starting with the line: "line 3: unknown method `FETCH`".
+pub fn explain(error: TableError) -> String {
+    match error {
+        TableError.Syntax(line, detail) => "line ${line}: ${detail}",
+        TableError.UnknownMethod(line, method) => "line ${line}: unknown method `${method}`",
+        TableError.BadPattern(line, pattern, reason) => "line ${line}: bad pattern `${pattern}`: ${reason}",
+        TableError.UnknownHandler(line, name) => "line ${line}: unknown handler `${name}`",
+        TableError.UnknownOption(line, option) => "line ${line}: unknown option `${option}`",
+    }
+}
+
+fn static_char(c: Char) -> Bool {
+    (c >= 'a' && c <= 'z') || c.is_digit() || c == '-' || c == '_' || c == '.'
+}

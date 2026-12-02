@@ -1,0 +1,91 @@
+use context.{Context}
+use handlers.{dispatch}
+use matcher.{RouteMatch, find_route}
+use message.{Request, Response, text}
+use middleware.{Middleware, after, before}
+use paths.{explain_target, parse_target, render_path}
+use route.{Route, describe}
+use store.{Store}
+use table.{TableError, parse_table}
+
+/// The router and everything it keeps between requests.
+pub struct Server {
+    routes: List[Route],
+    middleware: List[Middleware],
+    store: Store,
+    /// The lines `Middleware.AccessLog` has recorded, oldest first.
+    log: List[String],
+}
+
+impl Server {
+    /// A server for a route table (see `table.parse_table`), with an empty store and log.
+    pub fn new(table: String, middleware: List[Middleware]) -> Result[Server, TableError] {
+        Ok(
+            Server {
+                routes: parse_table(table)?,
+                middleware: middleware,
+                store: Store.new(),
+                log: [],
+            },
+        )
+    }
+
+    /// Answers one request:
+    /// 1. A target that `parse_target` rejects is 400, with `explain_target` as the body.
+    /// 2. A target with no route is 404 "no route for METHOD PATH", where PATH is the normalized
+    ///    path (`render_path` of the segments).
+    /// 3. A target whose path has routes, but none for the method, is 405 "method METHOD not allowed
+    ///    for PATH", with the header `allow` listing the allowed methods, separated by ", ".
+    /// 4. Otherwise each middleware's `before` runs in order, and the first response it gives
+    ///    answers the request; if none does, the route's handler answers it.
+    /// Whatever the outcome, each middleware's `after` then runs in order on the response.
+    pub fn handle(var self, request: Request) -> Response {
+        var response = self.respond(request)
+        for m in self.middleware {
+            let (next, line) = after(m, request: request, response: response)
+            response = next
+            match line {
+                Some(text) => self.log.push(text),
+                None => {},
+            }
+        }
+        response
+    }
+
+    /// The routes, one `describe` line each, in table order.
+    pub fn listing(self) -> List[String] {
+        self.routes.map(describe)
+    }
+
+    fn respond(var self, request: Request) -> Response {
+        let target = match parse_target(request.target) {
+            Ok(t) => t,
+            Err(e) => return text(400, body: explain_target(e)),
+        }
+        match find_route(self.routes, method: request.method, segments: target.segments) {
+            RouteMatch.NotFound => {
+                text(404, body: "no route for ${request.method} ${render_path(target.segments)}")
+            },
+            RouteMatch.MethodNotAllowed(allowed) => {
+                var response = text(
+                    405,
+                    body: "method ${request.method} not allowed for ${render_path(target.segments)}",
+                )
+                response.headers["allow"] = allowed.join(", ")
+                response
+            },
+            RouteMatch.Found(route, params) => {
+                for m in self.middleware {
+                    match before(m, request: request, route: route) {
+                        Some(response) => return response,
+                        None => {},
+                    }
+                }
+                let ctx = Context { request: request, query: target.query, params: params }
+                let (store, response) = dispatch(route.handler, ctx: ctx, store: self.store)
+                self.store = store
+                response
+            },
+        }
+    }
+}

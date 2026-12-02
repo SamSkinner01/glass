@@ -1,0 +1,77 @@
+use names.{valid_client, valid_route}
+
+/// The latest time a request may have, in milliseconds.
+pub const MAX_TIME_MS: Int = 1000000000
+
+/// One request from the log: when it arrived, who sent it and the route as written.
+pub struct Request {
+    t_ms: Int,
+    client: String,
+    route: String,
+}
+
+/// Parses a request log, one request per line: fields `t=MS`, `client=NAME` and
+/// `route=PATH` in any order, separated by any whitespace. Blank lines and lines whose first
+/// non-blank character is `#` are skipped. Times must not go backwards. Errors name the
+/// line: "line 4: missing field `route`".
+pub fn parse_requests(lines: List[String]) -> Result[List[Request], String] {
+    var requests: List[Request] = []
+    var last = 0
+    for (i, raw) in lines.enumerate() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let at = "line ${i + 1}"
+        let request = parse_request(line).map_err(fn(e) => "${at}: ${e}")?
+        if request.t_ms < last {
+            return Err("${at}: time ${request.t_ms} is before ${last}")
+        }
+        last = request.t_ms
+        requests.push(request)
+    }
+    Ok(requests)
+}
+
+fn parse_request(line: String) -> Result[Request, String] {
+    var fields: Map[String, String] = [:]
+    for word in line.split_whitespace() {
+        let eq = word.index_of("=").ok_or("expected `key=value`, got `${word}`")?
+        let key = word.slice(start: 0, end: eq)
+        let value = word.slice(start: eq + 1, end: word.len())
+        if !["t", "client", "route"].contains(key) {
+            return Err("unknown field `${key}`")
+        }
+        if fields.contains_key(key) {
+            return Err("duplicate field `${key}`")
+        }
+        fields[key] = value
+    }
+    let t = field(fields, key: "t")?
+    let client = field(fields, key: "client")?
+    let route = field(fields, key: "route")?
+    let t_ms = parse_time(t).ok_or("invalid time `${t}`")?
+    if !valid_client(client) {
+        return Err("invalid client `${client}`")
+    }
+    if !valid_route(route) {
+        return Err("invalid route `${route}`")
+    }
+    Ok(Request { t_ms, client, route })
+}
+
+fn field(fields: Map[String, String], key: String) -> Result[String, String] {
+    fields.get(key).ok_or("missing field `${key}`")
+}
+
+/// Digits only, from 0 to MAX_TIME_MS.
+fn parse_time(text: String) -> Option[Int] {
+    if text.is_empty() || text.len() > 10 || !text.chars().all(fn(c) => c.is_digit()) {
+        return None
+    }
+    let n = text.parse_int()?
+    if n > MAX_TIME_MS {
+        return None
+    }
+    Some(n)
+}

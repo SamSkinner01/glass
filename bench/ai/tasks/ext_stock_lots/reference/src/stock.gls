@@ -1,0 +1,149 @@
+use dates.{Date}
+
+/// Why a command can't be applied to the stock.
+pub enum StockError {
+    UnknownProduct(sku: String),
+    NotEnough(sku: String, have: Int, want: Int),
+    Expired(sku: String, have: Int, want: Int),
+    UnknownLot(sku: String, location: String, lot: String),
+    LotMismatch(sku: String, lot: String, expiry: Date),
+}
+
+/// A message for people: "unknown product `A-100`", "not enough `A-100`: have 5, want 8",
+/// "not enough unexpired `A-100`: have 5, want 8", "no lot `L1` of `A-100` at MAIN" or
+/// "lot `L1` of `A-100` already expires 2026-05-01".
+pub fn explain(error: StockError) -> String {
+    match error {
+        StockError.UnknownProduct(sku) => "unknown product `${sku}`",
+        StockError.NotEnough(sku, have, want) => "not enough `${sku}`: have ${have}, want ${want}",
+        StockError.Expired(sku, have, want) => {
+            "not enough unexpired `${sku}`: have ${have}, want ${want}"
+        },
+        StockError.UnknownLot(sku, location, lot) => "no lot `${lot}` of `${sku}` at ${location}",
+        StockError.LotMismatch(sku, lot, expiry) => {
+            "lot `${lot}` of `${sku}` already expires ${expiry.iso()}"
+        },
+    }
+}
+
+/// Some quantity of one lot of a SKU at one location.
+pub struct Lot {
+    id: String,
+    expiry: Date,
+    qty: Int,
+}
+
+/// The lots of each SKU at each location. Every stored quantity is positive: a lot whose
+/// quantity reaches 0 is dropped, then a location with no lots left, then a SKU with no
+/// locations left. The lots at a location are kept by expiry date, then lot id.
+pub struct Stock {
+    levels: Map[String, Map[String, List[Lot]]],
+}
+
+impl Stock {
+    /// No stock anywhere.
+    pub fn empty() -> Self {
+        Stock { levels: [:] }
+    }
+
+    /// The lots of `sku` at `location`, by expiry date, then lot id.
+    pub fn lots(self, sku: String, location: String) -> List[Lot] {
+        match self.levels.get(sku) {
+            Some(at) => at.get(location).unwrap_or([]),
+            None => [],
+        }
+    }
+
+    /// The quantity of `sku` at `location` over every lot, 0 when there is none.
+    pub fn on_hand(self, sku: String, location: String) -> Int {
+        self.lots(sku: sku, location: location).map(fn(lot) => lot.qty).sum()
+    }
+
+    /// The quantity of `sku` over every location.
+    pub fn total(self, sku: String) -> Int {
+        self.locations(sku).map(fn(location) => self.on_hand(sku: sku, location: location)).sum()
+    }
+
+    /// The locations holding `sku`, sorted.
+    pub fn locations(self, sku: String) -> List[String] {
+        match self.levels.get(sku) {
+            Some(at) => at.keys().sorted(),
+            None => [],
+        }
+    }
+
+    /// The SKUs held anywhere, sorted.
+    pub fn skus(self) -> List[String] {
+        self.levels.keys().sorted()
+    }
+
+    /// The expiry date of lot `lot` of `sku`, wherever it is held, or None.
+    pub fn expiry_of(self, sku: String, lot: String) -> Option[Date] {
+        for location in self.locations(sku) {
+            for held in self.lots(sku: sku, location: location) {
+                if held.id == lot {
+                    return Some(held.expiry)
+                }
+            }
+        }
+        None
+    }
+
+    /// Adds `lot` at `location`; its quantity joins a lot with the same id already there.
+    pub fn put(var self, sku: String, location: String, lot: Lot)
+        requires lot.qty > 0
+    {
+        var lots = self.lots(sku: sku, location: location)
+        var found = false
+        for (i, held) in lots.enumerate() {
+            if held.id == lot.id {
+                lots[i].qty += lot.qty
+                found = true
+            }
+        }
+        if !found {
+            lots = (lots + [lot]).sorted_by(fn(l) => (l.expiry.key(), l.id))
+        }
+        var at = self.levels.get(sku).unwrap_or([:])
+        at[location] = lots
+        self.levels[sku] = at
+    }
+
+    /// Takes `qty` of lot `lot` of `sku` from `location`. Fails with UnknownLot when the lot
+    /// isn't there, and with NotEnough, naming the lot's quantity, when it holds less than `qty`.
+    pub fn take(
+        var self,
+        sku: String,
+        location: String,
+        lot: String,
+        qty: Int,
+    ) -> Result[(), StockError]
+        requires qty > 0
+    {
+        var lots = self.lots(sku: sku, location: location)
+        let i = lots.map(fn(l) => l.id)
+            .index_of(lot)
+            .ok_or(StockError.UnknownLot(sku: sku, location: location, lot: lot))?
+        let have = lots[i].qty
+        if have < qty {
+            return Err(StockError.NotEnough(sku: sku, have: have, want: qty))
+        }
+        if have == qty {
+            lots.remove_at(i)
+        } else {
+            lots[i].qty = have - qty
+        }
+        var at = self.levels[sku]
+        if lots.is_empty() {
+            at.remove(location)
+        } else {
+            at[location] = lots
+        }
+        if at.is_empty() {
+            self.levels.remove(sku)
+        } else {
+            self.levels[sku] = at
+        }
+        Ok(())
+    }
+}

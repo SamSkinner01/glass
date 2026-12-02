@@ -1,0 +1,27 @@
+use errors.{TemplateError, explain}
+use lexer.{tokenize}
+use parser.{Node, parse}
+use renderer.{render_nodes}
+use context.{Context}
+use value.{Value}
+
+/// A compiled template, ready to render with any data.
+pub struct Template {
+    nodes: List[Node],
+}
+
+/// Compiles a template's source.
+pub fn compile_template(source: String) -> Result[Template, TemplateError] {
+    Ok(Template { nodes: parse(tokenize(source)?)? })
+}
+
+/// Renders a compiled template with `data` as the outermost frame.
+pub fn render(template: Template, data: Value) -> Result[String, TemplateError] {
+    render_nodes(template.nodes, ctx: Context.new(data))
+}
+
+/// Compiles and renders in one step; an error is given as `explain` puts it.
+pub fn render_string(source: String, data: Value) -> Result[String, String] {
+    let template = compile_template(source).map_err(explain)?
+    render(template, data: data).map_err(explain)
+}

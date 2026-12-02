@@ -1,0 +1,70 @@
+/// One non-blank line of CSV text: its line number, counting every line from 1, and its fields.
+pub struct Record {
+    line: Int,
+    fields: List[String],
+}
+
+/// Why CSV text couldn't be read: the line number and "unclosed quote" or
+/// "text after closing quote".
+pub struct CsvError {
+    line: Int,
+    reason: String,
+}
+
+/// Splits CSV text into records, one for each line that isn't empty or only whitespace.
+pub fn parse_csv(text: String) -> Result[List[Record], CsvError] {
+    var records: List[Record] = []
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue
+        }
+        let fields = parse_line(line)
+            .map_err(fn(reason) => CsvError { line: i + 1, reason: reason })?
+        records.push(Record { line: i + 1, fields: fields })
+    }
+    Ok(records)
+}
+
+/// The fields of one line, split at commas. A field whose first character is `"` is quoted: it
+/// runs to the next `"` that isn't doubled, and inside it `""` stands for one `"` and commas are
+/// ordinary characters. A `"` anywhere else is an ordinary character. Nothing is trimmed.
+/// Errors: "unclosed quote", or "text after closing quote" when a quoted field's closing quote
+/// isn't followed by a comma or the end of the line.
+pub fn parse_line(line: String) -> Result[List[String], String] {
+    let chars = line.chars()
+    var fields: List[String] = []
+    var field = ""
+    var quoted = false
+    var closed = false
+    var i = 0
+    while i < chars.len() {
+        let c = chars[i]
+        if quoted {
+            if c != '"' {
+                field = field + "${c}"
+            } else if i + 1 < chars.len() && chars[i + 1] == '"' {
+                field = field + "\""
+                i += 1
+            } else {
+                quoted = false
+                closed = true
+            }
+        } else if c == ',' {
+            fields.push(field)
+            field = ""
+            closed = false
+        } else if closed {
+            return Err("text after closing quote")
+        } else if c == '"' && field.is_empty() {
+            quoted = true
+        } else {
+            field = field + "${c}"
+        }
+        i += 1
+    }
+    if quoted {
+        return Err("unclosed quote")
+    }
+    fields.push(field)
+    Ok(fields)
+}

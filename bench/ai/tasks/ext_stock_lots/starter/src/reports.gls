@@ -1,0 +1,63 @@
+use audit_log.{AuditEntry, entry_sku}
+use products.{Catalog}
+use stock.{Stock}
+
+/// The stock report. For each SKU held anywhere, sorted, a line "A-100 Paracetamol 500mg: 45"
+/// (SKU, catalog name, total), then a line "  MAIN: 30" (two spaces) for each location
+/// holding it, sorted.
+pub fn stock_report(stock: Stock, catalog: Catalog) -> List[String] {
+    var lines: List[String] = []
+    for sku in stock.skus() {
+        lines.push("${sku} ${catalog.name_of(sku)}: ${stock.total(sku)}")
+        for location in stock.locations(sku) {
+            lines.push("  ${location}: ${stock.on_hand(sku: sku, location: location)}")
+        }
+    }
+    lines
+}
+
+/// The products, in catalog order, whose total stock is below their reorder level:
+/// "A-100 Paracetamol 500mg: 5 on hand, reorder level 20".
+pub fn reorder_report(stock: Stock, catalog: Catalog) -> List[String] {
+    var lines: List[String] = []
+    for product in catalog.products.values() {
+        let total = stock.total(product.sku)
+        if total < product.reorder_level {
+            lines.push(
+                "${product.sku} ${product.name}: ${total} on hand, reorder level ${product.reorder_level}",
+            )
+        }
+    }
+    lines
+}
+
+/// What happened to each SKU over a run of audit entries, SKUs in the order they first
+/// appear: "A-100: received 50, shipped 20, adjusted -3, moved 10". Each number is the sum
+/// over that kind of entry (adjusted is the sum of the deltas, so it may be negative).
+pub fn activity_report(entries: List[AuditEntry]) -> List[String] {
+    var totals: Map[String, Activity] = [:]
+    for entry in entries {
+        let sku = entry_sku(entry)
+        if !totals.contains_key(sku) {
+            totals[sku] = Activity { received: 0, shipped: 0, adjusted: 0, moved: 0 }
+        }
+        match entry {
+            AuditEntry.Received(qty, ..) => totals[sku].received += qty,
+            AuditEntry.Shipped(qty, ..) => totals[sku].shipped += qty,
+            AuditEntry.Adjusted(delta, ..) => totals[sku].adjusted += delta,
+            AuditEntry.Moved(qty, ..) => totals[sku].moved += qty,
+        }
+    }
+    totals.entries()
+        .map(fn(e) => {
+            let a = e.value
+            "${e.key}: received ${a.received}, shipped ${a.shipped}, adjusted ${a.adjusted}, moved ${a.moved}"
+        })
+}
+
+struct Activity {
+    received: Int,
+    shipped: Int,
+    adjusted: Int,
+    moved: Int,
+}

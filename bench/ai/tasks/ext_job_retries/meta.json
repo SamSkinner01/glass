@@ -1,0 +1,10 @@
+{
+  "id": "ext_job_retries",
+  "category": "extension",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/config.gls", "src/events.gls", "src/state.gls", "src/logfmt.gls", "src/metrics.gls", "src/pool.gls", "src/report.gls"],
+  "python_files": ["config.py", "events.py", "state.py", "logfmt.py", "metrics.py", "pool.py", "report.py"],
+  "summary": "Add retries with exponential backoff to a ten-module job-runner simulation: config keys and a new error, a Retrying state and Retry event handled at every match site, log, metrics and summary lines."
+}

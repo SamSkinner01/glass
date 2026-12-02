@@ -1,0 +1,371 @@
+use errors.{TemplateError, explain}
+use source.{Pos}
+use template.{compile_template, render, render_string}
+use value.{Value, from_json}
+
+fn data(json_text: String) -> Value {
+    from_json(json_text).expect("the test data is valid JSON")
+}
+
+fn run(source: String, json_text: String) -> Result[String, String] {
+    render_string(source, data: data(json_text))
+}
+
+fn error_of(source: String, json_text: String) -> TemplateError {
+    let result = match compile_template(source) {
+        Ok(t) => render(t, data: data(json_text)),
+        Err(e) => Err(e),
+    }
+    match result {
+        Ok(text) => panic("expected an error, got ${text}"),
+        Err(e) => e,
+    }
+}
+
+fn pos(line: Int, column: Int) -> Pos {
+    Pos { line: line, column: column }
+}
+
+fn escaped(text: String) -> String {
+    text.replace(old: "&", new: "&amp;")
+        .replace(old: "<", new: "&lt;")
+        .replace(old: ">", new: "&gt;")
+        .replace(old: "\"", new: "&quot;")
+        .replace(old: "'", new: "&#39;")
+}
+
+test "variables and plain text" {
+    assert(run(source: "Hello, {\{name}}!", json_text: "{\"name\": \"Ada\"}") == Ok("Hello, Ada!"))
+    assert(run(source: "[{{   name   }}]", json_text: "{\"name\": \"Ada\"}") == Ok("[Ada]"))
+    assert(
+        run(source: "{\{n}} {\{f}} {\{t}}", json_text: "{\"n\": -42, \"f\": false, \"t\": true}") ==
+            Ok("-42 false true"),
+    )
+    assert(run(source: "a } b }} c {", json_text: "{}") == Ok("a } b }} c {"))
+    assert(run(source: "", json_text: "{}") == Ok(""))
+    assert(
+        run(source: "line 1\nline 2 {\{x}}\n", json_text: "{\"x\": 1}") == Ok("line 1\nline 2 1\n"),
+    )
+}
+
+test "dotted names" {
+    let json_text = "{\"user\": {\"name\": \"Ada\", \"address\": {\"city\": \"London\"}}, \"item\": {\"user\": {\"id\": 1}}}"
+    assert(
+        run(source: "{\{user.name}} in {\{user.address.city}}", json_text: json_text) ==
+            Ok("Ada in London"),
+    )
+    assert(
+        error_of(source: "{\{user.email}}", json_text: json_text) ==
+            TemplateError.Missing(name: "user.email", pos: pos(line: 1, column: 1)),
+    )
+    assert(
+        error_of(source: "x {\{user.name.first}}", json_text: json_text) ==
+            TemplateError.Missing(name: "user.name.first", pos: pos(line: 1, column: 3)),
+    )
+    // Inside `item`, `user` is item.user, which has no `name`; the outer user.name isn't used.
+    assert(
+        error_of(source: "{{#item}}{\{user.name}}{{/item}}", json_text: json_text) ==
+            TemplateError.Missing(name: "user.name", pos: pos(line: 1, column: 10)),
+    )
+    assert(run(source: "{{#item}}{\{user.id}}{{/item}}", json_text: json_text) == Ok("1"))
+}
+
+test "variables are HTML-escaped" {
+    let link = Value.Record(fields: ["x": Value.Text(value: "<a href=\"/\">Tom & Jerry's</a>")])
+    let expected = "<p>&lt;a href=&quot;/&quot;&gt;Tom &amp; Jerry&#39;s&lt;/a&gt;</p>"
+    assert(render_string("<p>{\{x}}</p>", data: link) == Ok(expected))
+}
+
+test "escape and raw filters" {
+    let json_text = "{\"note\": \"Fish & Chips\"}"
+    assert(run(source: "{{ note | escape }}", json_text: json_text) == Ok("Fish &amp; Chips"))
+    assert(run(source: "{{ note }}", json_text: json_text) == Ok("Fish &amp; Chips"))
+    assert(run(source: "{{ note | raw }}", json_text: json_text) == Ok("Fish & Chips"))
+    assert(
+        run(source: "{{ note | escape | upper }}", json_text: json_text) == Ok("FISH &AMP; CHIPS"),
+    )
+    assert(
+        run(source: "{{ note | upper | escape }}", json_text: json_text) == Ok("FISH &amp; CHIPS"),
+    )
+    assert(
+        run(source: "{{ note | escape | escape }}", json_text: json_text) == Ok("Fish &amp;amp; Chips"),
+    )
+    assert(run(source: "{{ note | raw | escape }}", json_text: json_text) == Ok("Fish &amp; Chips"))
+}
+
+test "other filters" {
+    let json_text = "{\"name\": \"  Ada Lovelace  \", \"empty\": \"\", \"zero\": 0}"
+    assert(run(source: "[{{name | trim | upper}}]", json_text: json_text) == Ok("[ADA LOVELACE]"))
+    assert(run(source: "[{{name|lower}}]", json_text: json_text) == Ok("[  ada lovelace  ]"))
+    assert(run(source: "{{empty | default:nobody}}", json_text: json_text) == Ok("nobody"))
+    assert(
+        run(source: "{{missing | default: someone else }}", json_text: json_text) == Ok("someone else"),
+    )
+    assert(run(source: "{{zero | default:none}}", json_text: json_text) == Ok("0"))
+    assert(run(source: "{{missing | upper | default:x}}", json_text: json_text) == Ok("x"))
+    assert(run(source: "{{missing | default:<b>}}", json_text: json_text) == Ok("&lt;b&gt;"))
+    let shout = error_of(source: "{{name | shout}}", json_text: json_text)
+    assert(shout == TemplateError.UnknownFilter(name: "shout", pos: pos(line: 1, column: 1)))
+    assert(explain(shout) == "1:1: unknown filter `shout`")
+    let bare = error_of(source: "ab{{name | default}}", json_text: json_text)
+    assert(bare == TemplateError.UnknownFilter(name: "default", pos: pos(line: 1, column: 3)))
+}
+
+test "literal braces" {
+    assert(
+        run(source: "Type \\{{ name }} to insert a name.", json_text: "{}") ==
+            Ok("Type {{ name }} to insert a name."),
+    )
+    assert(run(source: "\\{{{\{x}}", json_text: "{\"x\": 1}") == Ok("{{1"))
+    assert(
+        run(source: "\\{\{name}} is {\{name}}", json_text: "{\"name\": \"Ada\"}") == Ok("{\{name}} is Ada"),
+    )
+    assert(run(source: "a \\ b \\{ c", json_text: "{}") == Ok("a \\ b \\{ c"))
+    assert(run(source: "\\\\{\{x}}", json_text: "{}") == Ok("\\{\{x}}"))
+    assert(run(source: "end \\{{", json_text: "{}") == Ok("end {{"))
+    let after = error_of(source: "\\{{ x }} {{ y }}", json_text: "{}")
+    assert(after == TemplateError.Missing(name: "y", pos: pos(line: 1, column: 10)))
+}
+
+test "sections over lists" {
+    let shop = "{\"items\": [{\"name\": \"Tea\"}, {\"name\": \"Cake\"}]}"
+    assert(
+        run(source: "{{#items}}<li>{\{name}}</li>{{/items}}", json_text: shop) ==
+            Ok("<li>Tea</li><li>Cake</li>"),
+    )
+    assert(
+        run(source: "{{#tags}}{{.}},{{/tags}}", json_text: "{\"tags\": [\"a\", \"b\", \"c\"]}") ==
+            Ok("a,b,c,"),
+    )
+    assert(
+        run(source: "before{{#items}}x{{/items}}after", json_text: "{\"items\": []}") == Ok("beforeafter"),
+    )
+    assert(
+        run(
+            source: "{{#rows}}[{{#.}}{{.}}{{/.}}]{{/rows}}",
+            json_text: "{\"rows\": [[1, 2], [3]]}",
+        ) ==
+            Ok("[12][3]"),
+    )
+    assert(run(source: "{{#nothing}}x{{/nothing}}", json_text: "{}") == Ok(""))
+}
+
+test "nested sections look in the innermost value first" {
+    let shop = "{\"name\": \"Shop\", \"items\": [{\"name\": \"Tea\"}, {\"name\": \"Cake\"}]}"
+    assert(run(source: "{{#items}}{\{name}}, {{/items}}", json_text: shop) == Ok("Tea, Cake, "))
+    let corner = "{\"shop\": \"Corner\", \"items\": [{\"name\": \"Tea\"}]}"
+    assert(
+        run(source: "{{#items}}{\{name}} at {\{shop}}{{/items}}", json_text: corner) == Ok("Tea at Corner"),
+    )
+    let groups = "{\"label\": \"root\", \"groups\": [{\"label\": \"g1\", \"members\": [{\"label\": \"m1\"}, {\"id\": 2}]}]}"
+    assert(
+        run(
+            source: "{{#groups}}{{#members}}{\{label}};{{/members}}{{/groups}}",
+            json_text: groups,
+        ) ==
+            Ok("m1;g1;"),
+    )
+    assert(
+        run(
+            source: "{{#tags}}{{.}}-{\{name}}{{/tags}}",
+            json_text: "{\"name\": \"Shop\", \"tags\": [\"x\"]}",
+        ) ==
+            Ok("x-Shop"),
+    )
+    let deep = "{\"a\": {\"v\": 1, \"b\": {\"v\": 2, \"c\": {\"w\": 3}}}}"
+    assert(
+        run(source: "{{#a}}{{#b}}{{#c}}{\{v}}{\{w}}{{/c}}{{/b}}{\{v}}{{/a}}", json_text: deep) == Ok("231"),
+    )
+}
+
+test "sections over other values" {
+    assert(
+        run(
+            source: "{{#user}}Hi {\{name}}{{/user}}",
+            json_text: "{\"user\": {\"name\": \"Ada\"}}",
+        ) ==
+            Ok("Hi Ada"),
+    )
+    assert(run(source: "{{#user}}yes{{/user}}", json_text: "{\"user\": {}}") == Ok("yes"))
+    assert(
+        run(
+            source: "{{#on}}A{{.}}{{/on}}{{#off}}B{{/off}}",
+            json_text: "{\"on\": true, \"off\": false}",
+        ) ==
+            Ok("Atrue"),
+    )
+    assert(
+        run(
+            source: "{{#t}}[{{.}}]{{/t}}{{#e}}[{{.}}]{{/e}}",
+            json_text: "{\"t\": \"hi\", \"e\": \"\"}",
+        ) ==
+            Ok("[hi]"),
+    )
+    assert(
+        run(source: "{{#n}}{{.}}{{/n}}{{#z}}zero{{/z}}", json_text: "{\"n\": 3, \"z\": 0}") == Ok("3"),
+    )
+}
+
+test "inverted sections" {
+    let json_text = "{\"items\": [], \"on\": true, \"off\": false, \"t\": \"\", \"n\": 0, \"r\": {}, \"name\": \"outer\"}"
+    assert(run(source: "{{^items}}none{{/items}}", json_text: json_text) == Ok("none"))
+    assert(run(source: "{{^missing}}m{{/missing}}", json_text: json_text) == Ok("m"))
+    assert(run(source: "{{^on}}x{{/on}}{{^off}}o{{/off}}", json_text: json_text) == Ok("o"))
+    assert(run(source: "{{^t}}t{{/t}}{{^n}}n{{/n}}{{^r}}r{{/r}}", json_text: json_text) == Ok("tn"))
+    assert(run(source: "{{^items}}{\{name}}{{/items}}", json_text: json_text) == Ok("outer"))
+    assert(run(source: "{{^items}}{{/items}}", json_text: "{\"items\": [1]}") == Ok(""))
+}
+
+test "comments" {
+    assert(run(source: "a{{! hidden }}b", json_text: "{}") == Ok("ab"))
+    assert(run(source: "a{{!\nmulti\nline\n}}b", json_text: "{}") == Ok("ab"))
+    assert(run(source: "{{  ! spaced }}x", json_text: "{}") == Ok("x"))
+    assert(run(source: "a{{! {{ not a tag }}b", json_text: "{}") == Ok("ab"))
+    assert(
+        error_of(source: "x {{! never closed", json_text: "{}") ==
+            TemplateError.UnclosedTag(pos: pos(line: 1, column: 3)),
+    )
+}
+
+test "positions after a multi-line comment" {
+    let after = error_of(source: "{{! a note\n    over two lines }} {{ missing }}", json_text: "{}")
+    assert(after == TemplateError.Missing(name: "missing", pos: pos(line: 2, column: 23)))
+    assert(explain(after) == "2:23: no value for `missing`")
+    assert(
+        error_of(source: "{{!\n}}{\{x}}", json_text: "{}") ==
+            TemplateError.Missing(name: "x", pos: pos(line: 2, column: 3)),
+    )
+    let open = error_of(source: "ab {{! one\ntwo\nthree }}{{#open}}", json_text: "{}")
+    assert(open == TemplateError.Unclosed(name: "open", pos: pos(line: 3, column: 9)))
+    let later = error_of(source: "{{! one\ntwo }}\n\n  {{^a}}{{/b}}", json_text: "{}")
+    assert(
+        later == TemplateError.Mismatched(expected: "a", found: "b", pos: pos(line: 4, column: 9)),
+    )
+    let single = error_of(source: "{{! one line }} {{ y }}", json_text: "{}")
+    assert(single == TemplateError.Missing(name: "y", pos: pos(line: 1, column: 17)))
+}
+
+test "error positions" {
+    assert(
+        error_of(source: "Hello\n  {{ user.name }}", json_text: "{}") ==
+            TemplateError.Missing(name: "user.name", pos: pos(line: 2, column: 3)),
+    )
+    assert(
+        error_of(source: "ab\ncd {{#items}}\n{{/item}}", json_text: "{}") ==
+            TemplateError.Mismatched(
+                expected: "items",
+                found: "item",
+                pos: pos(line: 3, column: 1),
+            ),
+    )
+    assert(
+        error_of(source: "héllo {\{x}}", json_text: "{}") ==
+            TemplateError.Missing(name: "x", pos: pos(line: 1, column: 7)),
+    )
+    assert(
+        error_of(source: "\t{\{x}}", json_text: "{}") ==
+            TemplateError.Missing(name: "x", pos: pos(line: 1, column: 2)),
+    )
+    assert(
+        error_of(source: "{\{a}} {\{b}}", json_text: "{}") ==
+            TemplateError.Missing(name: "a", pos: pos(line: 1, column: 1)),
+    )
+}
+
+test "syntax errors" {
+    let unclosed_tag = error_of(source: "a {{ b", json_text: "{}")
+    assert(unclosed_tag == TemplateError.UnclosedTag(pos: pos(line: 1, column: 3)))
+    assert(explain(unclosed_tag) == "1:3: `{{` is never closed")
+    let empty = error_of(source: "x{{ }}", json_text: "{}")
+    assert(empty == TemplateError.EmptyTag(pos: pos(line: 1, column: 2)))
+    assert(explain(empty) == "1:2: empty tag")
+    for bad in ["1x", "user..name", "a b", "x.", "a-b"] {
+        assert(
+            error_of(source: "{{ ${bad} }}", json_text: "{}") ==
+                TemplateError.BadName(name: bad, pos: pos(line: 1, column: 1)),
+        )
+    }
+    assert(
+        error_of(source: "{{#}}", json_text: "{}") ==
+            TemplateError.BadName(name: "", pos: pos(line: 1, column: 1)),
+    )
+    let section = error_of(source: "{{#items | upper}}", json_text: "{}")
+    assert(section == TemplateError.BadName(name: "items | upper", pos: pos(line: 1, column: 1)))
+    assert(explain(section) == "1:1: invalid name `items | upper`")
+    let crossed = error_of(source: "{{#a}}{{#b}}{{/a}}{{/b}}", json_text: "{}")
+    assert(
+        crossed == TemplateError.Mismatched(expected: "b", found: "a", pos: pos(line: 1, column: 13)),
+    )
+    assert(explain(crossed) == "1:13: expected `{{/b}}`, found `{{/a}}`")
+    let stray = error_of(source: "x{{/items}}", json_text: "{}")
+    assert(stray == TemplateError.Stray(name: "items", pos: pos(line: 1, column: 2)))
+    assert(explain(stray) == "1:2: `{{/items}}` closes nothing")
+    assert(
+        error_of(source: "{{#a}}{{#b}}{{/b}}", json_text: "{}") ==
+            TemplateError.Unclosed(name: "a", pos: pos(line: 1, column: 1)),
+    )
+    let inner = error_of(source: "{{#a}}\n  {{^b}}", json_text: "{}")
+    assert(inner == TemplateError.Unclosed(name: "b", pos: pos(line: 2, column: 3)))
+    assert(explain(inner) == "2:3: section `b` is never closed")
+    assert(run(source: "{{# items }}x{{/ items }}", json_text: "{\"items\": [1]}") == Ok("x"))
+    assert(compile_template("{{#a}}").is_err())
+}
+
+test "render errors" {
+    let json_text = "{\"items\": [1], \"user\": {\"name\": \"Ada\"}}"
+    let list = error_of(source: "{\{items}}", json_text: json_text)
+    assert(list == TemplateError.NotText(name: "items", pos: pos(line: 1, column: 1)))
+    assert(explain(list) == "1:1: `items` is a list or a record, not text")
+    assert(
+        error_of(source: "{\{user}}", json_text: json_text) ==
+            TemplateError.NotText(name: "user", pos: pos(line: 1, column: 1)),
+    )
+    assert(
+        error_of(source: "{{.}}", json_text: json_text) ==
+            TemplateError.NotText(name: ".", pos: pos(line: 1, column: 1)),
+    )
+    assert(run(source: "{\{x}}", json_text: json_text) == Err("1:1: no value for `x`"))
+}
+
+test "values from JSON" {
+    let expected = Value.Record(
+        fields: [
+            "a": Value.Items(
+                items: [
+                    Value.Number(value: 1),
+                    Value.Flag(value: true),
+                    Value.Text(value: "x"),
+                    Value.Record(fields: ["b": Value.Number(value: -2)]),
+                ],
+            ),
+        ],
+    )
+    assert(from_json("{\"a\": [1, true, \"x\", {\"b\": -2}]}") == Ok(expected))
+    assert(from_json("3.0") == Ok(Value.Number(value: 3)))
+    assert(from_json("2.5") == Err("2.5 is not a whole number"))
+    assert(from_json("null") == Err("null is not supported"))
+    assert(from_json("[1, null]").is_err())
+    assert(from_json("{").is_err())
+}
+
+test "a compiled template renders with different data" {
+    let source = "{{#people}}{\{name}} ({{age | default:?}})\n{{/people}}{{^people}}nobody{{/people}}"
+    let compiled = compile_template(source).expect("the template is valid")
+    let people = data("{\"people\": [{\"name\": \"Ada\", \"age\": 36}, {\"name\": \"Alan\"}]}")
+    assert(render(compiled, data: people) == Ok("Ada (36)\nAlan (?)\n"))
+    assert(render(compiled, data: data("{\"people\": []}")) == Ok("nobody"))
+    let nameless = render(compiled, data: data("{\"people\": [{\"age\": 1}]}"))
+    assert(nameless == Err(TemplateError.Missing(name: "name", pos: pos(line: 1, column: 12))))
+}
+
+test "text without tags renders unchanged" for text: String requires !text.contains("{{") {
+    assert(render_string(text, data: Value.Record(fields: [:])) == Ok(text))
+}
+
+test "variables escape once" for text: String {
+    let one = Value.Record(fields: ["x": Value.Text(value: text)])
+    assert(render_string("{\{x}}", data: one) == Ok(escaped(text)))
+    assert(render_string("{{x | escape}}", data: one) == Ok(escaped(text)))
+    assert(render_string("{{x | raw}}", data: one) == Ok(text))
+    assert(render_string("<{{x | escape | raw}}>", data: one) == Ok("<${escaped(text)}>"))
+}

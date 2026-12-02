@@ -1,0 +1,87 @@
+/// Why a command can't be applied to the stock.
+pub enum StockError {
+    UnknownProduct(sku: String),
+    NotEnough(sku: String, have: Int, want: Int),
+}
+
+/// A message for people: "unknown product `A-100`" or "not enough `A-100`: have 5, want 8".
+pub fn explain(error: StockError) -> String {
+    match error {
+        StockError.UnknownProduct(sku) => "unknown product `${sku}`",
+        StockError.NotEnough(sku, have, want) => "not enough `${sku}`: have ${have}, want ${want}",
+    }
+}
+
+/// How much of each SKU is at each location. Every stored quantity is positive: a location
+/// whose quantity reaches 0 is dropped, and so is a SKU with no locations left.
+pub struct Stock {
+    levels: Map[String, Map[String, Int]],
+}
+
+impl Stock {
+    /// No stock anywhere.
+    pub fn empty() -> Self {
+        Stock { levels: [:] }
+    }
+
+    /// The quantity of `sku` at `location`, 0 when there is none.
+    pub fn on_hand(self, sku: String, location: String) -> Int {
+        match self.levels.get(sku) {
+            Some(at) => at.get(location).unwrap_or(0),
+            None => 0,
+        }
+    }
+
+    /// The quantity of `sku` over every location.
+    pub fn total(self, sku: String) -> Int {
+        match self.levels.get(sku) {
+            Some(at) => at.values().sum(),
+            None => 0,
+        }
+    }
+
+    /// The locations holding `sku`, sorted.
+    pub fn locations(self, sku: String) -> List[String] {
+        match self.levels.get(sku) {
+            Some(at) => at.keys().sorted(),
+            None => [],
+        }
+    }
+
+    /// The SKUs held anywhere, sorted.
+    pub fn skus(self) -> List[String] {
+        self.levels.keys().sorted()
+    }
+
+    /// Adds `qty` of `sku` at `location`.
+    pub fn put(var self, sku: String, location: String, qty: Int)
+        requires qty > 0
+    {
+        var at = self.levels.get(sku).unwrap_or([:])
+        at.update(key: location, default: 0, fn(n) => n + qty)
+        self.levels[sku] = at
+    }
+
+    /// Takes `qty` of `sku` from `location`. Fails with NotEnough, naming the quantity there,
+    /// when the location holds less than `qty`.
+    pub fn take(var self, sku: String, location: String, qty: Int) -> Result[(), StockError]
+        requires qty > 0
+    {
+        let have = self.on_hand(sku: sku, location: location)
+        if have < qty {
+            return Err(StockError.NotEnough(sku: sku, have: have, want: qty))
+        }
+        var at = self.levels[sku]
+        if have == qty {
+            at.remove(location)
+        } else {
+            at[location] = have - qty
+        }
+        if at.is_empty() {
+            self.levels.remove(sku)
+        } else {
+            self.levels[sku] = at
+        }
+        Ok(())
+    }
+}

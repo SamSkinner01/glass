@@ -1,0 +1,71 @@
+use dates.{Date}
+use stock.{Lot, Stock, StockError}
+
+/// One part of a shipment or transfer: how much to take from one lot at one location.
+pub struct Pick {
+    location: String,
+    lot: String,
+    qty: Int,
+}
+
+/// Plans where to ship `qty` of `sku` from on `today`, first expired, first out: the lots
+/// at every location that haven't expired on `today` (expiry not before `today`), by expiry
+/// date, then lot id, then location, as much as each one holds, until `qty` is covered.
+/// Fails with NotEnough, naming the total held (expired lots included), when the warehouse
+/// holds less than `qty`, and with Expired, naming the unexpired total, when it holds enough
+/// but not enough unexpired.
+pub fn allocate(
+    stock: Stock,
+    sku: String,
+    qty: Int,
+    today: Date,
+) -> Result[List[Pick], StockError] {
+    let total = stock.total(sku)
+    if total < qty {
+        return Err(StockError.NotEnough(sku: sku, have: total, want: qty))
+    }
+    var usable: List[(String, Lot)] = []
+    for location in stock.locations(sku) {
+        for lot in stock.lots(sku: sku, location: location) {
+            if !lot.expiry.is_before(today) {
+                usable.push((location, lot))
+            }
+        }
+    }
+    let usable_total = usable.map(fn(p) => p.1.qty).sum()
+    if usable_total < qty {
+        return Err(StockError.Expired(sku: sku, have: usable_total, want: qty))
+    }
+    Ok(take_in_order(usable.sorted_by(fn(p) => (p.1.expiry.key(), p.1.id, p.0)), qty: qty))
+}
+
+/// Plans taking `qty` of `sku` out of `location`: its lots by expiry date, then lot id,
+/// expired ones included. Fails with NotEnough, naming the quantity there, when the
+/// location holds less than `qty`.
+pub fn allocate_at(
+    stock: Stock,
+    sku: String,
+    location: String,
+    qty: Int,
+) -> Result[List[Pick], StockError] {
+    let have = stock.on_hand(sku: sku, location: location)
+    if have < qty {
+        return Err(StockError.NotEnough(sku: sku, have: have, want: qty))
+    }
+    let lots = stock.lots(sku: sku, location: location).map(fn(lot) => (location, lot))
+    Ok(take_in_order(lots, qty: qty))
+}
+
+fn take_in_order(lots: List[(String, Lot)], qty: Int) -> List[Pick] {
+    var picks: List[Pick] = []
+    var left = qty
+    for (location, lot) in lots {
+        if left == 0 {
+            break
+        }
+        let take = lot.qty.min(left)
+        picks.push(Pick { location, lot: lot.id, qty: take })
+        left -= take
+    }
+    picks
+}

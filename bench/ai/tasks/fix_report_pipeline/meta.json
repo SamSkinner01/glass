@@ -1,0 +1,11 @@
+{
+  "id": "fix_report_pipeline",
+  "category": "bug_fix",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/csv_reader.gls", "src/pages.gls", "src/stats.gls", "src/filters.gls"],
+  "python_files": ["csv_reader.py", "pages.py", "stats.py", "filters.py"],
+  "starter_compiles": true,
+  "summary": "Bug report against an eight-module CSV-to-report pipeline: an inch mark opens a quote, an extra empty page, truncated averages, and an unreported region-key mismatch in the filter."
+}

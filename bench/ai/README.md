@@ -4,7 +4,7 @@ This benchmark measures how well AI models write Glass compared with Python (PRO
 
 Everything here is Python 3 standard library only.
 
-**Status (2026-12-02):** 33 tasks. With the current `target/debug/glass`, every reference passes its hidden tests in both languages (`bench/ai/run --reference --lang both`), and every bug-fix and extension starter fails them. `target/release/glass` may lag behind the debug build: pass `--glass` or set `$GLASS` to choose.
+**Status (2026-12-02):** 41 tasks. With the current `target/release/glass`, every reference passes its hidden tests in both languages (`bench/ai/run --reference --lang both`), and every bug-fix and extension starter fails them. `target/release/glass` may lag behind the debug build: pass `--glass` or set `$GLASS` to choose.
 
 ```
 bench/ai/
@@ -220,9 +220,11 @@ The Python side mirrors this: `baseline/test_solution.py` does `from solution im
 5. Run `bench/ai/run --reference --lang both --tasks <id>` until both are green. (A `glass` binary without `glass test` makes the Glass half report `tool_error`; `--check-only` still works.)
 6. Add the task to the table below.
 
+Python module names must not shadow an installed package: under `python3 -I`, a task's `audit.py`, `report.py` or `requests.py` loses to the system's own module.
+
 ## Tasks
 
-33 tasks in 9 categories: 9 easy, 20 medium, 4 hard.
+41 tasks in 9 categories: 9 easy, 20 medium, 12 hard. The eight hard multi-file tasks added in 0.1.1 (`ext_job_retries`, `ext_ledger_currency`, `ext_router_params`, `ext_stock_lots`, `fix_dep_resolver`, `fix_rate_limiter`, `fix_report_pipeline`, `fix_template_engine`) have starters of 453 to 744 lines over 8 to 12 modules. Each bug-fix task has one bug its report doesn't mention, which only the stated intended behavior reveals.
 
 | Task | Category | Difficulty | Grants | What it tests |
 |---|---|---|---|---|
@@ -254,8 +256,16 @@ The Python side mirrors this: `baseline/test_solution.py` does `from solution im
 | `conc_par_wordfreq` | concurrency | medium | - | Count words across documents by splitting the work over parallel tasks and merging the counts. |
 | `fix_bank_ledger` | bug_fix | medium | - | Bug report against a three-module ledger: swapped transfer legs, truncated interest, a summary that skips a line. |
 | `fix_compile_errors` | bug_fix | easy | - | Make an inventory module written with other languages' habits type-check (mutability, Option, named args, exhaustive match, Int/Float, capabilities) and fix one logic bug. |
+| `fix_dep_resolver` | bug_fix | hard | - | Bug report against an eight-module dependency resolver: versions compared as text, a wrong tilde bound, dependency edges lost so cycles go unseen, and an install order that ignores the name tie-break. |
 | `fix_moving_average` | bug_fix | easy | - | Fix the logic bugs in a small statistics module (window off-by-one, integer division, unsorted median). |
+| `fix_rate_limiter` | bug_fix | hard | - | Symptom-only bug report against a nine-module token-bucket rate limiter: lost fractional refill, unnormalized configured routes, off-by-one retry-after, plus an unreported missing burst cap. |
+| `fix_report_pipeline` | bug_fix | hard | - | Bug report against an eight-module CSV-to-report pipeline: an inch mark opens a quote, an extra empty page, truncated averages, and an unreported region-key mismatch in the filter. |
+| `fix_template_engine` | bug_fix | hard | - | Symptom-only bug report against a nine-module template engine: literal-brace escape, nested-section lookup order, double escaping, and an unreported column bug after multi-line comments. |
 | `fix_tokenizer` | bug_fix | medium | - | Bug report against an expression tokenizer: lost final token, split `<=`, escaped quote ends a string. |
 | `ext_inventory_rename` | extension | medium | - | Add a Rename command to a five-module inventory tool: enum variant, parser, store error, messages. |
+| `ext_job_retries` | extension | hard | - | Add retries with exponential backoff to a ten-module job-runner simulation: config keys and a new error, a Retrying state and Retry event handled at every match site, log, metrics and summary lines. |
+| `ext_ledger_currency` | extension | hard | - | Add currencies to an eleven-module double-entry ledger: a Money type through postings, balancing, balances and reports, a currency directive, two new errors. |
 | `ext_payment_wallet` | extension | medium | - | Add a Wallet payment method to a five-module receipt printer: JSON-tagged enum variant, validation, fee rule, masked label. |
+| `ext_router_params` | extension | hard | - | Add path parameters to a twelve-module in-memory HTTP router: segment enum, static-over-parameter precedence, 405 with a sorted allow header, duplicate and conflicting route errors. |
 | `ext_shapes_triangle` | extension | easy | - | Add a Triangle variant to a four-module shape reporter: parser, geometry, labels. |
+| `ext_stock_lots` | extension | hard | - | Track lots with expiry dates in a twelve-module warehouse stock tool: FEFO shipping that skips expired lots, lot-aware adjust/transfer, a discard command, new errors, audit lines and a by-lot report. |

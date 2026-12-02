@@ -1,0 +1,28 @@
+use accounts.{lineage}
+use journal.{Journal}
+
+/// The balance in cents of every declared account, in declaration order. Unused accounts have 0.
+pub fn balances(journal: Journal) -> Map[String, Int] {
+    var out: Map[String, Int] = [:]
+    for name in journal.accounts {
+        out[name] = 0
+    }
+    for t in journal.transactions {
+        for p in t.postings {
+            out[p.account] += p.cents
+        }
+    }
+    out
+}
+
+/// The balances with every ancestor account added: each account in `balances` and each of its
+/// ancestors maps to the sum of its own balance and the balances of all accounts below it.
+pub fn rollup(balances: Map[String, Int]) -> Map[String, Int] {
+    var out: Map[String, Int] = [:]
+    for e in balances.entries() {
+        for name in lineage(e.key) {
+            out.update(key: name, default: 0, fn(n) => n + e.value)
+        }
+    }
+    out
+}

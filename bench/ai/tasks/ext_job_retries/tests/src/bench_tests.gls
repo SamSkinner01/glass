@@ -1,0 +1,604 @@
+use config.{Config, ConfigError, explain, parse_config}
+use events.{Event, Outcome}
+use jobs.{Job, Step, step_for}
+use logfmt.{format_event, format_time}
+use metrics.{Metrics}
+use pool.{Run, retry_delay_ms, simulate}
+use report.{job_line, summary}
+use state.{JobState, label}
+use timeline.{Timeline}
+
+fn run_text(text: String) -> Run {
+    simulate(parse_config(text).expect("the test config is valid"))
+}
+
+fn config_error(text: String) -> String {
+    match parse_config(text) {
+        Ok(_) => "parsed without an error",
+        Err(e) => explain(e),
+    }
+}
+
+fn no_retries() -> String {
+    """
+        workers = 2
+        timeout_ms = 1000
+        job build takes=300
+        job lint takes=100 priority=5
+        job test at=50 takes=400 script=fail
+        job deploy at=100 takes=2000 priority=1
+        job docs at=100 takes=200
+        """
+}
+
+fn with_retries() -> String {
+    """
+        workers = 2
+        timeout_ms = 1000
+        max_retries = 2
+        backoff_ms = 150
+        job build takes=300
+        job lint takes=100 priority=5 script=fail,ok
+        job test at=50 takes=400 script=fail
+        job deploy at=100 takes=2000 priority=1
+        job docs at=100 takes=200
+        """
+}
+
+test "existing settings and jobs parse" {
+    let text = """
+        # nightly build
+        workers = 3
+        timeout_ms=5000
+
+        job build takes=300
+          job test   at=50 takes=400 priority=2 script=fail,ok,fail
+        """
+    let build = Job { name: "build", at_ms: 0, takes_ms: 300, priority: 0, script: [Step.Pass] }
+    let test_job = Job {
+        name: "test",
+        at_ms: 50,
+        takes_ms: 400,
+        priority: 2,
+        script: [Step.Fail, Step.Pass, Step.Fail],
+    }
+    let expected = Config {
+        workers: 3,
+        timeout_ms: Some(5000),
+        jobs: [build, test_job],
+        max_retries: 0,
+        backoff_ms: 1000,
+    }
+    assert(parse_config(text) == Ok(expected))
+    let one = Job { name: "a-1_b", at_ms: 0, takes_ms: 1, priority: 0, script: [Step.Pass] }
+    let minimal = Config {
+        workers: 1,
+        timeout_ms: None,
+        jobs: [one],
+        max_retries: 0,
+        backoff_ms: 1000,
+    }
+    assert(parse_config("job a-1_b takes=1") == Ok(minimal))
+}
+
+test "existing config errors" {
+    assert(config_error("") == "no jobs defined")
+    assert(config_error("workers = 2\n# job a takes=1") == "no jobs defined")
+    assert(config_error("workers 2\njob a takes=1") == "line 1: cannot parse `workers 2`")
+    assert(config_error("job a takes=1\nworkers =") == "line 2: cannot parse `workers =`")
+    assert(config_error("job a takes=1\n= 3") == "line 2: cannot parse `= 3`")
+    assert(config_error("threads = 2\njob a takes=1") == "line 1: unknown setting `threads`")
+    assert(
+        config_error("workers = 2\n\nworkers = 3\njob a takes=1") == "line 3: `workers` is set twice",
+    )
+    assert(config_error("workers = two") == "line 1: `workers` must be a whole number, got `two`")
+    assert(config_error("workers = -1") == "line 1: `workers` must be a whole number, got `-1`")
+    assert(
+        config_error("workers = 1234567890") ==
+            "line 1: `workers` must be a whole number, got `1234567890`",
+    )
+    assert(config_error("workers = 0") == "line 1: `workers` must be from 1 to 16, got 0")
+    assert(config_error("workers = 17") == "line 1: `workers` must be from 1 to 16, got 17")
+    assert(
+        config_error("timeout_ms = 3600001") ==
+            "line 1: `timeout_ms` must be from 1 to 3600000, got 3600001",
+    )
+    assert(config_error("job") == "line 1: cannot parse `job`")
+    assert(config_error("job Build takes=1") == "line 1: invalid job name `Build`")
+    assert(config_error("job 1st takes=1") == "line 1: invalid job name `1st`")
+    assert(config_error("job a takes=1\njob a takes=2") == "line 2: job `a` is defined twice")
+    assert(config_error("job a takes=1 at") == "line 1: cannot parse `at`")
+    assert(config_error("job a takes=1 at=") == "line 1: cannot parse `at=`")
+    assert(config_error("job a takes=1 retries=2") == "line 1: unknown job field `retries`")
+    assert(config_error("job a takes=1 at=5 at=6") == "line 1: job field `at` is given twice")
+    assert(config_error("job a takes=0") == "line 1: `takes` must be from 1 to 3600000, got 0")
+    assert(
+        config_error("job a takes=1 priority=10") == "line 1: `priority` must be from 0 to 9, got 10",
+    )
+    assert(
+        config_error("job a takes=1 at=soon") == "line 1: `at` must be a whole number, got `soon`",
+    )
+    assert(
+        config_error("job a takes=1 script=ok,maybe") ==
+            "line 1: script steps must be `ok` or `fail`, got `maybe`",
+    )
+    assert(
+        config_error("job a takes=1 script=ok,,fail") ==
+            "line 1: script steps must be `ok` or `fail`, got ``",
+    )
+    assert(config_error("job a at=5") == "line 1: job `a` needs `takes`")
+    assert(
+        config_error("workers = 0\njob B takes=1") == "line 1: `workers` must be from 1 to 16, got 0",
+    )
+}
+
+test "retry settings" {
+    let config = parse_config("max_retries = 3\nbackoff_ms = 250\njob a takes=10")
+        .expect("valid retry settings")
+    assert(config.max_retries == 3)
+    assert(config.backoff_ms == 250)
+    let defaults = parse_config("job a takes=10").expect("no settings at all")
+    assert(defaults.max_retries == 0)
+    assert(defaults.backoff_ms == 1000)
+    let only_retries = parse_config("job a takes=10\nmax_retries=10").expect("max_retries alone")
+    assert(only_retries.max_retries == 10)
+    assert(only_retries.backoff_ms == 1000)
+    let low = parse_config("backoff_ms = 1\nmax_retries = 1\njob a takes=10")
+        .expect("lowest backoff")
+    assert(low.max_retries == 1)
+    assert(low.backoff_ms == 1)
+    let high = parse_config("max_retries = 1\nbackoff_ms = 600000\njob a takes=10")
+        .expect("highest backoff")
+    assert(high.backoff_ms == 600000)
+    let zero = parse_config("max_retries = 0\njob a takes=10").expect("explicitly no retries")
+    assert(zero.max_retries == 0)
+}
+
+test "retry setting errors" {
+    assert(
+        config_error("max_retries = 11\njob a takes=1") ==
+            "line 1: `max_retries` must be from 0 to 10, got 11",
+    )
+    assert(
+        config_error("max_retries = -1\njob a takes=1") ==
+            "line 1: `max_retries` must be a whole number, got `-1`",
+    )
+    assert(
+        config_error("max_retries = 2\nbackoff_ms = 0\njob a takes=1") ==
+            "line 2: `backoff_ms` must be from 1 to 600000, got 0",
+    )
+    assert(
+        config_error("max_retries = 2\nbackoff_ms = 600001\njob a takes=1") ==
+            "line 2: `backoff_ms` must be from 1 to 600000, got 600001",
+    )
+    assert(
+        config_error("max_retries = 2\nbackoff_ms = 1.5") ==
+            "line 2: `backoff_ms` must be a whole number, got `1.5`",
+    )
+    assert(
+        config_error("max_retries = 1\nmax_retries = 2\njob a takes=1") ==
+            "line 2: `max_retries` is set twice",
+    )
+    assert(
+        config_error("backoff_ms = 10\nbackoff_ms = 20\nmax_retries = 1\njob a takes=1") ==
+            "line 2: `backoff_ms` is set twice",
+    )
+    assert(config_error("max_retries\njob a takes=1") == "line 1: cannot parse `max_retries`")
+    assert(config_error("job a takes=1 max_retries=2") == "line 1: unknown job field `max_retries`")
+}
+
+test "backoff needs retries" {
+    let needs = "`backoff_ms` needs `max_retries` above 0"
+    assert(config_error("backoff_ms = 200\njob a takes=1") == "line 1: ${needs}")
+    assert(config_error("job a takes=1\nmax_retries = 0\n\nbackoff_ms = 200") == "line 4: ${needs}")
+    assert(config_error("backoff_ms = 200") == "line 1: ${needs}")
+    assert(config_error("backoff_ms = 200\njob A takes=1") == "line 2: invalid job name `A`")
+    assert(parse_config("backoff_ms = 5\njob a takes=1") == Err(ConfigError.NeedsRetries(line: 1)))
+    let later = parse_config("backoff_ms = 200\nmax_retries = 1\njob a takes=1")
+    assert(later.map(fn(c) => c.max_retries) == Ok(1))
+}
+
+test "explain" {
+    assert(
+        explain(ConfigError.NeedsRetries(line: 7)) == "line 7: `backoff_ms` needs `max_retries` above 0",
+    )
+    assert(explain(ConfigError.NoJobs) == "no jobs defined")
+    assert(
+        explain(ConfigError.UnknownSetting(line: 2, key: "retries")) == "line 2: unknown setting `retries`",
+    )
+    let range = ConfigError.OutOfRange(line: 3, key: "max_retries", value: 12, min: 0, max: 10)
+    assert(explain(range) == "line 3: `max_retries` must be from 0 to 10, got 12")
+}
+
+test "retry delay doubles" {
+    assert(retry_delay_ms(backoff_ms: 100, attempt: 1) == 100)
+    assert(retry_delay_ms(backoff_ms: 100, attempt: 2) == 200)
+    assert(retry_delay_ms(backoff_ms: 100, attempt: 3) == 400)
+    assert(retry_delay_ms(backoff_ms: 150, attempt: 4) == 1200)
+    assert(retry_delay_ms(backoff_ms: 1, attempt: 10) == 512)
+    assert(retry_delay_ms(backoff_ms: 600000, attempt: 10) == 307200000)
+}
+
+test "time format" {
+    assert(format_time(0) == "00:00.000")
+    assert(format_time(1100) == "00:01.100")
+    assert(format_time(59999) == "00:59.999")
+    assert(format_time(60000) == "01:00.000")
+    assert(format_time(3723004) == "62:03.004")
+    assert(format_time(6000000) == "100:00.000")
+}
+
+test "log lines" {
+    assert(format_event(0, event: Event.Submit(job: "build")) == "[00:00.000] submit build")
+    assert(
+        format_event(250, event: Event.Start(job: "lint", worker: 2, attempt: 2)) ==
+            "[00:00.250] start lint on w2 (attempt 2)",
+    )
+    let ok = Event.Finish(job: "lint", worker: 2, attempt: 2, outcome: Outcome.Succeeded)
+    assert(format_event(400, event: ok) == "[00:00.400] lint succeeded on w2 (attempt 2)")
+    let failed = Event.Finish(job: "test", worker: 1, attempt: 1, outcome: Outcome.Failed)
+    assert(format_event(800, event: failed) == "[00:00.800] test failed on w1 (attempt 1)")
+    let slow = Event.Finish(job: "deploy", worker: 3, attempt: 3, outcome: Outcome.TimedOut)
+    assert(format_event(61100, event: slow) == "[01:01.100] deploy timed out on w3 (attempt 3)")
+    assert(
+        format_event(1700, event: Event.Retry(job: "test", attempt: 3)) ==
+            "[00:01.700] retry test (attempt 3)",
+    )
+}
+
+test "state labels" {
+    assert(label(JobState.Waiting) == "waiting")
+    assert(label(JobState.Queued(since_ms: 5, attempt: 1)) == "queued")
+    assert(label(JobState.Running(worker: 1, attempt: 1, since_ms: 5)) == "running")
+    assert(label(JobState.Succeeded(at_ms: 5, attempts: 1)) == "succeeded")
+    assert(label(JobState.Failed(at_ms: 5, attempts: 2)) == "failed")
+    assert(label(JobState.Retrying(attempt: 2, at_ms: 700)) == "retrying")
+}
+
+test "job lines" {
+    assert(job_line("a", state: JobState.Waiting) == "a: waiting")
+    assert(
+        job_line("a", state: JobState.Queued(since_ms: 100, attempt: 1)) ==
+            "a: queued since 00:00.100 (attempt 1)",
+    )
+    assert(
+        job_line("a", state: JobState.Running(worker: 2, attempt: 3, since_ms: 1250)) ==
+            "a: running on w2 since 00:01.250 (attempt 3)",
+    )
+    assert(
+        job_line("a", state: JobState.Succeeded(at_ms: 300, attempts: 1)) ==
+            "a: succeeded at 00:00.300 after 1 attempt",
+    )
+    assert(
+        job_line("a", state: JobState.Failed(at_ms: 2100, attempts: 3)) ==
+            "a: failed at 00:02.100 after 3 attempts",
+    )
+    assert(
+        job_line("test", state: JobState.Retrying(attempt: 2, at_ms: 950)) ==
+            "test: retrying at 00:00.950 (attempt 2)",
+    )
+}
+
+test "a run without retries is unchanged" {
+    let run = run_text(no_retries())
+    assert(
+        run.log ==
+            [
+                "[00:00.000] submit build",
+                "[00:00.000] submit lint",
+                "[00:00.000] start lint on w1 (attempt 1)",
+                "[00:00.000] start build on w2 (attempt 1)",
+                "[00:00.050] submit test",
+                "[00:00.100] submit deploy",
+                "[00:00.100] submit docs",
+                "[00:00.100] lint succeeded on w1 (attempt 1)",
+                "[00:00.100] start deploy on w1 (attempt 1)",
+                "[00:00.300] build succeeded on w2 (attempt 1)",
+                "[00:00.300] start test on w2 (attempt 1)",
+                "[00:00.700] test failed on w2 (attempt 1)",
+                "[00:00.700] start docs on w2 (attempt 1)",
+                "[00:00.900] docs succeeded on w2 (attempt 1)",
+                "[00:01.100] deploy timed out on w1 (attempt 1)",
+            ],
+    )
+    assert(
+        run.states ==
+            [
+                "build": JobState.Succeeded(at_ms: 300, attempts: 1),
+                "lint": JobState.Succeeded(at_ms: 100, attempts: 1),
+                "test": JobState.Failed(at_ms: 700, attempts: 1),
+                "deploy": JobState.Failed(at_ms: 1100, attempts: 1),
+                "docs": JobState.Succeeded(at_ms: 900, attempts: 1),
+            ],
+    )
+    let expected = Metrics {
+        submitted: 5,
+        started: 5,
+        succeeded: 3,
+        failed: 2,
+        retries: 0,
+        busy_ms: 2000,
+        wait_ms: 850,
+        makespan_ms: 1100,
+    }
+    assert(run.metrics == expected)
+}
+
+test "summary without retries" {
+    let config = parse_config(no_retries()).expect("valid")
+    assert(
+        summary(config, run: simulate(config)) ==
+            [
+                "jobs: 5 on 2 workers",
+                "succeeded: 3",
+                "failed: 2",
+                "retries: 0",
+                "makespan: 00:01.100",
+                "utilization: 90%",
+                "average wait: 170 ms",
+                "build: succeeded at 00:00.300 after 1 attempt",
+                "lint: succeeded at 00:00.100 after 1 attempt",
+                "test: failed at 00:00.700 after 1 attempt",
+                "deploy: failed at 00:01.100 after 1 attempt",
+                "docs: succeeded at 00:00.900 after 1 attempt",
+            ],
+    )
+}
+
+test "summary of a run that has not started" {
+    let config = parse_config("job a takes=5").expect("valid")
+    let run = Run {
+        log: [],
+        states: ["a": JobState.Waiting],
+        metrics: Metrics {
+            submitted: 0,
+            started: 0,
+            succeeded: 0,
+            failed: 0,
+            retries: 0,
+            busy_ms: 0,
+            wait_ms: 0,
+            makespan_ms: 0,
+        },
+    }
+    assert(
+        summary(config, run: run) ==
+            [
+                "jobs: 1 on 1 worker",
+                "succeeded: 0",
+                "failed: 0",
+                "retries: 0",
+                "makespan: 00:00.000",
+                "utilization: 0%",
+                "average wait: 0 ms",
+                "a: waiting",
+            ],
+    )
+}
+
+test "failed and timed-out attempts are retried with backoff" {
+    assert(
+        run_text(with_retries()).log ==
+            [
+                "[00:00.000] submit build",
+                "[00:00.000] submit lint",
+                "[00:00.000] start lint on w1 (attempt 1)",
+                "[00:00.000] start build on w2 (attempt 1)",
+                "[00:00.050] submit test",
+                "[00:00.100] submit deploy",
+                "[00:00.100] submit docs",
+                "[00:00.100] lint failed on w1 (attempt 1)",
+                "[00:00.100] start deploy on w1 (attempt 1)",
+                "[00:00.250] retry lint (attempt 2)",
+                "[00:00.300] build succeeded on w2 (attempt 1)",
+                "[00:00.300] start lint on w2 (attempt 2)",
+                "[00:00.400] lint succeeded on w2 (attempt 2)",
+                "[00:00.400] start test on w2 (attempt 1)",
+                "[00:00.800] test failed on w2 (attempt 1)",
+                "[00:00.800] start docs on w2 (attempt 1)",
+                "[00:00.950] retry test (attempt 2)",
+                "[00:01.000] docs succeeded on w2 (attempt 1)",
+                "[00:01.000] start test on w2 (attempt 2)",
+                "[00:01.100] deploy timed out on w1 (attempt 1)",
+                "[00:01.250] retry deploy (attempt 2)",
+                "[00:01.250] start deploy on w1 (attempt 2)",
+                "[00:01.400] test failed on w2 (attempt 2)",
+                "[00:01.700] retry test (attempt 3)",
+                "[00:01.700] start test on w2 (attempt 3)",
+                "[00:02.100] test failed on w2 (attempt 3)",
+                "[00:02.250] deploy timed out on w1 (attempt 2)",
+                "[00:02.550] retry deploy (attempt 3)",
+                "[00:02.550] start deploy on w1 (attempt 3)",
+                "[00:03.550] deploy timed out on w1 (attempt 3)",
+            ],
+    )
+}
+
+test "final states after retries" {
+    assert(
+        run_text(with_retries()).states ==
+            [
+                "build": JobState.Succeeded(at_ms: 300, attempts: 1),
+                "lint": JobState.Succeeded(at_ms: 400, attempts: 2),
+                "test": JobState.Failed(at_ms: 2100, attempts: 3),
+                "deploy": JobState.Failed(at_ms: 3550, attempts: 3),
+                "docs": JobState.Succeeded(at_ms: 1000, attempts: 1),
+            ],
+    )
+}
+
+test "metrics count retries and final failures" {
+    let expected = Metrics {
+        submitted: 5,
+        started: 10,
+        succeeded: 3,
+        failed: 2,
+        retries: 5,
+        busy_ms: 4900,
+        wait_ms: 1150,
+        makespan_ms: 3550,
+    }
+    assert(run_text(with_retries()).metrics == expected)
+}
+
+test "summary with retries" {
+    let config = parse_config(with_retries()).expect("valid")
+    assert(
+        summary(config, run: simulate(config)) ==
+            [
+                "jobs: 5 on 2 workers",
+                "succeeded: 3",
+                "failed: 2",
+                "retries: 5",
+                "makespan: 00:03.550",
+                "utilization: 69%",
+                "average wait: 115 ms",
+                "build: succeeded at 00:00.300 after 1 attempt",
+                "lint: succeeded at 00:00.400 after 2 attempts",
+                "test: failed at 00:02.100 after 3 attempts",
+                "deploy: failed at 00:03.550 after 3 attempts",
+                "docs: succeeded at 00:01.000 after 1 attempt",
+            ],
+    )
+}
+
+test "a retry rejoins the queue behind jobs that were already waiting" {
+    let run = run_text("""
+            workers = 1
+            max_retries = 1
+            backoff_ms = 10
+            job a takes=100 script=fail,ok
+            job b takes=50
+            job c at=105 takes=50 priority=1
+            """)
+    assert(
+        run.log ==
+            [
+                "[00:00.000] submit a",
+                "[00:00.000] submit b",
+                "[00:00.000] start a on w1 (attempt 1)",
+                "[00:00.100] a failed on w1 (attempt 1)",
+                "[00:00.100] start b on w1 (attempt 1)",
+                "[00:00.105] submit c",
+                "[00:00.110] retry a (attempt 2)",
+                "[00:00.150] b succeeded on w1 (attempt 1)",
+                "[00:00.150] start c on w1 (attempt 1)",
+                "[00:00.200] c succeeded on w1 (attempt 1)",
+                "[00:00.200] start a on w1 (attempt 2)",
+                "[00:00.300] a succeeded on w1 (attempt 2)",
+            ],
+    )
+    let expected = Metrics {
+        submitted: 3,
+        started: 4,
+        succeeded: 3,
+        failed: 0,
+        retries: 1,
+        busy_ms: 300,
+        wait_ms: 235,
+        makespan_ms: 300,
+    }
+    assert(run.metrics == expected)
+}
+
+test "events due at the same time keep their scheduling order" {
+    let run = run_text("""
+            workers = 1
+            max_retries = 1
+            backoff_ms = 50
+            job late at=150 takes=10
+            job early takes=100 script=fail,ok
+            """)
+    assert(
+        run.log ==
+            [
+                "[00:00.000] submit early",
+                "[00:00.000] start early on w1 (attempt 1)",
+                "[00:00.100] early failed on w1 (attempt 1)",
+                "[00:00.150] submit late",
+                "[00:00.150] retry early (attempt 2)",
+                "[00:00.150] start late on w1 (attempt 1)",
+                "[00:00.160] late succeeded on w1 (attempt 1)",
+                "[00:00.160] start early on w1 (attempt 2)",
+                "[00:00.260] early succeeded on w1 (attempt 2)",
+            ],
+    )
+}
+
+test "max_retries 0 keeps failures final" {
+    let run = run_text(
+        "workers = 1\nmax_retries = 0\njob flaky takes=100 script=fail,ok\njob slow takes=100",
+    )
+    assert(
+        run.states ==
+            [
+                "flaky": JobState.Failed(at_ms: 100, attempts: 1),
+                "slow": JobState.Succeeded(at_ms: 200, attempts: 1),
+            ],
+    )
+    assert(run.metrics.retries == 0)
+    assert(run.metrics.failed == 1)
+    assert(run.log.len() == 6)
+}
+
+test "timeline orders by time, then by push order" {
+    var timeline = Timeline.new()
+    timeline.push(300, event: Event.Submit(job: "c"))
+    timeline.push(100, event: Event.Submit(job: "a"))
+    timeline.push(300, event: Event.Retry(job: "d", attempt: 2))
+    timeline.push(100, event: Event.Submit(job: "b"))
+    assert(timeline.len() == 4)
+    assert(timeline.next_time() == Some(100))
+    var order: List[String] = []
+    while timeline.len() > 0 {
+        let item = timeline.pop().expect("not empty")
+        order.push(format_event(item.at_ms, event: item.event))
+    }
+    assert(
+        order ==
+            [
+                "[00:00.100] submit a",
+                "[00:00.100] submit b",
+                "[00:00.300] submit c",
+                "[00:00.300] retry d (attempt 2)",
+            ],
+    )
+    assert(timeline.next_time() == None)
+}
+
+test "step_for repeats the last step" {
+    let job = Job { name: "a", at_ms: 0, takes_ms: 1, priority: 0, script: [Step.Fail, Step.Pass] }
+    assert(step_for(job, attempt: 1) == Step.Fail)
+    assert(step_for(job, attempt: 2) == Step.Pass)
+    assert(step_for(job, attempt: 7) == Step.Pass)
+}
+
+test "a job is tried until it passes or runs out of retries" for retries: Int in 0..=10, fails: Int in 0..=12, backoff: Int in 1..=1000 {
+    let settings = if retries > 0 {
+        "max_retries = ${retries}\nbackoff_ms = ${backoff}\n"
+    } else {
+        ""
+    }
+    let run = run_text("${settings}job solo takes=10 script=${"fail,".repeat(fails)}ok")
+    let attempts = fails.min(retries) + 1
+    let end = attempts * 10 + backoff * (2.pow(attempts - 1) - 1)
+    let passed = fails <= retries
+    let state = if passed {
+        JobState.Succeeded(at_ms: end, attempts: attempts)
+    } else {
+        JobState.Failed(at_ms: end, attempts: attempts)
+    }
+    assert(run.states == ["solo": state])
+    let expected = Metrics {
+        submitted: 1,
+        started: attempts,
+        succeeded: if passed { 1 } else { 0 },
+        failed: if passed { 0 } else { 1 },
+        retries: attempts - 1,
+        busy_ms: 10 * attempts,
+        wait_ms: 0,
+        makespan_ms: end,
+    }
+    assert(run.metrics == expected)
+    assert(run.log.len() == 3 * attempts)
+}

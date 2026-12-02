@@ -1,0 +1,46 @@
+use events.{Event}
+
+/// An event and the virtual time it is due at.
+pub struct Scheduled {
+    at_ms: Int,
+    event: Event,
+}
+
+/// Pending events in time order. Events due at the same time come out in the order they were
+/// pushed.
+pub struct Timeline {
+    items: List[Scheduled],
+}
+
+impl Timeline {
+    /// An empty timeline.
+    pub fn new() -> Self {
+        Timeline { items: [] }
+    }
+
+    /// Adds `event`, due at `at_ms`, after every pending event due at the same time or earlier.
+    pub fn push(var self, at_ms: Int, event: Event) {
+        var i = self.items.len()
+        while i > 0 && self.items[i - 1].at_ms > at_ms {
+            i -= 1
+        }
+        self.items.insert(at: i, value: Scheduled { at_ms, event })
+    }
+
+    /// When the earliest pending event is due.
+    pub fn next_time(self) -> Option[Int] {
+        self.items.first().map(fn(s) => s.at_ms)
+    }
+
+    /// Removes and returns the earliest pending event.
+    pub fn pop(var self) -> Option[Scheduled] {
+        let first = self.items.first()?
+        self.items = self.items.skip(1)
+        Some(first)
+    }
+
+    /// The number of pending events.
+    pub fn len(self) -> Int {
+        self.items.len()
+    }
+}

@@ -1,0 +1,47 @@
+/// One step of a job's script: how an attempt that runs to the end turns out.
+pub enum Step {
+    Pass,
+    Fail,
+}
+
+/// A job from the config file.
+pub struct Job {
+    name: String,
+    /// When the job is submitted, in virtual milliseconds.
+    at_ms: Int,
+    /// How long one attempt runs.
+    takes_ms: Int,
+    /// From 0 to 9; a higher priority runs first.
+    priority: Int,
+    /// One step per attempt, in order; the last step repeats once the script runs out.
+    script: List[Step],
+}
+
+/// The step that attempt number `attempt` (counting from 1) runs: the script's step at that
+/// position, or its last step once the script has run out.
+pub fn step_for(job: Job, attempt: Int) -> Step {
+    let i = (attempt - 1).min(job.script.len() - 1)
+    job.script[i]
+}
+
+/// A job name is a lowercase ASCII letter followed by lowercase ASCII letters, digits, `-` and `_`.
+pub fn valid_name(name: String) -> Bool {
+    let chars = name.chars()
+    if chars.is_empty() || !is_lower_ascii(chars[0]) {
+        return false
+    }
+    chars.all(fn(c) => is_lower_ascii(c) || c.is_digit() || c == '-' || c == '_')
+}
+
+/// Parses one script word, `ok` or `fail`.
+pub fn parse_step(word: String) -> Option[Step] {
+    match word {
+        "ok" => Some(Step.Pass),
+        "fail" => Some(Step.Fail),
+        _ => None,
+    }
+}
+
+fn is_lower_ascii(c: Char) -> Bool {
+    c >= 'a' && c <= 'z'
+}

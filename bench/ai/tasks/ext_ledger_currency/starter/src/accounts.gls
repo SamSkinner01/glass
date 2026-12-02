@@ -1,0 +1,53 @@
+/// The top-level accounts every account name starts with.
+pub const ROOTS: List[String] = ["Assets", "Liabilities", "Equity", "Income", "Expenses"]
+
+/// Whether `name` is a valid account name: segments separated by `:`, the first one of ROOTS,
+/// each an uppercase ASCII letter followed by ASCII letters, digits or `-`.
+pub fn valid_account(name: String) -> Bool {
+    let segments = name.split(":")
+    ROOTS.contains(segments[0]) && segments.all(valid_segment)
+}
+
+/// How deep an account is: "Assets" is 0, "Assets:Bank:Checking" is 2.
+pub fn depth(name: String) -> Int {
+    name.split(":").len() - 1
+}
+
+/// The last segment of an account name: "Checking" for "Assets:Bank:Checking".
+pub fn leaf(name: String) -> String {
+    name.split(":").last().expect("split always returns at least one part")
+}
+
+/// The account and its ancestors, top level first:
+/// ["Assets", "Assets:Bank", "Assets:Bank:Checking"] for "Assets:Bank:Checking".
+pub fn lineage(name: String) -> List[String] {
+    var out: List[String] = []
+    var prefix = ""
+    for segment in name.split(":") {
+        prefix = if prefix == "" { segment } else { "${prefix}:${segment}" }
+        out.push(prefix)
+    }
+    out
+}
+
+/// Whether `name` is `root` itself or an account below it.
+pub fn within(name: String, root: String) -> Bool {
+    name == root || name.starts_with("${root}:")
+}
+
+/// The sort key that lists every account right after its parent.
+pub fn tree_key(name: String) -> List[String] {
+    name.split(":")
+}
+
+fn valid_segment(segment: String) -> Bool {
+    let chars = segment.chars()
+    if chars.is_empty() || !is_upper_ascii(chars[0]) {
+        return false
+    }
+    chars.all(fn(c) => is_upper_ascii(c) || (c >= 'a' && c <= 'z') || c.is_digit() || c == '-')
+}
+
+fn is_upper_ascii(c: Char) -> Bool {
+    c >= 'A' && c <= 'Z'
+}

@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.1
+
+This release closes the performance shortfalls 0.1.0 reported, and adds a harder AI-authoring task set. The language and its standard library are unchanged. Design decisions are ADR-253 to ADR-257 in [docs/DESIGN.md](docs/DESIGN.md).
+
+### Performance
+
+- **Strings (ADR-253).** Native code takes short slices of a string (1 to 8 characters) and one-character `contains` checks inline, and `s.split(sep).len()` counts the parts without building them. *tokenizer*: 636 → 450 ms, from 3.85× to 2.73× Rust, inside the 3× stretch target.
+- **HTTP (ADR-254).** The `std.http` client lets the server close the connection first, so a client making many requests no longer fills its own ephemeral ports with TIME_WAIT sockets. Server connection threads are reused. *http_json*: 3.07 → 1.43 s, from 3.5× to 1.65× Rust and half of Go's time. The epoll reactor planned in ADR-236 is deferred: the gap was never the threads.
+- **Startup memory (ADR-255).** Executables link `libm` only when they call into it, and only test executables carry the test runner and the JSON it reports in. *fib*: 926 → 634 KB of code, peak memory 3.2 → 2.6 MiB.
+- **Sorting (ADR-256).** `sorted()` and `sorted_by` sort the items in place, keeping a 32-bit position per item to stay stable. A key that only reads fields (`fn(r) => (r.score, r.id)`) needs no key array. Blocks of 4 MiB or more ask for transparent huge pages. *sort_records*: 2.61 s / 608 MB → 1.13 s / 433 MB (Go: 2.71 s / 394 MB). Huge pages also make *json* and *tokenizer* about 20% faster (*tokenizer* is now 2.2× Rust).
+- **The whole suite** ([report](bench/perf/REPORT.md)): 0.69× Go's time (0.81× in 0.1.0) and 0.79× Go's peak memory (0.92×). Every program is within 3× Rust. The one stretch target still missed is *fib* at 3.7× C: Int overflow checks stay on in release builds, by design.
+
+### Fixes
+
+- **Failed asserts in native code (ADR-257).** An assert's parts stay alive until the check. Before, a part whose last other use came before the check, such as `ys` in `assert(ys.contains(5) || xs.contains(9))`, was already freed when a failure showed it, giving garbage values or a crash. `assert(a == b)` now shows the same `left:`/`right:` diff as the VM, including the first differing list index and the differing struct fields.
+- **One-line `"""` strings.** `let a = """text"""`, a Python habit, is read as one string and reported once (E0015), with a fix that rewrites it as `"text"`. Before, the lexer skipped to the next line looking for the string's end, so the rest of the file became string and the first error shown was a misleading "unclosed `{`". If any non-ASCII character followed, `glass check` panicked.
+- **Fields named with a keyword.** `requires: List[String]` in a struct is reported as a field named with a keyword, like every other keyword. Before, it was taken for a misplaced struct invariant, and `test: Int` ended the struct as if a test item started there.
+- A native executable no longer redirects its panic reports to the file named by `GLASS_RT_RECORD_FD`. Only test executables, run by `glass test --native`, honor it.
+
+### Benchmarks
+
+- **Eight hard multi-file AI tasks** ([report](bench/ai/REPORT.md#011-eight-hard-multi-file-tasks)): four extensions and four bug fixes, with starters of 453 to 744 lines over 8 to 12 modules. Each bug report leaves one bug out. With Claude Haiku and Sonnet standing in for the model, as in 0.1.0: both models passed every task in both languages within two rounds, and every Glass attempt that type-checked passed all its hidden tests (82 of 82 across both task sets). Glass passed 7 of 8 tasks at the first attempt with each model. Python passed 7 of 8 with Haiku and 8 of 8 with Sonnet. Every first-attempt miss, in either language, was a mistake a checker finds without running the code. Glass's misses had certain fixes, so `glass check --fix` alone makes them pass. Even these tasks don't show Glass beating Python with these models.
+- The task linter run by `bench/ai/run --validate` no longer flags `{{name}}` template text as mistaken interpolation, or a `var self` method that changes a field through a method call (`self.items.remove_at(0)`) as never mutating.
+- Four new differential-corpus programs cover the new native paths: `str_slices`, `str_contains`, `split_count` and `sorts`.

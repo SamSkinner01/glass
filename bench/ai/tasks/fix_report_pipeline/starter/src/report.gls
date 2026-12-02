@@ -1,0 +1,79 @@
+use pages.{paginate}
+use stats.{Group}
+
+/// The width of every line of the table.
+pub const WIDTH: Int = 54
+
+/// The longest region name shown in full.
+pub const REGION_WIDTH: Int = 16
+
+/// The report: one page per `page_size` groups, each page a title line with "page N of M", the
+/// column headings and a rule, then its rows; pages are separated by an empty line. After the
+/// last page come a rule, the `overall` row and, if any rows were skipped,
+/// "Skipped lines: 4, 9" with their line numbers.
+pub fn render(groups: List[Group], overall: Group, page_size: Int, skipped: List[Int]) -> String {
+    let pages = paginate(groups, size: page_size)
+    var lines: List[String] = []
+    for (i, page) in pages.enumerate() {
+        if i > 0 {
+            lines.push("")
+        }
+        lines.push("Sales by region" + "page ${i + 1} of ${pages.len()}".pad_left(WIDTH - 15))
+        lines.push(columns(["Region", "Orders", "Units", "Total", "Average"]))
+        lines.push(rule())
+        for group in page {
+            lines.push(row(group))
+        }
+    }
+    lines.push(rule())
+    lines.push(row(overall))
+    if !skipped.is_empty() {
+        lines.push("Skipped lines: ${skipped.join(", ")}")
+    }
+    lines.join("\n")
+}
+
+/// A group's row: the region (cut to 15 characters and `~` if it is longer than REGION_WIDTH),
+/// orders, units, total and average.
+pub fn row(group: Group) -> String {
+    let region = if group.region.len() > REGION_WIDTH {
+        group.region.slice(start: 0, end: REGION_WIDTH - 1) + "~"
+    } else {
+        group.region
+    }
+    let figures = [
+        "${group.orders}",
+        "${group.units}",
+        format_cents(group.total_cents),
+        format_cents(group.average_cents),
+    ]
+    columns([region] + figures)
+}
+
+/// Cents with thousands separators and two decimals: 123456 is "1,234.56".
+pub fn format_cents(cents: Int) -> String {
+    let whole = "${cents / 100}"
+    var out = ""
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out = out + ","
+        }
+        out = out + "${c}"
+    }
+    "${out}.${"${cents % 100}".pad_left(2, fill: '0')}"
+}
+
+/// The five cells padded to their columns (the first left-aligned, the others right-aligned)
+/// and joined with single spaces.
+fn columns(cells: List[String]) -> String {
+    let widths = [REGION_WIDTH, 6, 6, 12, 10]
+    var out = cells[0].pad_right(widths[0])
+    for i in 1..cells.len() {
+        out = out + " " + cells[i].pad_left(widths[i])
+    }
+    out
+}
+
+fn rule() -> String {
+    [REGION_WIDTH, 6, 6, 12, 10].map(fn(w) => "-".repeat(w)).join(" ")
+}

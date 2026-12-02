@@ -1,0 +1,24 @@
+use route.{Route}
+
+/// The result of looking up a request in the route table.
+pub enum RouteMatch {
+    Found(route: Route),
+    NotFound,
+}
+
+/// Finds the route for a request method and its decoded path segments: the first route in `routes`
+/// with that method whose segments equal `segments`. HEAD requests are answered by GET routes.
+pub fn find_route(routes: List[Route], method: String, segments: List[String]) -> RouteMatch {
+    let wanted = route_method(method)
+    for route in routes {
+        if route.method == wanted && route.segments == segments {
+            return RouteMatch.Found(route: route)
+        }
+    }
+    RouteMatch.NotFound
+}
+
+/// The table method that answers a request method: GET for HEAD, otherwise the method itself.
+pub fn route_method(method: String) -> String {
+    if method == "HEAD" { "GET" } else { method }
+}

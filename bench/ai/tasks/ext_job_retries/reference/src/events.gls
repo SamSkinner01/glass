@@ -1,0 +1,28 @@
+/// How an attempt ended.
+pub enum Outcome {
+    Succeeded,
+    Failed,
+    TimedOut,
+}
+
+/// Something that happens to a job at a moment of virtual time.
+pub enum Event {
+    /// The job's submit time has come: it joins the queue for its first attempt.
+    Submit(job: String),
+    /// Worker `worker` starts attempt `attempt` of the job.
+    Start(job: String, worker: Int, attempt: Int),
+    /// Attempt `attempt` of the job ends on worker `worker`.
+    Finish(job: String, worker: Int, attempt: Int, outcome: Outcome),
+    /// The wait before attempt `attempt` is over: the job joins the queue again.
+    Retry(job: String, attempt: Int),
+}
+
+/// The name of the job an event is about.
+pub fn job_of(event: Event) -> String {
+    match event {
+        Event.Submit(job) => job,
+        Event.Start(job, ..) => job,
+        Event.Finish(job, ..) => job,
+        Event.Retry(job, ..) => job,
+    }
+}

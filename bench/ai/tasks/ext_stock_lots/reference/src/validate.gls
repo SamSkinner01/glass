@@ -1,0 +1,61 @@
+/// The largest quantity one command may name.
+pub const MAX_QTY: Int = 100000
+
+/// A SKU is 2 to 16 characters: an uppercase ASCII letter, then uppercase ASCII letters,
+/// digits and `-`.
+pub fn valid_sku(text: String) -> Bool {
+    let cs = text.chars()
+    if cs.len() < 2 || cs.len() > 16 || !is_upper(cs[0]) {
+        return false
+    }
+    cs.all(fn(c) => is_upper(c) || c.is_digit() || c == '-')
+}
+
+/// A location is 1 to 8 characters, each an uppercase ASCII letter or a digit.
+pub fn valid_location(text: String) -> Bool {
+    let cs = text.chars()
+    !cs.is_empty() && cs.len() <= 8 && cs.all(fn(c) => is_upper(c) || c.is_digit())
+}
+
+/// A lot id is 1 to 12 characters, each an uppercase ASCII letter, a digit or `-`.
+pub fn valid_lot(text: String) -> Bool {
+    let cs = text.chars()
+    !cs.is_empty() && cs.len() <= 12 && cs.all(fn(c) => is_upper(c) || c.is_digit() || c == '-')
+}
+
+/// Parses 1 to 9 ASCII digits with no sign: "007" is 7. Anything else is None.
+pub fn parse_digits(text: String) -> Option[Int] {
+    if text.is_empty() || text.len() > 9 || !text.chars().all(fn(c) => c.is_digit()) {
+        return None
+    }
+    text.parse_int()
+}
+
+/// Parses a quantity: digits only, from 1 to MAX_QTY.
+pub fn parse_quantity(text: String) -> Option[Int] {
+    let n = parse_digits(text)?
+    if n < 1 || n > MAX_QTY {
+        return None
+    }
+    Some(n)
+}
+
+/// Parses an adjustment: an optional `+` or `-` and digits, not zero, from -MAX_QTY to MAX_QTY.
+pub fn parse_delta(text: String) -> Option[Int] {
+    let (sign, digits) = if text.starts_with("-") {
+        (-1, text.slice(start: 1, end: text.len()))
+    } else if text.starts_with("+") {
+        (1, text.slice(start: 1, end: text.len()))
+    } else {
+        (1, text)
+    }
+    let n = parse_digits(digits)?
+    if n == 0 || n > MAX_QTY {
+        return None
+    }
+    Some(sign * n)
+}
+
+fn is_upper(c: Char) -> Bool {
+    c >= 'A' && c <= 'Z'
+}

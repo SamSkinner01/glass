@@ -1,0 +1,625 @@
+use context.{Context}
+use matcher.{RouteMatch, find_route}
+use message.{Request, Response, reason}
+use middleware.{Middleware}
+use paths.{Target, TargetError, parse_target}
+use render.{render}
+use route.{Route, Segment, describe, pattern}
+use server.{Server}
+use table.{TableError, explain, parse_table}
+
+fn api_table() -> String {
+    """
+        # The users API, with path parameters.
+        GET     /health                      health
+        GET     /users                       list_users
+        POST    /users                       create_user   auth
+
+        GET     /users/:name                 show_user
+        DELETE  /users/:name                 delete_user   auth
+        GET     /users/:name/posts           list_posts
+        POST    /users/:name/posts           add_post      auth
+        GET     /users/:name/posts/:number   show_post
+        GET     /users/show                  show_user
+        """
+}
+
+fn old_table() -> String {
+    """
+        GET     /health         health
+        GET     /users          list_users
+        POST    /users          create_user   auth
+        GET     /users/show     show_user
+        DELETE  /users/show     delete_user   auth
+        GET     /users/posts    list_posts
+        POST    /users/posts    add_post      auth
+        GET     /users/post     show_post
+        """
+}
+
+fn standard_middleware() -> List[Middleware] {
+    [
+        Middleware.AccessLog,
+        Middleware.RequireToken(token: "s3cret"),
+        Middleware.DefaultHeader(name: "server", value: "test"),
+    ]
+}
+
+fn server_for(table: String) -> Server {
+    Server.new(table, middleware: standard_middleware()).expect("the table is valid")
+}
+
+fn routes(table: String) -> List[Route] {
+    parse_table(table).expect("the table is valid")
+}
+
+fn path(target: String) -> List[String] {
+    parse_target(target).expect("the target is valid").segments
+}
+
+fn table_error(table: String) -> TableError {
+    match parse_table(table) {
+        Ok(_) => panic("expected the table to be rejected"),
+        Err(e) => e,
+    }
+}
+
+fn request(method: String, target: String) -> Request {
+    Request { method: method, target: target }
+}
+
+fn authed(method: String, target: String, body: String) -> Request {
+    Request {
+        method: method,
+        target: target,
+        headers: ["authorization": "Bearer s3cret"],
+        body: body,
+    }
+}
+
+fn plain(status: Int, body: String) -> Response {
+    Response {
+        status: status,
+        headers: ["content-type": "text/plain", "server": "test"],
+        body: body,
+    }
+}
+
+fn st(text: String) -> Segment {
+    Segment.Static(text: text)
+}
+
+fn param(name: String) -> Segment {
+    Segment.Param(name: name)
+}
+
+test "existing table errors" {
+    let syntax = table_error("GET /health health\n\nGET /users")
+    assert(
+        syntax == TableError.Syntax(line: 3, detail: "expected `METHOD PATTERN HANDLER`, got 2 word(s)"),
+    )
+    assert(explain(syntax) == "line 3: expected `METHOD PATTERN HANDLER`, got 2 word(s)")
+    let method = table_error("# comment\nFETCH /users list_users")
+    assert(method == TableError.UnknownMethod(line: 2, method: "FETCH"))
+    assert(explain(method) == "line 2: unknown method `FETCH`")
+    assert(
+        table_error("HEAD /users list_users") == TableError.UnknownMethod(line: 1, method: "HEAD"),
+    )
+    let cases = [
+        ("users", "must start with `/`"),
+        ("/users//posts", "empty segment"),
+        ("/users/", "empty segment"),
+        ("/users/..", "`.` and `..` are not allowed"),
+        ("/Users", "invalid character `U`"),
+        ("/users/a:b", "invalid character `:`"),
+    ]
+    for (pat, why) in cases {
+        let got = table_error("GET ${pat} list_users")
+        assert(got == TableError.BadPattern(line: 1, pattern: pat, reason: why))
+        assert(explain(got) == "line 1: bad pattern `${pat}`: ${why}")
+    }
+    let handler = table_error("GET /x list_user")
+    assert(handler == TableError.UnknownHandler(line: 1, name: "list_user"))
+    assert(explain(handler) == "line 1: unknown handler `list_user`")
+    let option = table_error("GET /x health auth admin")
+    assert(option == TableError.UnknownOption(line: 1, option: "admin"))
+    assert(explain(option) == "line 1: unknown option `admin`")
+}
+
+test "parse patterns with parameters" {
+    let table = "GET /users/:name show_user\n  POST   /users/:name/posts/:number   add_post   auth\nGET / health"
+    let expected = [
+        Route {
+            method: "GET",
+            segments: [st("users"), param("name")],
+            handler: "show_user",
+            auth: false,
+            line: 1,
+        },
+        Route {
+            method: "POST",
+            segments: [st("users"), param("name"), st("posts"), param("number")],
+            handler: "add_post",
+            auth: true,
+            line: 2,
+        },
+        Route { method: "GET", segments: [], handler: "health", auth: false, line: 3 },
+    ]
+    let got = routes(table)
+    assert(got == expected)
+    assert(got.map(pattern) == ["/users/:name", "/users/:name/posts/:number", "/"])
+    assert(describe(got[1]) == "POST /users/:name/posts/:number add_post (auth)")
+    let odd = routes("GET /:_x/:a1_b/x.y-z health")
+    assert(odd[0].segments == [param("_x"), param("a1_b"), st("x.y-z")])
+}
+
+test "invalid parameters" {
+    let cases = [
+        ("/users/:", "invalid parameter `:`"),
+        ("/users/:1d", "invalid parameter `:1d`"),
+        ("/users/:Name", "invalid parameter `:Name`"),
+        ("/users/:user-id", "invalid parameter `:user-id`"),
+        ("/users/::id", "invalid parameter `::id`"),
+        ("/:id/posts/:id", "parameter `id` appears twice"),
+        ("/:a/:b/:a/:b", "parameter `a` appears twice"),
+        ("/:id/Posts", "invalid character `P`"),
+        ("/:id//x", "empty segment"),
+    ]
+    for (pat, why) in cases {
+        let got = table_error("GET /health health\nGET ${pat} show_user")
+        assert(got == TableError.BadPattern(line: 2, pattern: pat, reason: why))
+        assert(explain(got) == "line 2: bad pattern `${pat}`: ${why}")
+    }
+}
+
+test "duplicate routes" {
+    let table = "GET /users list_users\n# a comment\n\nPOST /users create_user\nGET /users list_users auth"
+    let static = table_error(table)
+    assert(static == TableError.Duplicate(line: 5, method: "GET", pattern: "/users", first_line: 1))
+    assert(explain(static) == "line 5: duplicate route `GET /users` (first on line 1)")
+    let params = table_error(
+        "GET /users/:name show_user\nDELETE /users/:name delete_user\nDELETE /users/:name show_user",
+    )
+    assert(
+        params == TableError.Duplicate(line: 3, method: "DELETE", pattern: "/users/:name", first_line: 2),
+    )
+    assert(explain(params) == "line 3: duplicate route `DELETE /users/:name` (first on line 2)")
+    let root = table_error("GET / health\nGET / list_users")
+    assert(root == TableError.Duplicate(line: 2, method: "GET", pattern: "/", first_line: 1))
+}
+
+test "conflicting parameter names" {
+    let other_method = table_error("GET /users/:name show_user\nDELETE /users/:id delete_user")
+    let expected = TableError.Conflict(
+        line: 2,
+        pattern: "/users/:id",
+        other: "/users/:name",
+        other_line: 1,
+    )
+    assert(other_method == expected)
+    assert(explain(other_method) == "line 2: `/users/:id` conflicts with `/users/:name` on line 1")
+    let same_method = table_error("GET /users/:name show_user\nGET /users/:id show_user")
+    assert(
+        same_method ==
+            TableError.Conflict(
+                line: 2,
+                pattern: "/users/:id",
+                other: "/users/:name",
+                other_line: 1,
+            ),
+    )
+    let deep = "GET /health health\nGET /a/:x/b/:y show_post\nPOST /a/:x/b/:y add_post\nPUT /a/:x/b/:z add_post"
+    let got = table_error(deep)
+    assert(
+        got == TableError.Conflict(line: 4, pattern: "/a/:x/b/:z", other: "/a/:x/b/:y", other_line: 2),
+    )
+    assert(explain(got) == "line 4: `/a/:x/b/:z` conflicts with `/a/:x/b/:y` on line 2")
+    let swapped = table_error("GET /:a/:b show_post\nGET /:b/:a show_post")
+    assert(
+        swapped == TableError.Conflict(line: 2, pattern: "/:b/:a", other: "/:a/:b", other_line: 1),
+    )
+}
+
+test "routes that don't clash" {
+    let table = """
+        GET     /users/:name         show_user
+        DELETE  /users/:name         delete_user
+        GET     /users/me            show_user
+        GET     /users/:name/posts   list_posts
+        GET     /users/:name/likes   list_posts
+        GET     /:kind/:name         show_user
+        GET     /users               list_users
+        """
+    assert(routes(table).len() == 7)
+}
+
+test "the first problem in the table wins" {
+    let later_syntax = table_error("GET /a health\nGET /a health\nGET")
+    assert(
+        later_syntax == TableError.Duplicate(line: 2, method: "GET", pattern: "/a", first_line: 1),
+    )
+    let earlier_syntax = table_error("GET /a health\nGET\nGET /a health")
+    assert(
+        earlier_syntax ==
+            TableError.Syntax(line: 2, detail: "expected `METHOD PATTERN HANDLER`, got 1 word(s)"),
+    )
+    let bad_pattern_first = table_error("GET /a/:x health\nGET /a/:y/ health")
+    assert(
+        bad_pattern_first == TableError.BadPattern(line: 2, pattern: "/a/:y/", reason: "empty segment"),
+    )
+    let option_first = table_error("GET /a/:x health\nGET /a/:y health public")
+    assert(option_first == TableError.UnknownOption(line: 2, option: "public"))
+}
+
+test "static routes still match" {
+    let rs = routes(old_table())
+    assert(
+        find_route(rs, method: "GET", segments: ["users", "show"]) ==
+            RouteMatch.Found(route: rs[3], params: [:]),
+    )
+    assert(
+        find_route(rs, method: "DELETE", segments: path("/users/show")) ==
+            RouteMatch.Found(route: rs[4], params: [:]),
+    )
+    assert(
+        find_route(rs, method: "HEAD", segments: ["health"]) == RouteMatch.Found(route: rs[0], params: [:]),
+    )
+    assert(find_route(rs, method: "GET", segments: []) == RouteMatch.NotFound)
+    assert(find_route(rs, method: "GET", segments: ["users", "show", "x"]) == RouteMatch.NotFound)
+    assert(find_route(rs, method: "GET", segments: ["users", "ada"]) == RouteMatch.NotFound)
+}
+
+test "parameters bind decoded segments" {
+    let rs = routes(api_table())
+    let found = find_route(rs, method: "GET", segments: path("/users/ada%20l/posts/2"))
+    assert(found == RouteMatch.Found(route: rs[7], params: ["name": "ada l", "number": "2"]))
+    let slash = find_route(rs, method: "GET", segments: path("/users/a%2Fb"))
+    assert(slash == RouteMatch.Found(route: rs[3], params: ["name": "a/b"]))
+    let head = find_route(rs, method: "HEAD", segments: path("//users/./bob/posts/"))
+    assert(head == RouteMatch.Found(route: rs[5], params: ["name": "bob"]))
+    assert(
+        find_route(rs, method: "GET", segments: path("/users/ada/posts/2/3")) == RouteMatch.NotFound,
+    )
+    assert(find_route(rs, method: "GET", segments: path("/people/ada")) == RouteMatch.NotFound)
+}
+
+test "static segments beat parameters" {
+    let rs = routes(api_table())
+    assert(
+        find_route(rs, method: "GET", segments: ["users", "show"]) ==
+            RouteMatch.Found(route: rs[8], params: [:]),
+    )
+    assert(
+        find_route(rs, method: "GET", segments: ["users", "shows"]) ==
+            RouteMatch.Found(route: rs[3], params: ["name": "shows"]),
+    )
+    // Only routes with the request's method compete: DELETE /users/show is the parameter route.
+    assert(
+        find_route(rs, method: "DELETE", segments: ["users", "show"]) ==
+            RouteMatch.Found(route: rs[4], params: ["name": "show"]),
+    )
+    let table = "GET /a/:x/c show_user\nGET /a/b/:y show_post\nGET /:p/:q/:r list_posts\nGET /a/b/c health"
+    let abc = routes(table)
+    assert(
+        find_route(abc, method: "GET", segments: ["a", "b", "c"]) ==
+            RouteMatch.Found(route: abc[3], params: [:]),
+    )
+    assert(
+        find_route(abc, method: "GET", segments: ["a", "b", "z"]) ==
+            RouteMatch.Found(route: abc[1], params: ["y": "z"]),
+    )
+    assert(
+        find_route(abc, method: "GET", segments: ["a", "z", "c"]) ==
+            RouteMatch.Found(route: abc[0], params: ["x": "z"]),
+    )
+    assert(
+        find_route(abc, method: "GET", segments: ["z", "b", "c"]) ==
+            RouteMatch.Found(route: abc[2], params: ["p": "z", "q": "b", "r": "c"]),
+    )
+}
+
+test "equally specific routes: the earlier one wins" {
+    let first = Route {
+        method: "GET",
+        segments: [param("a"), st("x")],
+        handler: "health",
+        auth: false,
+        line: 1,
+    }
+    let second = Route {
+        method: "GET",
+        segments: [param("b"), st("x")],
+        handler: "show_user",
+        auth: false,
+        line: 2,
+    }
+    assert(
+        find_route([first, second], method: "GET", segments: ["q", "x"]) ==
+            RouteMatch.Found(route: first, params: ["a": "q"]),
+    )
+    assert(
+        find_route([second, first], method: "GET", segments: ["q", "x"]) ==
+            RouteMatch.Found(route: second, params: ["b": "q"]),
+    )
+}
+
+test "method not allowed" {
+    let rs = routes(api_table())
+    let put = find_route(rs, method: "PUT", segments: ["users", "ada"])
+    assert(put == RouteMatch.MethodNotAllowed(allowed: ["DELETE", "GET", "HEAD"]))
+    let posts = find_route(rs, method: "DELETE", segments: ["users", "ada", "posts"])
+    assert(posts == RouteMatch.MethodNotAllowed(allowed: ["GET", "HEAD", "POST"]))
+    let show = find_route(rs, method: "PATCH", segments: ["users", "show"])
+    assert(show == RouteMatch.MethodNotAllowed(allowed: ["DELETE", "GET", "HEAD"]))
+    let only_post = routes("POST /submit add_post\nPUT /submit add_post\nPOST /:x health")
+    assert(
+        find_route(only_post, method: "HEAD", segments: ["submit"]) ==
+            RouteMatch.MethodNotAllowed(allowed: ["POST", "PUT"]),
+    )
+    assert(
+        find_route(only_post, method: "get", segments: ["submit"]) ==
+            RouteMatch.MethodNotAllowed(allowed: ["POST", "PUT"]),
+    )
+    assert(find_route(only_post, method: "GET", segments: []) == RouteMatch.NotFound)
+}
+
+test "handlers get path parameters" {
+    var server = server_for(api_table())
+    assert(
+        server.handle(
+            authed(method: "POST", target: "/users", body: "name=ada&display=Ada+Lovelace"),
+        )
+            .status ==
+            201,
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada")) ==
+            plain(200, body: "ada: Ada Lovelace (posts: 0)"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users/ada/posts", body: " first ")) ==
+            plain(201, body: "post 1 by `ada`"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users/ada/posts", body: "second")) ==
+            plain(201, body: "post 2 by `ada`"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada/posts")) ==
+            plain(200, body: "1. first\n2. second"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada/posts/2")) == plain(200, body: "second"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada/posts/3")) ==
+            plain(404, body: "no post 3 by `ada`"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada/posts/x")) ==
+            plain(400, body: "invalid post number `x`"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/bob")) == plain(404, body: "no user `bob`"),
+    )
+    assert(
+        server.handle(authed(method: "DELETE", target: "/users/ada", body: "")) ==
+            Response { status: 204, headers: ["server": "test"] },
+    )
+    assert(server.handle(request(method: "GET", target: "/users")) == plain(200, body: "no users"))
+}
+
+test "path parameters win over query arguments" {
+    var server = server_for(api_table())
+    let _ = server.handle(authed(method: "POST", target: "/users", body: "name=ada"))
+    let _ = server.handle(authed(method: "POST", target: "/users", body: "name=bob"))
+    assert(
+        server.handle(request(method: "GET", target: "/users/ada?name=bob")) ==
+            plain(200, body: "ada: ada (posts: 0)"),
+    )
+    // The static route /users/show has no parameters, so it still reads the query.
+    assert(
+        server.handle(request(method: "GET", target: "/users/show?name=bob")) ==
+            plain(200, body: "bob: bob (posts: 0)"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/show")) ==
+            plain(400, body: "missing argument `name`"),
+    )
+    let ctx = Context {
+        request: request(method: "GET", target: "/users/ada/posts?number=1&name=bob&x=y"),
+        query: ["number": "1", "name": "bob", "x": "y"],
+        params: ["name": "ada"],
+    }
+    assert(ctx.arg("name") == Some("ada"))
+    assert(ctx.arg("number") == Some("1"))
+    assert(ctx.arg("missing") == None)
+    let old = Context {
+        request: request(method: "GET", target: "/users/show?name=bob"),
+        query: ["name": "bob"],
+        params: [:],
+    }
+    assert(old.arg("name") == Some("bob"))
+}
+
+test "a 405 response" {
+    var server = server_for(api_table())
+    let got = server.handle(request(method: "PUT", target: "/users/ada/./posts/"))
+    let expected = Response {
+        status: 405,
+        headers: ["content-type": "text/plain", "allow": "GET, HEAD, POST", "server": "test"],
+        body: "method PUT not allowed for /users/ada/posts",
+    }
+    assert(got == expected)
+    let text = render(got, method: "PUT")
+    let lines = [
+        "HTTP/1.1 405 Method Not Allowed",
+        "allow: GET, HEAD, POST",
+        "content-length: 43",
+        "content-type: text/plain",
+        "server: test",
+        "",
+        "method PUT not allowed for /users/ada/posts",
+    ]
+    assert(text == lines.join("\n"))
+    assert(reason(405) == "Method Not Allowed")
+    assert(reason(404) == "Not Found")
+    assert(reason(418) == "Unknown")
+}
+
+test "a 405 skips the token check and is logged" {
+    var server = server_for(
+        "GET /users/:name show_user\nDELETE /users/:name delete_user auth\nPOST /jobs health auth",
+    )
+    let patch = server.handle(request(method: "PATCH", target: "/users/ada"))
+    assert(patch.status == 405)
+    assert(patch.headers["allow"] == "DELETE, GET, HEAD")
+    let head = server.handle(request(method: "HEAD", target: "/jobs"))
+    assert(head.status == 405)
+    assert(head.headers["allow"] == "POST")
+    assert(render(head, method: "HEAD").ends_with("server: test\n\n"))
+    assert(server.handle(request(method: "DELETE", target: "/users/ada")).status == 401)
+    assert(server.handle(request(method: "GET", target: "/nothing/here")).status == 404)
+    assert(
+        server.log ==
+            [
+                "PATCH /users/ada -> 405",
+                "HEAD /jobs -> 405",
+                "DELETE /users/ada -> 401",
+                "GET /nothing/here -> 404",
+            ],
+    )
+}
+
+test "existing server behavior" {
+    var server = server_for(old_table())
+    assert(server.handle(request(method: "GET", target: "/health")) == plain(200, body: "ok"))
+    let missing = server.handle(request(method: "POST", target: "/users"))
+    assert(missing.status == 401)
+    assert(
+        missing.headers == ["content-type": "text/plain", "www-authenticate": "Bearer", "server": "test"],
+    )
+    assert(missing.body == "missing token")
+    let wrong = Request {
+        method: "POST",
+        target: "/users",
+        headers: ["authorization": "Bearer nope"],
+        body: "name=ada",
+    }
+    assert(server.handle(wrong).body == "wrong token")
+    assert(
+        server.handle(authed(method: "POST", target: "/users", body: "name=ada&display=Ada")) ==
+            plain(201, body: "created user `ada`"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users", body: "name=ada")) ==
+            plain(409, body: "user `ada` already exists"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users", body: "name=Ada")) ==
+            plain(400, body: "invalid user name `Ada`"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users", body: "display=x")) ==
+            plain(400, body: "missing field `name`"),
+    )
+    assert(
+        server.handle(authed(method: "POST", target: "/users/posts?name=ada", body: "hi")) ==
+            plain(201, body: "post 1 by `ada`"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/post?name=ada&number=1")) ==
+            plain(200, body: "hi"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/show?name=ada")) ==
+            plain(200, body: "ada: Ada (posts: 1)"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/missing/../users/./x")) ==
+            plain(404, body: "no route for GET /users/x"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/..")) ==
+            plain(400, body: "target `/..` goes above the root"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "users")) ==
+            plain(400, body: "target `users` must start with `/`"),
+    )
+    assert(
+        server.handle(request(method: "GET", target: "/users/a%zz")) ==
+            plain(400, body: "bad percent-escape in `a%zz`"),
+    )
+    assert(server.log.len() == 14)
+    assert(server.log[0] == "GET /health -> 200")
+    assert(server.log[13] == "GET /users/a%zz -> 400")
+    let listing = server.listing()
+    assert(listing[2] == "POST /users create_user (auth)")
+}
+
+test "render" {
+    let response = Response { status: 200, headers: ["x-b": "2", "a": "1"], body: "héllo" }
+    assert(
+        render(response, method: "GET") == "HTTP/1.1 200 OK\na: 1\ncontent-length: 6\nx-b: 2\n\nhéllo",
+    )
+    assert(
+        render(response, method: "HEAD") == "HTTP/1.1 200 OK\na: 1\ncontent-length: 6\nx-b: 2\n\n",
+    )
+    assert(
+        render(Response { status: 204 }, method: "DELETE") ==
+            "HTTP/1.1 204 No Content\ncontent-length: 0\n\n",
+    )
+}
+
+test "parse_target" {
+    let target = parse_target("/a/./b/../c//d%20e?x=1&y=two+words&z&x=3&&q=%C3%A9")
+    let expected = Target {
+        segments: ["a", "c", "d e"],
+        query: ["x": "3", "y": "two words", "z": "", "q": "é"],
+    }
+    assert(target == Ok(expected))
+    assert(parse_target("/") == Ok(Target { segments: [], query: [:] }))
+    assert(parse_target("x/y") == Err(TargetError.NotAbsolute(target: "x/y")))
+    assert(parse_target("/a/../..") == Err(TargetError.AboveRoot(target: "/a/../..")))
+    assert(parse_target("/a%2") == Err(TargetError.BadEscape(text: "a%2")))
+    assert(parse_target("/ok?k=%FF") == Err(TargetError.BadEscape(text: "%FF")))
+}
+
+test "server rejects a conflicting table" {
+    let got = Server.new(
+        "GET /users/:name show_user\nDELETE /users/:id delete_user",
+        middleware: [],
+    )
+        .map(fn(s) => s.listing())
+    let conflict = TableError.Conflict(
+        line: 2,
+        pattern: "/users/:id",
+        other: "/users/:name",
+        other_line: 1,
+    )
+    assert(got == Err(conflict))
+    let twice = Server.new("GET /health health\nGET /health health", middleware: [])
+        .map(fn(s) => s.listing())
+    assert(
+        twice == Err(TableError.Duplicate(line: 2, method: "GET", pattern: "/health", first_line: 1)),
+    )
+    let good = Server.new(api_table(), middleware: []).map(fn(s) => s.listing())
+    assert(good.map(fn(l) => l[3]) == Ok("GET /users/:name show_user"))
+}
+
+test "any id binds to the parameter" for id: Int in 0..1000000 {
+    let rs = routes(
+        "GET /items/7 health\nGET /items/:id show_user\nPUT /items/:id/tags/:tag add_post",
+    )
+    let found = find_route(rs, method: "GET", segments: path("/items/${id}"))
+    if id == 7 {
+        assert(found == RouteMatch.Found(route: rs[0], params: [:]))
+    } else {
+        assert(found == RouteMatch.Found(route: rs[1], params: ["id": "${id}"]))
+    }
+    let tag = find_route(rs, method: "PUT", segments: path("/items/${id}/tags/t${id % 10}"))
+    assert(tag == RouteMatch.Found(route: rs[2], params: ["id": "${id}", "tag": "t${id % 10}"]))
+    let wrong = find_route(rs, method: "POST", segments: path("/items/${id}"))
+    assert(wrong == RouteMatch.MethodNotAllowed(allowed: ["GET", "HEAD"]))
+}

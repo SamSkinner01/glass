@@ -1,0 +1,39 @@
+use constraint.{Constraint, matches}
+use version.{Version, compare}
+
+/// A dependency on a package.
+pub struct Requirement {
+    name: String,
+    constraint: Constraint,
+}
+
+/// One release of a package: its version and what it needs.
+pub struct Release {
+    version: Version,
+    needs: List[Requirement],
+}
+
+/// Every release of every package, by package name; each package's releases in file order.
+pub struct Registry {
+    packages: Map[String, List[Release]],
+}
+
+/// Whether the registry has any release of `name`.
+pub fn has_package(registry: Registry, name: String) -> Bool {
+    registry.packages.contains_key(name)
+}
+
+/// The newest release of `name` whose version satisfies `constraint`.
+pub fn best_match(registry: Registry, name: String, constraint: Constraint) -> Option[Release] {
+    var best: Option[Release] = None
+    for release in registry.packages.get(name).unwrap_or([]) {
+        if !matches(constraint, version: release.version) {
+            continue
+        }
+        best = match best {
+            Some(current) if compare(a: release.version, b: current.version) <= 0 => Some(current),
+            _ => Some(release),
+        }
+    }
+    best
+}

@@ -1,0 +1,71 @@
+use accounts.{valid_account}
+use dates.{valid_date}
+use errors.{Problem}
+use money.{parse_amount}
+
+/// What one line of a journal says.
+pub enum Line {
+    /// Empty or only whitespace. Ends the current transaction.
+    Blank,
+    /// Starts with `;` after any indentation. Ignored.
+    Comment,
+    /// `account NAME`, not indented.
+    Account(name: String),
+    /// `DATE DESCRIPTION`, not indented: a transaction starts.
+    Header(date: String, description: String),
+    /// An indented `ACCOUNT [AMOUNT]`.
+    Posting(account: String, cents: Option[Int]),
+}
+
+/// Classifies one line of a journal. Indented lines are postings, and other lines are
+/// directives (`account`) or transaction headers (anything starting with a digit).
+pub fn classify(text: String) -> Result[Line, Problem] {
+    let trimmed = text.trim()
+    if trimmed.is_empty() {
+        return Ok(Line.Blank)
+    }
+    if trimmed.starts_with(";") {
+        return Ok(Line.Comment)
+    }
+    if text.starts_with(" ") || text.starts_with("\t") {
+        return posting(trimmed)
+    }
+    let words = trimmed.split_whitespace()
+    match words[0] {
+        "account" => {
+            if words.len() != 2 {
+                return Err(Problem.Unexpected(text: trimmed))
+            }
+            if !valid_account(words[1]) {
+                return Err(Problem.BadAccount(name: words[1]))
+            }
+            Ok(Line.Account(name: words[1]))
+        },
+        first if first.chars()[0].is_digit() => header(trimmed: trimmed, date: first),
+        _ => Err(Problem.Unexpected(text: trimmed)),
+    }
+}
+
+fn header(trimmed: String, date: String) -> Result[Line, Problem] {
+    if !valid_date(date) {
+        return Err(Problem.BadDate(text: date))
+    }
+    let description = trimmed.slice(start: date.len(), end: trimmed.len()).trim()
+    Ok(Line.Header(date: date, description: description))
+}
+
+fn posting(trimmed: String) -> Result[Line, Problem] {
+    let words = trimmed.split_whitespace()
+    if words.len() > 2 {
+        return Err(Problem.Unexpected(text: trimmed))
+    }
+    let account = words[0]
+    if !valid_account(account) {
+        return Err(Problem.BadAccount(name: account))
+    }
+    if words.len() == 1 {
+        return Ok(Line.Posting(account: account, cents: None))
+    }
+    let cents = parse_amount(words[1]).ok_or(Problem.BadAmount(text: words[1]))?
+    Ok(Line.Posting(account: account, cents: Some(cents)))
+}

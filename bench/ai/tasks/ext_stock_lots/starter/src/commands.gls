@@ -1,0 +1,25 @@
+use dates.{Date}
+
+/// What one journal line does to the stock.
+pub enum Command {
+    Receive(sku: String, location: String, qty: Int),
+    Ship(sku: String, qty: Int),
+    Adjust(sku: String, location: String, delta: Int),
+    Transfer(sku: String, source: String, target: String, qty: Int),
+}
+
+/// One line of the journal: when it happened and what happened.
+pub struct JournalLine {
+    date: Date,
+    command: Command,
+}
+
+/// The SKU a command is about.
+pub fn sku_of(command: Command) -> String {
+    match command {
+        Command.Receive(sku, ..) => sku,
+        Command.Ship(sku, ..) => sku,
+        Command.Adjust(sku, ..) => sku,
+        Command.Transfer(sku, ..) => sku,
+    }
+}

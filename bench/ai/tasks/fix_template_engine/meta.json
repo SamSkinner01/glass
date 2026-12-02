@@ -1,0 +1,11 @@
+{
+  "id": "fix_template_engine",
+  "category": "bug_fix",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/lexer.gls", "src/context.gls", "src/filters.gls"],
+  "python_files": ["lexer.py", "context.py", "filters.py"],
+  "starter_compiles": true,
+  "summary": "Symptom-only bug report against a nine-module template engine: literal-brace escape, nested-section lookup order, double escaping, and an unreported column bug after multi-line comments."
+}

@@ -1,0 +1,19 @@
+use message.{Request, Response, text}
+
+/// What a handler gets: the request and its decoded query arguments.
+pub struct Context {
+    request: Request,
+    query: Map[String, String],
+}
+
+impl Context {
+    /// The argument `name`: the query argument with that name, if there is one.
+    pub fn arg(self, name: String) -> Option[String] {
+        self.query.get(name)
+    }
+
+    /// The argument `name`, or a 400 response "missing argument `name`".
+    pub fn require(self, name: String) -> Result[String, Response] {
+        self.arg(name).ok_or(text(400, body: "missing argument `${name}`"))
+    }
+}

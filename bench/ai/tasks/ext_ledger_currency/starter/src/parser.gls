@@ -1,0 +1,87 @@
+use balancing.{Draft, complete}
+use errors.{JournalError, Problem}
+use journal.{Journal, Transaction}
+use lines.{Line, classify}
+
+/// Parses a journal. Accounts must be declared before a posting names them, transactions must
+/// be in date order, and each transaction is checked with `complete` when it ends: at a blank
+/// line, the next directive or header, or the end of the text. The first error found is returned.
+pub fn parse_journal(text: String) -> Result[Journal, JournalError] {
+    var builder = Builder {}
+    for (i, raw) in text.lines().enumerate() {
+        let number = i + 1
+        let line = classify(raw).map_err(fn(p) => JournalError { line: number, problem: p })?
+        builder.take(line, number: number)?
+    }
+    builder.finish()?
+    Ok(Journal { accounts: builder.accounts, transactions: builder.transactions })
+}
+
+/// The state of a parse: what has been read so far, and the transaction being read.
+struct Builder {
+    accounts: List[String] = [],
+    transactions: List[Transaction] = [],
+    open: Option[Transaction] = None,
+    drafts: List[Draft] = [],
+    last_date: String = "",
+}
+
+impl Builder {
+    /// Handles the line numbered `number`.
+    fn take(var self, line: Line, number: Int) -> Result[(), JournalError] {
+        let fail = fn(problem: Problem) => JournalError { line: number, problem: problem }
+        match line {
+            Line.Comment => {},
+            Line.Blank => self.finish()?,
+            Line.Account(name) => {
+                self.finish()?
+                if self.accounts.contains(name) {
+                    return Err(fail(Problem.Duplicate(name: name)))
+                }
+                self.accounts.push(name)
+            },
+            Line.Header(date, description) => {
+                self.finish()?
+                if date < self.last_date {
+                    return Err(fail(Problem.OutOfOrder(date: date)))
+                }
+                self.last_date = date
+                self.open = Some(
+                    Transaction {
+                        line: number,
+                        date: date,
+                        description: description,
+                        postings: [],
+                    },
+                )
+            },
+            Line.Posting(account, cents) => {
+                if self.open.is_none() {
+                    return Err(fail(Problem.Orphan))
+                }
+                if !self.accounts.contains(account) {
+                    return Err(fail(Problem.UnknownAccount(name: account)))
+                }
+                self.drafts.push(Draft { account: account, cents: cents })
+            },
+        }
+        Ok(())
+    }
+
+    /// Checks and stores the open transaction, if there is one.
+    fn finish(var self) -> Result[(), JournalError] {
+        match self.open {
+            Some(t) => {
+                let postings = complete(self.drafts)
+                    .map_err(fn(p) => JournalError { line: t.line, problem: p })?
+                var done = t
+                done.postings = postings
+                self.transactions.push(done)
+            },
+            None => {},
+        }
+        self.open = None
+        self.drafts = []
+        Ok(())
+    }
+}

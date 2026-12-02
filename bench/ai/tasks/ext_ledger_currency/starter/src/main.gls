@@ -1,0 +1,63 @@
+use std.io
+use errors.{explain}
+use journal.{Journal}
+use ledger.{balances, rollup}
+use parser.{parse_journal}
+use report.{balance_report, register_report}
+
+/// The message for arguments `run` doesn't understand.
+pub const USAGE: String = "usage: ledger balance [ACCOUNT] | register ACCOUNT | stats"
+
+/// Parses the journal `text` and runs the command in `args`:
+/// `balance` or `balance ACCOUNT` (balance_report), `register ACCOUNT` (register_report) or
+/// `stats`. A journal error gives its `explain` message, other arguments give USAGE, and an
+/// account that is neither declared nor an ancestor of a declared one gives "unknown account `X`".
+pub fn run(args: List[String], text: String) -> Result[String, String] {
+    let journal = parse_journal(text).map_err(explain)?
+    let command = args.get(0).unwrap_or("")
+    match command {
+        "balance" if args.len() == 1 => Ok(balance_report(journal, root: "")),
+        "balance" if args.len() == 2 => {
+            known(journal, account: args[1])?
+            Ok(balance_report(journal, root: args[1]))
+        },
+        "register" if args.len() == 2 => {
+            known(journal, account: args[1])?
+            Ok(register_report(journal, account: args[1]))
+        },
+        "stats" if args.len() == 1 => Ok(stats(journal)),
+        _ => Err(USAGE),
+    }
+}
+
+/// Reads a journal from standard input and prints what the arguments ask for.
+fn main(args: List[String]) -> Result[(), String] uses io {
+    print(run(args, text: io.read_all())?)
+    Ok(())
+}
+
+fn known(journal: Journal, account: String) -> Result[(), String] {
+    if !rollup(balances(journal)).contains_key(account) {
+        return Err("unknown account `${account}`")
+    }
+    Ok(())
+}
+
+/// "3 transactions, 7 postings, 5 accounts", then "from DATE to DATE" if there are transactions.
+fn stats(journal: Journal) -> String {
+    let postings = journal.transactions.map(fn(t) => t.postings.len()).sum()
+    let counts = [
+        count(journal.transactions.len(), noun: "transaction"),
+        count(postings, noun: "posting"),
+        count(journal.accounts.len(), noun: "account"),
+    ]
+    let summary = counts.join(", ")
+    match (journal.transactions.first(), journal.transactions.last()) {
+        (Some(first), Some(last)) => "${summary}\nfrom ${first.date} to ${last.date}",
+        _ => summary,
+    }
+}
+
+fn count(n: Int, noun: String) -> String {
+    if n == 1 { "1 ${noun}" } else { "${n} ${noun}s" }
+}

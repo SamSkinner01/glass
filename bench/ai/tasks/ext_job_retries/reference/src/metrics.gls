@@ -1,0 +1,62 @@
+use state.{JobState}
+
+/// Counters for a run.
+pub struct Metrics {
+    /// Jobs submitted.
+    submitted: Int = 0,
+    /// Attempts started.
+    started: Int = 0,
+    /// Jobs that finished successfully.
+    succeeded: Int = 0,
+    /// Jobs that finished unsuccessfully.
+    failed: Int = 0,
+    /// Retries scheduled.
+    retries: Int = 0,
+    /// Total time workers spent running attempts.
+    busy_ms: Int = 0,
+    /// Total time attempts spent queued before they started.
+    wait_ms: Int = 0,
+    /// When the last state change happened.
+    makespan_ms: Int = 0,
+}
+
+impl Metrics {
+    /// Counts one job's change from `before` to `after`, at `at_ms`.
+    pub fn record(var self, at_ms: Int, before: JobState, after: JobState) {
+        self.makespan_ms = at_ms
+        match after {
+            JobState.Waiting => {},
+            JobState.Queued(..) => {
+                if before == JobState.Waiting {
+                    self.submitted += 1
+                }
+            },
+            JobState.Running(..) => {
+                self.started += 1
+                self.wait_ms += at_ms - since(before)
+            },
+            JobState.Succeeded(..) => {
+                self.succeeded += 1
+                self.busy_ms += at_ms - since(before)
+            },
+            JobState.Failed(..) => {
+                self.failed += 1
+                self.busy_ms += at_ms - since(before)
+            },
+            JobState.Retrying(..) => {
+                self.retries += 1
+                self.busy_ms += at_ms - since(before)
+            },
+        }
+    }
+}
+
+/// When a queued or running job entered that state.
+fn since(state: JobState) -> Int {
+    match state {
+        JobState.Queued(since_ms, ..) | JobState.Running(since_ms, ..) => since_ms,
+        JobState.Waiting | JobState.Succeeded(..) | JobState.Failed(..) | JobState.Retrying(..) => {
+            panic("${state} has no start time")
+        },
+    }
+}

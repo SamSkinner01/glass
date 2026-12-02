@@ -1,0 +1,32 @@
+use std.io
+use audit_log.{format_entry}
+use products.{parse_catalog}
+use reports.{activity_report, reorder_report, stock_report}
+use session.{run}
+
+/// Reads the catalog, a line `---`, then the journal from standard input, and prints the
+/// audit log, the stock report, the reorder report and the activity report, each under a
+/// heading.
+fn main() -> Result[(), String] uses io {
+    let lines = io.read_all().lines()
+    let split = lines.index_of("---").ok_or("expected a line `---` after the catalog")?
+    let catalog = parse_catalog(lines.take(split))?
+    let session = run(catalog, lines: lines.skip(split + 1))?
+    print("# audit")
+    for entry in session.audit {
+        print(format_entry(entry))
+    }
+    print("# stock")
+    for line in stock_report(session.stock, catalog: catalog) {
+        print(line)
+    }
+    print("# reorder")
+    for line in reorder_report(session.stock, catalog: catalog) {
+        print(line)
+    }
+    print("# activity")
+    for line in activity_report(session.audit) {
+        print(line)
+    }
+    Ok(())
+}

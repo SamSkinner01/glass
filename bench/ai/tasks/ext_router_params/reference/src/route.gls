@@ -1,0 +1,56 @@
+/// The methods a route table may use, in alphabetical order. HEAD requests are answered by GET routes.
+pub const METHODS: List[String] = ["DELETE", "GET", "PATCH", "POST", "PUT"]
+
+/// One segment of a route's path pattern.
+pub enum Segment {
+    /// Matches a path segment equal to `text`.
+    Static(text: String),
+    /// Matches any one path segment and binds it to `name`.
+    Param(name: String),
+}
+
+/// One route from the route table.
+pub struct Route {
+    method: String,
+    /// The path pattern's segments: "/users/:name" is [Static("users"), Param("name")], "/" is [].
+    segments: List[Segment],
+    /// The name of the handler that answers it (see `handlers.HANDLERS`).
+    handler: String,
+    /// Whether the route is marked `auth` (see `middleware.Middleware.RequireToken`).
+    auth: Bool,
+    /// The table line the route was read from, counting from 1.
+    line: Int,
+}
+
+/// The route's path pattern as written in the table: "/users/:name", or "/" for the root.
+pub fn pattern(route: Route) -> String {
+    "/" + route.segments.map(segment_text).join("/")
+}
+
+/// A segment as written in a pattern: "users", or ":name" for a parameter.
+pub fn segment_text(segment: Segment) -> String {
+    match segment {
+        Segment.Static(text) => text,
+        Segment.Param(name) => ":${name}",
+    }
+}
+
+/// Whether two patterns have the same shape: as many segments, and at each position either two
+/// parameters or two equal static segments.
+pub fn same_shape(a: List[Segment], b: List[Segment]) -> Bool {
+    a.len() == b.len() &&
+        a.zip(b)
+            .all(fn(pair) => {
+                match pair {
+                    (Segment.Param(..), Segment.Param(..)) => true,
+                    (Segment.Static(text: x), Segment.Static(text: y)) => x == y,
+                    (Segment.Param(..), Segment.Static(..)) | (Segment.Static(..), Segment.Param(..)) => false,
+                }
+            })
+}
+
+/// One line for a route listing: "GET /users list_users", with " (auth)" at the end for a route marked `auth`.
+pub fn describe(route: Route) -> String {
+    let mark = if route.auth { " (auth)" } else { "" }
+    "${route.method} ${pattern(route)} ${route.handler}${mark}"
+}

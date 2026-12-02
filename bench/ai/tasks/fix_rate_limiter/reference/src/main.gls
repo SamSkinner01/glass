@@ -1,0 +1,29 @@
+use std.io
+use config.{format_limit, parse_config}
+use replay.{format_outcome, replay}
+use request_log.{parse_requests}
+use summary.{summarize}
+
+/// Reads the config, a line `---`, then the request log from standard input. Prints the
+/// limits in effect, the decision for every request, then the summary.
+fn main() -> Result[(), String] uses io {
+    let lines = io.read_all().lines()
+    let split = lines.index_of("---").ok_or("expected a line `---` after the config")?
+    let config = parse_config(lines.take(split)).map_err(fn(e) => "config ${e}")?
+    let requests = parse_requests(lines.skip(split + 1)).map_err(fn(e) => "log ${e}")?
+    print("default: ${format_limit(config.default)}")
+    for e in config.routes.entries() {
+        print("${e.key}: ${format_limit(e.value)}")
+    }
+    for client in config.exempt {
+        print("exempt: ${client}")
+    }
+    let outcomes = replay(config, requests: requests)
+    for outcome in outcomes {
+        print(format_outcome(outcome))
+    }
+    for line in summarize(outcomes) {
+        print(line)
+    }
+    Ok(())
+}

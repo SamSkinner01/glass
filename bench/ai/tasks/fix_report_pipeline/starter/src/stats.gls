@@ -1,0 +1,43 @@
+use clean.{Sale}
+use regions.{display_region, region_key}
+
+/// The figures for one region, or for all of them.
+pub struct Group {
+    region: String,
+    orders: Int,
+    units: Int,
+    total_cents: Int,
+    average_cents: Int,
+}
+
+/// One group per region key, in order of first appearance, named by `display_region`.
+pub fn summarize(sales: List[Sale]) -> List[Group] {
+    sales.group_by(fn(s) => region_key(s.region))
+        .entries()
+        .map(fn(e) => figures(display_region(e.key), sales: e.value))
+}
+
+/// The figures for all the sales together, under the name "All regions".
+pub fn overall(sales: List[Sale]) -> Group {
+    figures("All regions", sales: sales)
+}
+
+/// `total / count` rounded to the nearest whole number, halves rounded up, for `total` >= 0.
+/// 0 when `count` is 0.
+pub fn average_cents(total: Int, count: Int) -> Int {
+    if count == 0 {
+        return 0
+    }
+    total / count
+}
+
+fn figures(region: String, sales: List[Sale]) -> Group {
+    let total = sales.map(fn(s) => s.cents).sum()
+    Group {
+        region: region,
+        orders: sales.len(),
+        units: sales.map(fn(s) => s.units).sum(),
+        total_cents: total,
+        average_cents: average_cents(total: total, count: sales.len()),
+    }
+}

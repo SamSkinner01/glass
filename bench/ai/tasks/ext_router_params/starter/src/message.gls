@@ -1,0 +1,40 @@
+/// A request as the router sees it. Header names are lowercase.
+pub struct Request {
+    method: String,
+    /// The path, optionally followed by `?` and a query string: "/users/show?name=ada".
+    target: String,
+    headers: Map[String, String] = [:],
+    body: String = "",
+}
+
+/// A response. Header names are lowercase.
+pub struct Response {
+    status: Int,
+    headers: Map[String, String] = [:],
+    body: String = "",
+}
+
+/// The reason phrase for a status code: "OK", "Not Found", and so on; "Unknown" for codes not listed.
+pub fn reason(status: Int) -> String {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        404 => "Not Found",
+        409 => "Conflict",
+        500 => "Internal Server Error",
+        _ => "Unknown",
+    }
+}
+
+/// A plain-text response: the header `content-type: text/plain` and the given body.
+pub fn text(status: Int, body: String) -> Response {
+    Response { status: status, headers: ["content-type": "text/plain"], body: body }
+}
+
+/// A response with no body and no headers.
+pub fn empty(status: Int) -> Response {
+    Response { status: status }
+}

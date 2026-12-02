@@ -1,0 +1,79 @@
+/// A user and their posts, oldest first.
+pub struct User {
+    name: String,
+    display: String,
+    posts: List[String],
+}
+
+/// Why a store operation failed.
+pub enum StoreError {
+    NoUser(name: String),
+    UserExists(name: String),
+    NoPost(name: String, number: Int),
+}
+
+/// Every user by name, in the order they were created.
+pub struct Store {
+    users: Map[String, User],
+}
+
+impl Store {
+    /// A store with no users.
+    pub fn new() -> Self {
+        Store { users: [:] }
+    }
+
+    /// The user called `name`.
+    pub fn user(self, name: String) -> Result[User, StoreError] {
+        self.users.get(name).ok_or(StoreError.NoUser(name: name))
+    }
+
+    /// Adds a user with no posts.
+    pub fn add_user(var self, name: String, display: String) -> Result[(), StoreError] {
+        if self.users.contains_key(name) {
+            return Err(StoreError.UserExists(name: name))
+        }
+        self.users[name] = User { name: name, display: display, posts: [] }
+        Ok(())
+    }
+
+    /// Removes a user and their posts.
+    pub fn remove_user(var self, name: String) -> Result[(), StoreError] {
+        let _ = self.user(name)?
+        self.users.remove(name)
+        Ok(())
+    }
+
+    /// Adds a post to a user and returns its number: 1 for their first post.
+    pub fn add_post(var self, name: String, text: String) -> Result[Int, StoreError] {
+        let _ = self.user(name)?
+        self.users[name].posts.push(text)
+        Ok(self.users[name].posts.len())
+    }
+
+    /// A user's post by number, counting from 1.
+    pub fn post(self, name: String, number: Int) -> Result[String, StoreError] {
+        let user = self.user(name)?
+        if number < 1 || number > user.posts.len() {
+            return Err(StoreError.NoPost(name: name, number: number))
+        }
+        Ok(user.posts[number - 1])
+    }
+}
+
+/// A message for people: "no user `bob`", "user `ada` already exists" or "no post 3 by `ada`".
+pub fn explain_store(error: StoreError) -> String {
+    match error {
+        StoreError.NoUser(name) => "no user `${name}`",
+        StoreError.UserExists(name) => "user `${name}` already exists",
+        StoreError.NoPost(name, number) => "no post ${number} by `${name}`",
+    }
+}
+
+/// The status code for a store error: 409 when the user already exists, otherwise 404.
+pub fn store_status(error: StoreError) -> Int {
+    match error {
+        StoreError.UserExists(..) => 409,
+        StoreError.NoUser(..) | StoreError.NoPost(..) => 404,
+    }
+}

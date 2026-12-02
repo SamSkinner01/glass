@@ -1,0 +1,119 @@
+use version.{Version, compare, format_version, parse_partial}
+
+/// How a comparator relates a version to its own.
+pub enum Op {
+    Eq,
+    Gt,
+    Ge,
+    Lt,
+    Le,
+}
+
+/// One condition on a version, such as `>=1.2.0`.
+pub struct Comparator {
+    op: Op,
+    version: Version,
+}
+
+/// A version constraint. A version matches when every comparator holds; with no comparators,
+/// every version matches.
+pub struct Constraint {
+    /// The constraint as written, with each run of whitespace made one space.
+    text: String,
+    comparators: List[Comparator],
+}
+
+/// Parses a constraint: one or more parts separated by commas, each `*`, an operator (`=`, `>`,
+/// `>=`, `<`, `<=`, `^` or `~`) followed by a version of one to three parts, or a bare version.
+/// Whitespace around a part or after its operator is ignored.
+pub fn parse_constraint(text: String) -> Option[Constraint] {
+    var comparators: List[Comparator] = []
+    for piece in text.split(",") {
+        comparators = comparators + parse_piece(piece.trim())?
+    }
+    Some(Constraint { text: text.split_whitespace().join(" "), comparators: comparators })
+}
+
+/// Whether `version` satisfies every comparator of `constraint`.
+pub fn matches(constraint: Constraint, version: Version) -> Bool {
+    constraint.comparators.all(fn(c) => holds(c, version: version))
+}
+
+/// The comparators written out, such as ">=1.2.0, <2.0.0", or "*" when there are none.
+pub fn bounds_text(constraint: Constraint) -> String {
+    if constraint.comparators.is_empty() {
+        return "*"
+    }
+    constraint.comparators.map(fn(c) => "${op_text(c.op)}${format_version(c.version)}").join(", ")
+}
+
+fn parse_piece(piece: String) -> Option[List[Comparator]] {
+    if piece == "*" {
+        return Some([])
+    }
+    let (op, rest) = split_operator(piece)
+    let (version, parts) = parse_partial(rest.trim())?
+    match op {
+        "" | "=" => Some([Comparator { op: Op.Eq, version: version }]),
+        ">" => Some([Comparator { op: Op.Gt, version: version }]),
+        ">=" => Some([Comparator { op: Op.Ge, version: version }]),
+        "<" => Some([Comparator { op: Op.Lt, version: version }]),
+        "<=" => Some([Comparator { op: Op.Le, version: version }]),
+        "^" => Some(between(low: version, below: caret_upper(version))),
+        "~" => Some(between(low: version, below: tilde_upper(version, parts: parts))),
+        _ => None,
+    }
+}
+
+fn split_operator(piece: String) -> (String, String) {
+    for op in [">=", "<=", ">", "<", "=", "^", "~"] {
+        if piece.starts_with(op) {
+            return (op, piece.slice(start: op.len(), end: piece.len()))
+        }
+    }
+    ("", piece)
+}
+
+/// At least `low` and below `below`.
+fn between(low: Version, below: Version) -> List[Comparator] {
+    [Comparator { op: Op.Ge, version: low }, Comparator { op: Op.Lt, version: below }]
+}
+
+/// The first version a caret constraint excludes.
+fn caret_upper(version: Version) -> Version {
+    if version.major > 0 {
+        Version { major: version.major + 1, minor: 0, patch: 0 }
+    } else {
+        Version { major: 0, minor: version.minor + 1, patch: 0 }
+    }
+}
+
+/// The first version a tilde constraint excludes.
+fn tilde_upper(version: Version, parts: Int) -> Version {
+    match parts {
+        1 => Version { major: version.major + 1, minor: 0, patch: 0 },
+        2 => Version { major: version.major, minor: version.minor + 1, patch: 0 },
+        _ => Version { major: version.major, minor: version.minor, patch: version.patch + 1 },
+    }
+}
+
+fn holds(comparator: Comparator, version: Version) -> Bool {
+    let order = compare(a: version, b: comparator.version)
+    match comparator.op {
+        Op.Eq => order == 0,
+        Op.Gt => order > 0,
+        Op.Ge => order >= 0,
+        Op.Lt => order < 0,
+        Op.Le => order <= 0,
+    }
+}
+
+fn op_text(op: Op) -> String {
+    match op {
+        Op.Eq => "=",
+        Op.Gt => ">",
+        Op.Ge => ">=",
+        Op.Lt => "<",
+        Op.Le => "<=",
+    }
+}

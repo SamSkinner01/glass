@@ -49,7 +49,7 @@ The design ranks its goals, in this order: first-attempt correctness, actionable
 
 ## How far along it is
 
-**Version 0.1.0: the whole v1 plan is built. It isn't packaged for release yet, so you build it from source.**
+**Version 0.1.1: the whole v1 plan is built, and every program in the performance suite is now within 3× of Rust. It isn't packaged for release yet, so you build it from source.** What changed is in the [changelog](CHANGELOG.md).
 
 All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptance-criteria-dont-start-a-phase-until-the-previous-one-passes) are built and met their acceptance criteria:
 - the parser, formatter and type checker, with effects, contracts, property tests and typed holes;
@@ -61,24 +61,24 @@ All eleven phases of the [implementation plan](PROMPT.md#92-phases-and-acceptanc
 
 | Measured | Result |
 |---|---|
-| Speed: 16-program suite against Go, Rust and C ([report](bench/perf/REPORT.md)) | **0.81× Go's time** (geometric mean), slowest program 1.43× Go; 1.26× Rust, 1.28× C |
-| Peak memory on the same suite | **0.92× Go's** |
-| AI authoring: 33 tasks, Glass against Python ([report](bench/ai/REPORT.md)) | **100%** of first attempts parse; 91–94% type-check and pass the hidden tests first time; **100% pass within 5 rounds**, the same as Python |
-| Correct once it compiles | 66 of 66 Glass attempts that type-checked passed every hidden test |
+| Speed: 16-program suite against Go, Rust and C ([report](bench/perf/REPORT.md)) | **0.69× Go's time** (geometric mean), slowest program 1.33× Go; 1.06× Rust, 1.09× C |
+| Peak memory on the same suite | **0.79× Go's** |
+| AI authoring: 41 tasks, Glass against Python ([report](bench/ai/REPORT.md)) | **100%** of first attempts parse, and **100% pass within 5 rounds**, the same as Python. First-attempt pass rate: 91–94% on the 33 everyday tasks; 87.5% on the 8 hard multi-file tasks, where Python scored 87.5% (Haiku) and 100% (Sonnet) |
+| Correct once it compiles | 82 of 82 Glass attempts that type-checked passed every hidden test |
 | `glass check` on 10,800 lines ([report](bench/compile/REPORT.md)) | 64 ms |
 | Language server on 10,000 lines | completion 0.85 ms, hover 0.03 ms (95th percentile) |
-| Compiler test suite | 623 tests passing |
+| Compiler test suite | 630 tests passing |
 
-**Limits of v0.1.0:**
+**Limits of v0.1.1:**
 - **Platforms.** Only Linux on x86-64 has been tested.
-- **AI evaluation.** It used two Claude models standing in for a general model command, on a task set easy enough that Python also passed everything first time. It shows Glass is as learnable as a language models know well. It doesn't yet show Glass beating one.
-- **Performance.** Two stretch targets are missed. No program should be more than 3× slower than Rust, but `http_json` (3.9×) and `tokenizer` (3.8×) are. Against C the limit is also 3×, and `fib` is 3.5×, because Int overflow checks stay on in release builds. Small programs use about 1 MiB more memory than Go.
+- **AI evaluation.** Two Claude models stood in for a general model command. Glass is as learnable as Python for them, on programs of up to about 750 lines in 12 modules, but even the hard tasks don't show Glass beating Python: Sonnet solved every Python task at the first attempt. Showing an advantage needs a different model through `--model-cmd`, or harder tasks.
+- **Performance.** One stretch target is still missed: `fib` is 3.7× C, because Int overflow checks stay on in release builds, by design. Small programs use up to 0.4 MiB more memory than Go.
 - **Servers.** `http.serve` and `net.listen` bind every network interface. A loopback default is proposed in ADR-252.
 
-**Next, in 0.1.1:**
-- close the stretch-target gaps: inline one-character string slicing, and an epoll reactor for network I/O;
-- trim startup memory;
-- build a harder, multi-file AI task set.
+**Next:**
+- decide ADR-252 (servers bind loopback unless told otherwise);
+- run the AI benchmark with a non-Claude model through `--model-cmd`;
+- test on macOS and on arm64.
 
 ## Getting started
 

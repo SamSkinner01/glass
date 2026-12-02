@@ -1,0 +1,19 @@
+/// One leg of a transaction: an amount in cents moved into an account (negative: out of it).
+pub struct Posting {
+    account: String,
+    cents: Int,
+}
+
+/// A dated transaction whose postings sum to zero. `line` is the line number of its header.
+pub struct Transaction {
+    line: Int,
+    date: String,
+    description: String,
+    postings: List[Posting],
+}
+
+/// A parsed journal: the declared accounts in declaration order and the transactions in file order.
+pub struct Journal {
+    accounts: List[String],
+    transactions: List[Transaction],
+}

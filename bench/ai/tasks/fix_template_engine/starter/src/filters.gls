@@ -1,0 +1,76 @@
+/// A filter in a variable tag: `{{ name | upper | default:none }}`.
+pub enum Filter {
+    Upper,
+    Lower,
+    Trim,
+    /// Replaces empty text (or a missing value) with `text`.
+    Default(text: String),
+    /// HTML-escapes the text.
+    Escape,
+    /// Leaves the text as it is.
+    Raw,
+}
+
+/// The text of a variable while its filters run, and whether it's already escaped (or raw).
+pub struct Piece {
+    text: String,
+    escaped: Bool,
+}
+
+/// Reads a filter as written between `|`s, already trimmed: `upper`, `lower`, `trim`, `escape`,
+/// `raw`, or `default:TEXT`, where TEXT is the rest of the filter with surrounding whitespace removed.
+pub fn parse_filter(text: String) -> Option[Filter] {
+    match text {
+        "upper" => Some(Filter.Upper),
+        "lower" => Some(Filter.Lower),
+        "trim" => Some(Filter.Trim),
+        "escape" => Some(Filter.Escape),
+        "raw" => Some(Filter.Raw),
+        other => {
+            if other.starts_with("default:") {
+                Some(Filter.Default(text: other.slice(start: 8, end: other.len()).trim()))
+            } else {
+                None
+            }
+        },
+    }
+}
+
+/// Runs one filter.
+pub fn apply(filter: Filter, piece: Piece) -> Piece {
+    match filter {
+        Filter.Upper => Piece { text: piece.text.to_upper(), escaped: piece.escaped },
+        Filter.Lower => Piece { text: piece.text.to_lower(), escaped: piece.escaped },
+        Filter.Trim => Piece { text: piece.text.trim(), escaped: piece.escaped },
+        Filter.Default(text) => {
+            if piece.text.is_empty() { Piece { text: text, escaped: piece.escaped } } else { piece }
+        },
+        Filter.Escape => Piece { text: html_escape(piece.text), escaped: piece.escaped },
+        Filter.Raw => Piece { text: piece.text, escaped: true },
+    }
+}
+
+/// Whether a filter is `default`, which lets a variable have no value.
+pub fn is_default(filter: Filter) -> Bool {
+    match filter {
+        Filter.Default(..) => true,
+        Filter.Upper | Filter.Lower | Filter.Trim | Filter.Escape | Filter.Raw => false,
+    }
+}
+
+/// Replaces `&`, `<`, `>`, `"` and `'` with `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&#39;`.
+pub fn html_escape(text: String) -> String {
+    var out = ""
+    for c in text.chars() {
+        out = out +
+            match c {
+                '&' => "&amp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '"' => "&quot;",
+                '\'' => "&#39;",
+                other => "${other}",
+            }
+    }
+    out
+}

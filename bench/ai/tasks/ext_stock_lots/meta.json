@@ -1,0 +1,28 @@
+{
+  "id": "ext_stock_lots",
+  "category": "extension",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": [
+    "src/commands.gls",
+    "src/validate.gls",
+    "src/parse.gls",
+    "src/stock.gls",
+    "src/allocate.gls",
+    "src/engine.gls",
+    "src/audit_log.gls",
+    "src/reports.gls"
+  ],
+  "python_files": [
+    "commands.py",
+    "validate.py",
+    "parse.py",
+    "stock.py",
+    "allocate.py",
+    "engine.py",
+    "audit_log.py",
+    "reports.py"
+  ],
+  "summary": "Track lots with expiry dates in a twelve-module warehouse stock tool: FEFO shipping that skips expired lots, lot-aware adjust/transfer, a discard command, new errors, audit lines and a by-lot report."
+}

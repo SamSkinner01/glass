@@ -1,0 +1,17 @@
+{
+  "id": "ext_router_params",
+  "category": "extension",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": [
+    "src/route.gls",
+    "src/table.gls",
+    "src/matcher.gls",
+    "src/context.gls",
+    "src/server.gls",
+    "src/message.gls"
+  ],
+  "python_files": ["route.py", "table.py", "matcher.py", "context.py", "server.py", "message.py"],
+  "summary": "Add path parameters to a twelve-module in-memory HTTP router: segment enum, static-over-parameter precedence, 405 with a sorted allow header, duplicate and conflicting route errors."
+}

@@ -1,0 +1,46 @@
+use source.{Pos}
+
+/// Why a template couldn't be compiled or rendered. `pos` is where the tag's `{{` is.
+pub enum TemplateError {
+    /// A `{{` with no `}}` after it.
+    UnclosedTag(pos: Pos),
+    /// A tag with nothing but whitespace inside.
+    EmptyTag(pos: Pos),
+    /// A tag whose name isn't `.` or a dotted name.
+    BadName(name: String, pos: Pos),
+    UnknownFilter(name: String, pos: Pos),
+    /// A closing tag that doesn't match the section opened last.
+    Mismatched(expected: String, found: String, pos: Pos),
+    /// A closing tag with no section open.
+    Stray(name: String, pos: Pos),
+    /// A section still open at the end of the template; `pos` is its opening tag.
+    Unclosed(name: String, pos: Pos),
+    /// A variable with no value (and no `default` filter).
+    Missing(name: String, pos: Pos),
+    /// A variable whose value is a list or a record.
+    NotText(name: String, pos: Pos),
+}
+
+/// A message for people, starting with the position: "3:7: no value for `user.name`".
+pub fn explain(error: TemplateError) -> String {
+    match error {
+        TemplateError.UnclosedTag(pos) => at(pos, message: "`{{` is never closed"),
+        TemplateError.EmptyTag(pos) => at(pos, message: "empty tag"),
+        TemplateError.BadName(name, pos) => at(pos, message: "invalid name `${name}`"),
+        TemplateError.UnknownFilter(name, pos) => at(pos, message: "unknown filter `${name}`"),
+        TemplateError.Mismatched(expected, found, pos) => {
+            at(pos, message: "expected `{{/${expected}}}`, found `{{/${found}}}`")
+        },
+        TemplateError.Stray(name, pos) => at(pos, message: "`{{/${name}}}` closes nothing"),
+        TemplateError.Unclosed(name, pos) => at(pos, message: "section `${name}` is never closed"),
+        TemplateError.Missing(name, pos) => at(pos, message: "no value for `${name}`"),
+        TemplateError.NotText(name, pos) => at(
+            pos,
+            message: "`${name}` is a list or a record, not text",
+        ),
+    }
+}
+
+fn at(pos: Pos, message: String) -> String {
+    "${pos.line}:${pos.column}: ${message}"
+}

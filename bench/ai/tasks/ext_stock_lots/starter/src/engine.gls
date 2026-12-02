@@ -1,0 +1,67 @@
+use allocate.{allocate}
+use audit_log.{AuditEntry}
+use commands.{Command, JournalLine, sku_of}
+use products.{Catalog}
+use stock.{Stock, StockError}
+
+/// Applies one journal line to the stock and returns the new stock with the audit entries
+/// for the change, in order. `stock` itself is not changed.
+///
+/// The command's SKU must be in the catalog (UnknownProduct), checked first. Then:
+/// - Receive adds the quantity at the location: one Received entry.
+/// - Ship takes the quantity from the locations `allocate` picks: one Shipped entry per pick,
+///   in pick order.
+/// - Adjust adds a positive delta at the location, or takes a negative one away (NotEnough
+///   when the location holds less): one Adjusted entry.
+/// - Transfer takes the quantity from the source (NotEnough when it holds less) and adds it
+///   at the target: one Moved entry.
+pub fn apply(
+    stock: Stock,
+    catalog: Catalog,
+    line: JournalLine,
+) -> Result[(Stock, List[AuditEntry]), StockError] {
+    let date = line.date
+    let sku = sku_of(line.command)
+    if !catalog.has(sku) {
+        return Err(StockError.UnknownProduct(sku: sku))
+    }
+    var out = stock
+    var entries: List[AuditEntry] = []
+    match line.command {
+        Command.Receive(sku, location, qty) => {
+            out.put(sku: sku, location: location, qty: qty)
+            entries.push(AuditEntry.Received(date: date, sku: sku, location: location, qty: qty))
+        },
+        Command.Ship(sku, qty) => {
+            for pick in allocate(stock, sku: sku, qty: qty)? {
+                out.take(sku: sku, location: pick.location, qty: pick.qty)?
+                entries.push(
+                    AuditEntry.Shipped(
+                        date: date,
+                        sku: sku,
+                        location: pick.location,
+                        qty: pick.qty,
+                    ),
+                )
+            }
+        },
+        Command.Adjust(sku, location, delta) => {
+            if delta > 0 {
+                out.put(sku: sku, location: location, qty: delta)
+            } else {
+                out.take(sku: sku, location: location, qty: -delta)?
+            }
+            entries.push(
+                AuditEntry.Adjusted(date: date, sku: sku, location: location, delta: delta),
+            )
+        },
+        Command.Transfer(sku, source, target, qty) => {
+            out.take(sku: sku, location: source, qty: qty)?
+            out.put(sku: sku, location: target, qty: qty)
+            entries.push(
+                AuditEntry.Moved(date: date, sku: sku, source: source, target: target, qty: qty),
+            )
+        },
+    }
+    Ok((out, entries))
+}

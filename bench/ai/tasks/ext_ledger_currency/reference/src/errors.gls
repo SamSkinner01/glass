@@ -1,0 +1,45 @@
+use money.{format_amount}
+
+/// What is wrong with a line of a journal.
+pub enum Problem {
+    BadDate(text: String),
+    BadAmount(text: String),
+    BadAccount(name: String),
+    UnknownAccount(name: String),
+    Duplicate(name: String),
+    Unexpected(text: String),
+    Orphan,
+    TooFewPostings,
+    TwoElided,
+    Unbalanced(cents: Int, currency: String),
+    OutOfOrder(date: String),
+    UnknownCurrency(currency: String),
+    MixedElision,
+}
+
+/// A problem and the line, counting from 1, where it was found. Problems with a whole
+/// transaction are reported on the line of its header.
+pub struct JournalError {
+    line: Int,
+    problem: Problem,
+}
+
+/// A message for people, such as "line 4: transaction is off by 1.00 EUR".
+pub fn explain(error: JournalError) -> String {
+    let message = match error.problem {
+        Problem.BadDate(text) => "invalid date `${text}`",
+        Problem.BadAmount(text) => "invalid amount `${text}`",
+        Problem.BadAccount(name) => "invalid account name `${name}`",
+        Problem.UnknownAccount(name) => "unknown account `${name}`",
+        Problem.Duplicate(name) => "account `${name}` is declared twice",
+        Problem.Unexpected(text) => "unexpected line `${text}`",
+        Problem.Orphan => "posting outside a transaction",
+        Problem.TooFewPostings => "a transaction needs at least two postings",
+        Problem.TwoElided => "only one posting may omit its amount",
+        Problem.Unbalanced(cents, currency) => "transaction is off by ${format_amount(cents)} ${currency}",
+        Problem.OutOfOrder(date) => "date ${date} is earlier than the previous transaction",
+        Problem.UnknownCurrency(currency) => "unknown currency `${currency}`",
+        Problem.MixedElision => "can't infer an amount from more than one currency",
+    }
+    "line ${error.line}: ${message}"
+}

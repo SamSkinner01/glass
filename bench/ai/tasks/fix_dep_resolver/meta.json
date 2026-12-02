@@ -1,0 +1,11 @@
+{
+  "id": "fix_dep_resolver",
+  "category": "bug_fix",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/version.gls", "src/constraint.gls", "src/resolve.gls", "src/plan.gls"],
+  "python_files": ["version.py", "constraint.py", "resolve.py", "plan.py"],
+  "starter_compiles": true,
+  "summary": "Bug report against an eight-module dependency resolver: versions compared as text, a wrong tilde bound, dependency edges lost so cycles go unseen, and an install order that ignores the name tie-break."
+}

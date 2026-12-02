@@ -1,0 +1,11 @@
+{
+  "id": "fix_rate_limiter",
+  "category": "bug_fix",
+  "difficulty": "hard",
+  "allow": [],
+  "mock_server": false,
+  "files": ["src/bucket.gls", "src/config.gls", "src/decision.gls"],
+  "python_files": ["bucket.py", "config.py", "decision.py"],
+  "starter_compiles": true,
+  "summary": "Symptom-only bug report against a nine-module token-bucket rate limiter: lost fractional refill, unnormalized configured routes, off-by-one retry-after, plus an unreported missing burst cap."
+}

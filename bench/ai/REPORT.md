@@ -59,7 +59,7 @@ By category, both models scored 100% at first attempt on data transformation, JS
 | Haiku | `cli_todo` | E0115 (unused `use std.io`) | rule as designed | round 2, using the certain fix |
 | Haiku | `fix_compile_errors` | E0601 (`print` without `uses io`) | rule as designed: the task *is* fixing compile errors and this was one of the planted ones | round 2, using the certain fix |
 
-**Recurring failures.** Only one failure recurred: **E0207 (named arguments)** in Sonnet's attempts, firing in 2 of 33 tasks. Each time it was a function with two `String` parameters, called positionally, where a swap compiles but gives a wrong answer (`cmd_by_id(verb, rest, db_path)`, and an asymmetric comparator). ADR-150's threshold for revisiting the rule is more than 10% of calls having no swap risk; every observed case had real swap risk. **The rule stays.** Haiku never tripped it.
+**Recurring failures.** Only one failure recurred: **E0207 (named arguments)** in Sonnet's attempts, firing in 2 of 33 tasks. Each time it was a function with two `String` parameters, called positionally, where a swap compiles but gives a wrong answer (`cmd_by_id(verb, rest, db_path)`, and an asymmetric comparator). ADR-041's threshold for revisiting the rule is E0207 firing on more than 10% of calls with no swap risk; every observed case had real swap risk. **The rule stays.** Haiku never tripped it.
 
 **(a) spec unclear: no failures** in either model, across 66 first attempts. Nothing failed because `LANGUAGE.md` or `STDLIB.md` was missing or wrong.
 
@@ -68,5 +68,39 @@ By category, both models scored 100% at first attempt on data transformation, JS
 ## What this does and doesn't show
 
 - **It shows** that two Claude models, given only the 12.7k-token spec, write Glass that parses 100% of the time and passes hidden tests at the same final rate as Python, with similar output tokens.
-- **It doesn't show** that Glass beats Python. These 33 tasks are well-specified and small enough that both models solve every Python task first time, so there's no headroom where Glass's checker could pull ahead. A harder task set, with larger multi-file extension tasks and longer bug-fix programs, is where a checker that catches mistakes before running should show up. That's the recommended next addition to `bench/ai/tasks/`.
+- **It doesn't show** that Glass beats Python. These 33 tasks are well-specified and small enough that both models solve every Python task first time, so there's no headroom where Glass's checker could pull ahead. A harder task set, with larger multi-file extension tasks and longer bug-fix programs, was the recommended next step. 0.1.1 added one; [its results](#011-eight-hard-multi-file-tasks) follow.
 - **Stand-in caveat:** both models are Claude models. A non-Claude model, or a small local model using `grammar/glass.gbnf` for constrained decoding, may behave differently.
+
+## 0.1.1: eight hard multi-file tasks
+
+**Tasks:** the eight hard tasks added in 0.1.1: four extensions (`ext_job_retries`, `ext_ledger_currency`, `ext_router_params`, `ext_stock_lots`) and four bug fixes (`fix_dep_resolver`, `fix_rate_limiter`, `fix_report_pipeline`, `fix_template_engine`). Their starters are 453 to 744 lines over 8 to 12 modules, 2.5 to 4 times the largest Phase 9 starter (183 lines). An extension changes 6 to 8 modules and several enums, so match sites in other modules must be found. Each bug-fix task has four bugs in three or four modules, and its report leaves one out: only the spec's statement of intended behavior reveals it.
+**Raw data:** `bench/ai/results/hard-haiku/` and `bench/ai/results/hard-sonnet/`, laid out like the Phase 9 data.
+
+The protocol was the same as above: Claude Haiku and Claude Sonnet subagents stood in for the model command, with separate stand-ins per language, each reading only its system prompt and the harness's messages. Every round was scored with a copy of `glass` frozen before the first reply was read, so no compiler change made during the run could affect the scores.
+
+| Metric | Sonnet Glass | Sonnet Python | Haiku Glass | Haiku Python |
+|---|---|---|---|---|
+| First-attempt parse rate | 100% | 100% | 100% | 100% |
+| First-attempt type-check rate | 87.5% | 100% | 87.5% | 100% |
+| First-attempt test pass rate | 87.5% | 100% | 87.5% | 87.5% |
+| Pass rate within 5 iterations | **100%** | 100% | **100%** | 100% |
+| Mean iterations to green | 1.13 | 1.00 | 1.13 | 1.13 |
+| Output tokens (all rounds) | 31.4k | 28.6k | 33.5k | 30.0k |
+| Input tokens (all rounds) | 177k | 59k | 178k | 74k |
+
+Every first-attempt miss, in either language:
+
+| Model | Language | Task | First-attempt failure | Class | Outcome |
+|---|---|---|---|---|---|
+| Sonnet | Glass | `ext_router_params` | E0405: `Segment.Static(other)` binds a payload field by position | rule as designed (payload fields are matched by name) | round 2. `glass check --fix` alone also makes it pass 21/21 |
+| Haiku | Glass | `ext_router_params` | E0207 ×2: `more_specific(...)` and `same_shape(...)`, each taking two `List[Segment]`, called positionally | rule as designed | round 2. `glass check --fix` alone also makes it pass 21/21 |
+| Haiku | Python | `ext_stock_lots` | `NameError` on import: `reports.py` uses `@dataclass` without importing it, so none of the 22 tests ran | a static mistake that Python reports only when the code runs | round 2 |
+
+**What it shows:**
+- **Parity holds on much larger code.** Both models finished every task in both languages within two rounds. All four unreported bugs were found by both models in both languages, at the first attempt.
+- **Correct once it compiles.** Every Glass attempt that type-checked passed all of its hidden tests: 16 of 16 here, and 82 of 82 across both evaluations. No Glass attempt failed a test for a wrong answer, and neither did any Python attempt. These tasks still don't separate the languages on logic.
+- **The misses were the same kind in both languages:** a mistake a checker finds without running anything. Glass reported its misses before running, with certain fixes. With `glass check --fix` counted as tooling, both models' Glass first attempts reach 100%. Python reported its one miss as a crash on import.
+- **Sonnet still solves every Python task at the first attempt.** Even at this size, there's no headroom for Glass to show an advantage over Python with these models. A weaker or non-Claude model, or larger tasks still, would be needed to measure one.
+- **E0207.** `more_specific` compares two route shapes asymmetrically, so a swap is a real bug. `same_shape` is symmetric, so naming its arguments adds nothing. Across both evaluations, 1 of 6 E0207 firings had no swap risk. That's above ADR-041's 10% revisit line, but six firings aren't evidence yet. Watch it in the next run rather than changing the rule now.
+- **Tokens.** Glass's output tokens are 10 to 12% above Python's. Its input tokens are 2.4 to 3 times Python's, because every request carries `glass spec`, which matters less beside these larger prompts than it did in Phase 9 (14 times).
+

@@ -1,0 +1,62 @@
+use validate.{parse_digits, valid_sku}
+
+/// A product the warehouse stocks.
+pub struct Product {
+    sku: String,
+    name: String,
+    reorder_level: Int,
+}
+
+/// Every product, by SKU, in the order the catalog lists them.
+pub struct Catalog {
+    products: Map[String, Product],
+}
+
+impl Catalog {
+    /// Whether `sku` is in the catalog.
+    pub fn has(self, sku: String) -> Bool {
+        self.products.contains_key(sku)
+    }
+
+    /// The product's name, or the SKU itself when the catalog doesn't list it.
+    pub fn name_of(self, sku: String) -> String {
+        match self.products.get(sku) {
+            Some(product) => product.name,
+            None => sku,
+        }
+    }
+}
+
+/// Parses catalog lines "SKU | name | reorder level", skipping blank lines. Spaces around each
+/// part are ignored. The first bad line N gives one of:
+///   "catalog line N: expected `SKU | name | reorder level`" (not exactly three parts)
+///   "catalog line N: invalid SKU `X`"
+///   "catalog line N: duplicate SKU `X`"
+///   "catalog line N: missing name"
+///   "catalog line N: invalid reorder level `X`" (not 1 to 9 digits)
+pub fn parse_catalog(lines: List[String]) -> Result[Catalog, String] {
+    var products: Map[String, Product] = [:]
+    for (i, line) in lines.enumerate() {
+        if line.trim().is_empty() {
+            continue
+        }
+        let at = "catalog line ${i + 1}"
+        let parts = line.split("|").map(fn(p) => p.trim())
+        if parts.len() != 3 {
+            return Err("${at}: expected `SKU | name | reorder level`")
+        }
+        let sku = parts[0]
+        if !valid_sku(sku) {
+            return Err("${at}: invalid SKU `${sku}`")
+        }
+        if products.contains_key(sku) {
+            return Err("${at}: duplicate SKU `${sku}`")
+        }
+        if parts[1].is_empty() {
+            return Err("${at}: missing name")
+        }
+        let level = parse_digits(parts[2]).ok_or("${at}: invalid reorder level `${parts[2]}`")?
+        products[sku] = Product { sku, name: parts[1], reorder_level: level }
+    }
+    Ok(Catalog { products })
+}

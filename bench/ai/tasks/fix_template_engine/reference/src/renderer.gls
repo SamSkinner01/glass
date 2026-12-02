@@ -1,0 +1,85 @@
+use errors.{TemplateError}
+use filters.{Filter, Piece, apply, html_escape, is_default}
+use parser.{Node}
+use context.{Context}
+use source.{Pos}
+use value.{Value, to_text, truthy}
+
+/// Renders nodes in a context, in order.
+pub fn render_nodes(nodes: List[Node], ctx: Context) -> Result[String, TemplateError] {
+    var out = ""
+    for node in nodes {
+        let piece = match node {
+            Node.Text(text) => text,
+            Node.Var(name, path, filters, pos) => render_var(
+                name,
+                path: path,
+                filters: filters,
+                pos: pos,
+                ctx: ctx,
+            )?,
+            Node.Section(name: _, path, inverted, children, pos: _) => {
+                render_section(path, inverted: inverted, children: children, ctx: ctx)?
+            },
+        }
+        out = out + piece
+    }
+    Ok(out)
+}
+
+/// A variable: its value as text (`Missing` if it has none, unless a `default` filter is given, in
+/// which case it starts as ""; `NotText` for a list or record), then each filter from left to
+/// right, then HTML escaping unless an `escape` or `raw` filter already ran.
+fn render_var(
+    name: String,
+    path: List[String],
+    filters: List[Filter],
+    pos: Pos,
+    ctx: Context,
+) -> Result[String, TemplateError] {
+    let text = match ctx.lookup(path) {
+        Some(value) => to_text(value).ok_or(TemplateError.NotText(name: name, pos: pos))?,
+        None => {
+            if !filters.any(is_default) {
+                return Err(TemplateError.Missing(name: name, pos: pos))
+            }
+            ""
+        },
+    }
+    var piece = Piece { text: text, escaped: false }
+    for filter in filters {
+        piece = apply(filter, piece: piece)
+    }
+    Ok(if piece.escaped { piece.text } else { html_escape(piece.text) })
+}
+
+/// A section renders its children once per item of a list, with the item as the innermost frame,
+/// or once with the value as the innermost frame for any other truthy value; a missing or falsy
+/// value renders nothing. An inverted section renders its children once, in the same context, when
+/// the value is missing or falsy.
+fn render_section(
+    path: List[String],
+    inverted: Bool,
+    children: List[Node],
+    ctx: Context,
+) -> Result[String, TemplateError] {
+    let value = ctx.lookup(path)
+    if inverted {
+        let show = match value {
+            Some(v) => !truthy(v),
+            None => true,
+        }
+        return if show { render_nodes(children, ctx: ctx) } else { Ok("") }
+    }
+    match value {
+        Some(Value.Items(items)) => {
+            var out = ""
+            for item in items {
+                out = out + render_nodes(children, ctx: ctx.with(item))?
+            }
+            Ok(out)
+        },
+        Some(v) => if truthy(v) { render_nodes(children, ctx: ctx.with(v)) } else { Ok("") },
+        None => Ok(""),
+    }
+}

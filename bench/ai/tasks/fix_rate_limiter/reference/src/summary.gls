@@ -1,0 +1,42 @@
+use decision.{Decision}
+use replay.{Outcome}
+
+/// One line per client and route, sorted by client, then route:
+/// "a /login: 2 allowed, 3 denied, longest retry 59000 ms" (the largest retry_after of its
+/// denied requests; the part from ", longest" on is left out when none were denied), then a
+/// last line "total: 5 allowed, 3 denied". Exempt requests count as allowed.
+pub fn summarize(outcomes: List[Outcome]) -> List[String] {
+    var counts: Map[(String, String), Counts] = [:]
+    for o in outcomes {
+        let key = (o.client, o.route)
+        var c = counts.get(key).unwrap_or(Counts { allowed: 0, denied: 0, longest_retry: 0 })
+        match o.decision {
+            Decision.Allow(..) | Decision.Exempt => c.allowed += 1,
+            Decision.Deny(retry_after_ms) => {
+                c.denied += 1
+                c.longest_retry = c.longest_retry.max(retry_after_ms)
+            },
+        }
+        counts[key] = c
+    }
+    var lines: List[String] = []
+    for key in counts.keys().sorted() {
+        let c = counts[key]
+        let line = "${key.0} ${key.1}: ${c.allowed} allowed, ${c.denied} denied"
+        if c.denied > 0 {
+            lines.push("${line}, longest retry ${c.longest_retry} ms")
+        } else {
+            lines.push(line)
+        }
+    }
+    let allowed = counts.values().map(fn(c) => c.allowed).sum()
+    let denied = counts.values().map(fn(c) => c.denied).sum()
+    lines.push("total: ${allowed} allowed, ${denied} denied")
+    lines
+}
+
+struct Counts {
+    allowed: Int,
+    denied: Int,
+    longest_retry: Int,
+}

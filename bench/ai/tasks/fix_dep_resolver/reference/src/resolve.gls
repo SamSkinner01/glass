@@ -1,0 +1,119 @@
+use constraint.{matches}
+use registry.{Registry, Requirement, best_match, has_package}
+use manifest.{Manifest}
+use version.{Version, format_version}
+
+/// The outcome of resolving a manifest.
+pub struct Resolution {
+    /// The version chosen for every package, in the order the versions were chosen.
+    versions: Map[String, Version],
+    /// For every chosen package, the packages its release needs, in the order of its `needs`
+    /// lines, without repeats.
+    deps: Map[String, List[String]],
+}
+
+/// Why a manifest couldn't be resolved. `required_by` names the package whose release has the
+/// requirement, or is "root" for the project's own requirements.
+pub enum ResolveError {
+    Missing(name: String, required_by: String),
+    NoMatch(name: String, constraint: String, required_by: String),
+    Conflict(name: String, chosen: Version, constraint: String, required_by: String),
+}
+
+/// A message for people, such as "no package `http` (required by web)".
+pub fn explain_resolve(error: ResolveError) -> String {
+    match error {
+        ResolveError.Missing(name, required_by) => "no package `${name}` (required by ${required_by})",
+        ResolveError.NoMatch(name, constraint, required_by) => {
+            "no version of `${name}` matches `${constraint}` (required by ${required_by})"
+        },
+        ResolveError.Conflict(name, chosen, constraint, required_by) => {
+            let v = format_version(chosen)
+            "`${name}` ${v} is already chosen and doesn't match `${constraint}` (required by ${required_by})"
+        },
+    }
+}
+
+/// Chooses a version for every package the project needs, directly or indirectly. The project's
+/// requirements are handled in order, each one depth-first: a package that has no version yet
+/// gets the newest release that matches, and then that release's requirements are handled, in
+/// order, before anything else. A package that already has a version must match the requirement
+/// as it is; nothing is ever chosen twice.
+pub fn resolve(manifest: Manifest) -> Result[Resolution, ResolveError] {
+    var resolver = Resolver {
+        registry: manifest.registry,
+        resolution: Resolution { versions: [:], deps: [:] },
+    }
+    for requirement in manifest.requirements {
+        resolver.require(requirement, parent: None)?
+    }
+    Ok(resolver.resolution)
+}
+
+struct Resolver {
+    registry: Registry,
+    resolution: Resolution,
+}
+
+impl Resolver {
+    /// Handles one requirement of `parent` (None for the project itself).
+    fn require(
+        var self,
+        requirement: Requirement,
+        parent: Option[String],
+    ) -> Result[(), ResolveError] {
+        let name = requirement.name
+        let constraint = requirement.constraint
+        let required_by = parent.unwrap_or("root")
+        match parent {
+            Some(p) => self.resolution.add_dep(package: p, dep: name),
+            None => {},
+        }
+        match self.resolution.versions.get(name) {
+            Some(chosen) => {
+                if !matches(constraint, version: chosen) {
+                    return Err(
+                        ResolveError.Conflict(
+                            name: name,
+                            chosen: chosen,
+                            constraint: constraint.text,
+                            required_by: required_by,
+                        ),
+                    )
+                }
+                return Ok(())
+            },
+            None => {},
+        }
+        if !has_package(self.registry, name: name) {
+            return Err(ResolveError.Missing(name: name, required_by: required_by))
+        }
+        let release = match best_match(self.registry, name: name, constraint: constraint) {
+            Some(release) => release,
+            None => {
+                return Err(
+                    ResolveError.NoMatch(
+                        name: name,
+                        constraint: constraint.text,
+                        required_by: required_by,
+                    ),
+                )
+            },
+        }
+        self.resolution.versions[name] = release.version
+        self.resolution.deps[name] = []
+        for need in release.needs {
+            self.require(need, parent: Some(name))?
+        }
+        Ok(())
+    }
+}
+
+impl Resolution {
+    /// Records that `package` needs `dep`, unless that's already recorded.
+    fn add_dep(var self, package: String, dep: String) {
+        if !self.deps[package].contains(dep) {
+            self.deps[package].push(dep)
+        }
+    }
+}

@@ -1,0 +1,197 @@
+use jobs.{Job, Step, parse_step, valid_name}
+
+/// The longest time a config file may name, in milliseconds (one hour).
+pub const MAX_MS: Int = 3600000
+
+/// A parsed config file.
+pub struct Config {
+    /// How many workers run jobs.
+    workers: Int = 1,
+    /// An attempt that would run longer than this is stopped after this long and times out.
+    timeout_ms: Option[Int] = None,
+    /// The jobs, in file order.
+    jobs: List[Job] = [],
+    /// How many times a failed or timed-out job is tried again.
+    max_retries: Int = 0,
+    /// The wait before the first retry; each later retry waits twice as long as the one before.
+    backoff_ms: Int = 1000,
+}
+
+/// Why a config file was rejected. Lines count from 1.
+pub enum ConfigError {
+    Syntax(line: Int, text: String),
+    UnknownSetting(line: Int, key: String),
+    DuplicateSetting(line: Int, key: String),
+    BadNumber(line: Int, key: String, value: String),
+    OutOfRange(line: Int, key: String, value: Int, min: Int, max: Int),
+    BadName(line: Int, name: String),
+    DuplicateJob(line: Int, name: String),
+    UnknownField(line: Int, field: String),
+    DuplicateField(line: Int, field: String),
+    BadStep(line: Int, step: String),
+    MissingField(line: Int, job: String, field: String),
+    NeedsRetries(line: Int),
+    NoJobs,
+}
+
+/// A message for people, such as "line 2: unknown setting `retries`".
+pub fn explain(error: ConfigError) -> String {
+    match error {
+        ConfigError.Syntax(line, text) => "line ${line}: cannot parse `${text}`",
+        ConfigError.UnknownSetting(line, key) => "line ${line}: unknown setting `${key}`",
+        ConfigError.DuplicateSetting(line, key) => "line ${line}: `${key}` is set twice",
+        ConfigError.BadNumber(line, key, value) => {
+            "line ${line}: `${key}` must be a whole number, got `${value}`"
+        },
+        ConfigError.OutOfRange(line, key, value, min, max) => {
+            "line ${line}: `${key}` must be from ${min} to ${max}, got ${value}"
+        },
+        ConfigError.BadName(line, name) => "line ${line}: invalid job name `${name}`",
+        ConfigError.DuplicateJob(line, name) => "line ${line}: job `${name}` is defined twice",
+        ConfigError.UnknownField(line, field) => "line ${line}: unknown job field `${field}`",
+        ConfigError.DuplicateField(line, field) => {
+            "line ${line}: job field `${field}` is given twice"
+        },
+        ConfigError.BadStep(line, step) => {
+            "line ${line}: script steps must be `ok` or `fail`, got `${step}`"
+        },
+        ConfigError.MissingField(line, job, field) => "line ${line}: job `${job}` needs `${field}`",
+        ConfigError.NeedsRetries(line) => "line ${line}: `backoff_ms` needs `max_retries` above 0",
+        ConfigError.NoJobs => "no jobs defined",
+    }
+}
+
+/// Parses a config file: settings (`KEY = VALUE`) and jobs (`job NAME FIELD=VALUE ...`), one per
+/// line. Blank lines and lines starting with `#` are skipped. The error is the first problem in
+/// file order.
+pub fn parse_config(text: String) -> Result[Config, ConfigError] {
+    var settings: Map[String, Int] = [:]
+    var set_on: Map[String, Int] = [:]
+    var jobs: List[Job] = []
+    for (i, raw) in text.lines().enumerate() {
+        let line = i + 1
+        let trimmed = raw.trim()
+        if trimmed.is_empty() || trimmed.starts_with("#") {
+            continue
+        }
+        if trimmed.split_whitespace()[0] == "job" {
+            jobs.push(parse_job(line, text: trimmed, taken: jobs.map(fn(j) => j.name))?)
+        } else {
+            let (key, value) = parse_setting(line, text: trimmed, seen: settings)?
+            settings[key] = value
+            set_on[key] = line
+        }
+    }
+    let max_retries = settings.get("max_retries").unwrap_or(0)
+    match set_on.get("backoff_ms") {
+        Some(line) if max_retries == 0 => return Err(ConfigError.NeedsRetries(line: line)),
+        _ => {},
+    }
+    if jobs.is_empty() {
+        return Err(ConfigError.NoJobs)
+    }
+    Ok(
+        Config {
+            workers: settings.get("workers").unwrap_or(1),
+            timeout_ms: settings.get("timeout_ms"),
+            jobs: jobs,
+            max_retries: max_retries,
+            backoff_ms: settings.get("backoff_ms").unwrap_or(1000),
+        },
+    )
+}
+
+/// The smallest and largest value of each setting.
+fn setting_range(key: String) -> Option[(Int, Int)] {
+    match key {
+        "workers" => Some((1, 16)),
+        "timeout_ms" => Some((1, MAX_MS)),
+        "max_retries" => Some((0, 10)),
+        "backoff_ms" => Some((1, 600000)),
+        _ => None,
+    }
+}
+
+fn parse_setting(
+    line: Int,
+    text: String,
+    seen: Map[String, Int],
+) -> Result[(String, Int), ConfigError] {
+    let (key, value) = split_pair(text).ok_or(ConfigError.Syntax(line: line, text: text))?
+    let (min, max) = setting_range(key).ok_or(ConfigError.UnknownSetting(line: line, key: key))?
+    if seen.contains_key(key) {
+        return Err(ConfigError.DuplicateSetting(line: line, key: key))
+    }
+    Ok((key, number(line: line, key: key, value: value, min: min, max: max)?))
+}
+
+fn parse_job(line: Int, text: String, taken: List[String]) -> Result[Job, ConfigError] {
+    let words = text.split_whitespace()
+    if words.len() < 2 {
+        return Err(ConfigError.Syntax(line: line, text: text))
+    }
+    let name = words[1]
+    if !valid_name(name) {
+        return Err(ConfigError.BadName(line: line, name: name))
+    }
+    if taken.contains(name) {
+        return Err(ConfigError.DuplicateJob(line: line, name: name))
+    }
+    var job = Job { name: name, at_ms: 0, takes_ms: 0, priority: 0, script: [Step.Pass] }
+    var seen: List[String] = []
+    for word in words.skip(2) {
+        let (field, value) = split_pair(word).ok_or(ConfigError.Syntax(line: line, text: word))?
+        if seen.contains(field) {
+            return Err(ConfigError.DuplicateField(line: line, field: field))
+        }
+        seen.push(field)
+        match field {
+            "at" => job.at_ms = number(line: line, key: field, value: value, min: 0, max: MAX_MS)?,
+            "takes" => {
+                job.takes_ms = number(line: line, key: field, value: value, min: 1, max: MAX_MS)?
+            },
+            "priority" => {
+                job.priority = number(line: line, key: field, value: value, min: 0, max: 9)?
+            },
+            "script" => job.script = parse_script(line, text: value)?,
+            _ => return Err(ConfigError.UnknownField(line: line, field: field)),
+        }
+    }
+    if !seen.contains("takes") {
+        return Err(ConfigError.MissingField(line: line, job: name, field: "takes"))
+    }
+    Ok(job)
+}
+
+/// Splits `key=value` at the first `=`. Both sides are trimmed and must not be empty.
+fn split_pair(text: String) -> Option[(String, String)] {
+    let at = text.index_of("=")?
+    let key = text.slice(start: 0, end: at).trim()
+    let value = text.slice(start: at + 1, end: text.len()).trim()
+    if key.is_empty() || value.is_empty() {
+        return None
+    }
+    Some((key, value))
+}
+
+/// A whole number of at most nine digits, from `min` to `max`.
+fn number(line: Int, key: String, value: String, min: Int, max: Int) -> Result[Int, ConfigError] {
+    let chars = value.chars()
+    if chars.is_empty() || chars.len() > 9 || !chars.all(fn(c) => c.is_digit()) {
+        return Err(ConfigError.BadNumber(line: line, key: key, value: value))
+    }
+    let n = value.parse_int().expect("nine digits always fit")
+    if n < min || n > max {
+        return Err(ConfigError.OutOfRange(line: line, key: key, value: n, min: min, max: max))
+    }
+    Ok(n)
+}
+
+/// A comma-separated list of steps, `ok` or `fail`.
+fn parse_script(line: Int, text: String) -> Result[List[Step], ConfigError] {
+    var steps: List[Step] = []
+    for word in text.split(",") {
+        steps.push(parse_step(word).ok_or(ConfigError.BadStep(line: line, step: word))?)
+    }
+    Ok(steps)
+}

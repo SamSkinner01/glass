@@ -1,0 +1,106 @@
+use errors.{TemplateError}
+use filters.{Filter, parse_filter}
+use lexer.{Token}
+use source.{Pos, start}
+
+/// A compiled piece of a template.
+pub enum Node {
+    Text(text: String),
+    /// `{{ name | filter | ... }}`. `name` is as written; `path` is its parts, [] for `.`.
+    Var(name: String, path: List[String], filters: List[Filter], pos: Pos),
+    /// `{{#name}}...{{/name}}`, or `{{^name}}...{{/name}}` when `inverted`.
+    Section(name: String, path: List[String], inverted: Bool, children: List[Node], pos: Pos),
+}
+
+/// A section whose closing tag hasn't been read yet.
+struct Open {
+    name: String,
+    path: List[String],
+    inverted: Bool,
+    pos: Pos,
+    nodes: List[Node],
+}
+
+/// Builds the tree of nodes from the tokens.
+/// - `{{#name}}` and `{{^name}}` open a section, and `{{/name}}` closes the section opened last,
+///   whose name must be written the same way (`Mismatched` otherwise, `Stray` if none is open).
+///   A section still open at the end is `Unclosed`, reported at the section opened last.
+/// - Any other tag is a variable: a name, then filters, separated by `|`.
+/// - A name is `.` or ASCII identifiers (a letter or `_`, then letters, digits and `_`) joined by
+///   `.`, with no spaces: `user.address.city`.
+pub fn parse(tokens: List[Token]) -> Result[List[Node], TemplateError] {
+    var stack = [Open { name: "", path: [], inverted: false, pos: start(), nodes: [] }]
+    for token in tokens {
+        let top = stack.len() - 1
+        match token {
+            Token.Text(text) => stack[top].nodes.push(Node.Text(text: text)),
+            Token.Tag(body, pos) => {
+                let rest = body.slice(start: 1, end: body.len()).trim()
+                if body.starts_with("#") || body.starts_with("^") {
+                    let path = parse_path(rest).ok_or(TemplateError.BadName(name: rest, pos: pos))?
+                    stack.push(
+                        Open {
+                            name: rest,
+                            path: path,
+                            inverted: body.starts_with("^"),
+                            pos: pos,
+                            nodes: [],
+                        },
+                    )
+                } else if body.starts_with("/") {
+                    if top == 0 {
+                        return Err(TemplateError.Stray(name: rest, pos: pos))
+                    }
+                    let open = stack[top]
+                    if open.name != rest {
+                        return Err(
+                            TemplateError.Mismatched(expected: open.name, found: rest, pos: pos),
+                        )
+                    }
+                    let _ = stack.pop()
+                    let section = Node.Section(
+                        name: open.name,
+                        path: open.path,
+                        inverted: open.inverted,
+                        children: open.nodes,
+                        pos: open.pos,
+                    )
+                    stack[top - 1].nodes.push(section)
+                } else {
+                    stack[top].nodes.push(parse_var(body, pos: pos)?)
+                }
+            },
+        }
+    }
+    let last = stack[stack.len() - 1]
+    if stack.len() > 1 {
+        return Err(TemplateError.Unclosed(name: last.name, pos: last.pos))
+    }
+    Ok(last.nodes)
+}
+
+/// The parts of a name: [] for `.`, ["user", "name"] for `user.name`; None if it isn't a valid name.
+pub fn parse_path(name: String) -> Option[List[String]] {
+    if name == "." {
+        return Some([])
+    }
+    let parts = name.split(".")
+    if parts.all(identifier) { Some(parts) } else { None }
+}
+
+fn parse_var(body: String, pos: Pos) -> Result[Node, TemplateError] {
+    let pieces = body.split("|").map(fn(p) => p.trim())
+    let name = pieces[0]
+    let path = parse_path(name).ok_or(TemplateError.BadName(name: name, pos: pos))?
+    var filters: List[Filter] = []
+    for text in pieces.skip(1) {
+        filters.push(parse_filter(text).ok_or(TemplateError.UnknownFilter(name: text, pos: pos))?)
+    }
+    Ok(Node.Var(name: name, path: path, filters: filters, pos: pos))
+}
+
+fn identifier(text: String) -> Bool {
+    let chars = text.chars()
+    let letter = fn(c: Char) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+    !chars.is_empty() && letter(chars[0]) && chars.all(fn(c) => letter(c) || c.is_digit())
+}

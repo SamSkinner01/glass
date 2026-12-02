@@ -1,0 +1,31 @@
+use config.{Config}
+use decision.{Decision, describe}
+use limiter.{Limiter}
+use request_log.{Request}
+use names.{normalize_route}
+
+/// What happened to one request. `route` is normalized.
+pub struct Outcome {
+    t_ms: Int,
+    client: String,
+    route: String,
+    decision: Decision,
+}
+
+/// Runs the requests through a new limiter in order and returns one outcome per request.
+pub fn replay(config: Config, requests: List[Request]) -> List[Outcome] {
+    var limiter = Limiter.new(config)
+    var outcomes: List[Outcome] = []
+    for r in requests {
+        let decision = limiter.check(client: r.client, route: r.route, now_ms: r.t_ms)
+        outcomes.push(
+            Outcome { t_ms: r.t_ms, client: r.client, route: normalize_route(r.route), decision },
+        )
+    }
+    outcomes
+}
+
+/// "1500 a /x allow remaining=2" or "1600 a /x deny retry_after=400".
+pub fn format_outcome(outcome: Outcome) -> String {
+    "${outcome.t_ms} ${outcome.client} ${outcome.route} ${describe(outcome.decision)}"
+}

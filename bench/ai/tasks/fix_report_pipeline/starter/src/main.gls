@@ -1,0 +1,69 @@
+use std.io
+use clean.{clean, find_columns}
+use csv_reader.{parse_csv}
+use filters.{SortBy, only_regions, sort_by, sort_groups}
+use report.{render}
+use stats.{overall, summarize}
+
+/// What the report shows: groups per page, their order, and the regions to keep (all if empty).
+pub struct Options {
+    page_size: Int,
+    sort: SortBy,
+    only: List[String],
+}
+
+/// The report for the sales CSV `text`: the header row's columns are found, invalid rows are
+/// skipped, the sales are restricted to `options.only`, grouped by region, sorted and rendered.
+/// Errors: "line N: REASON" for malformed CSV, "no header row" when every line is blank, and
+/// the missing-column message.
+pub fn build_report(text: String, options: Options) -> Result[String, String] {
+    let records = parse_csv(text).map_err(fn(e) => "line ${e.line}: ${e.reason}")?
+    let header = records.first().ok_or("no header row")?
+    let columns = find_columns(header.fields)?
+    let cleaned = clean(records.skip(1), columns: columns)
+    let sales = only_regions(cleaned.sales, wanted: options.only)
+    let groups = sort_groups(summarize(sales), by: options.sort)
+    Ok(
+        render(
+            groups,
+            overall: overall(sales),
+            page_size: options.page_size,
+            skipped: cleaned.skipped,
+        ),
+    )
+}
+
+/// Reads `--page-size N` (1 to 100, default 5), `--sort total|orders|average|region` (default
+/// total) and `--only REGION`, which may be repeated (default: every region).
+pub fn parse_args(args: List[String]) -> Result[Options, String] {
+    var options = Options { page_size: 5, sort: SortBy.Total, only: [] }
+    var i = 0
+    while i < args.len() {
+        let value = args.get(i + 1)
+        match args[i] {
+            "--page-size" => {
+                let size = value.and_then(fn(v) => v.parse_int()).unwrap_or(0)
+                if size < 1 || size > 100 {
+                    return Err("`--page-size` needs a whole number from 1 to 100")
+                }
+                options.page_size = size
+            },
+            "--sort" => {
+                let name = value.unwrap_or("")
+                options.sort = sort_by(name)
+                    .ok_or("`--sort` must be total, orders, average or region")?
+            },
+            "--only" => options.only.push(value.ok_or("`--only` needs a region")?),
+            other => return Err("unknown option `${other}`"),
+        }
+        i += 2
+    }
+    Ok(options)
+}
+
+/// Reads sales CSV from standard input and prints the report.
+fn main(args: List[String]) -> Result[(), String] uses io {
+    let options = parse_args(args)?
+    print(build_report(io.read_all(), options: options)?)
+    Ok(())
+}

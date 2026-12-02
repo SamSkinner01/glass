@@ -1,0 +1,28 @@
+use stock.{Stock, StockError}
+
+/// One part of a shipment: how much to take from one location.
+pub struct Pick {
+    location: String,
+    qty: Int,
+}
+
+/// Plans where to take `qty` of `sku` from: the locations in alphabetical order, as much as
+/// each one holds, until `qty` is covered. Fails with NotEnough, naming the total held, when
+/// the warehouse holds less than `qty`.
+pub fn allocate(stock: Stock, sku: String, qty: Int) -> Result[List[Pick], StockError] {
+    let total = stock.total(sku)
+    if total < qty {
+        return Err(StockError.NotEnough(sku: sku, have: total, want: qty))
+    }
+    var picks: List[Pick] = []
+    var left = qty
+    for location in stock.locations(sku) {
+        if left == 0 {
+            break
+        }
+        let take = stock.on_hand(sku: sku, location: location).min(left)
+        picks.push(Pick { location, qty: take })
+        left -= take
+    }
+    Ok(picks)
+}

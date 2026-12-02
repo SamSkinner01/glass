@@ -1,0 +1,62 @@
+/// A release version, MAJOR.MINOR.PATCH.
+pub struct Version {
+    major: Int,
+    minor: Int,
+    patch: Int,
+}
+
+/// Parses a release version, "MAJOR.MINOR.PATCH" (see `parse_partial` for the parts).
+pub fn parse_version(text: String) -> Option[Version] {
+    let (version, parts) = parse_partial(text)?
+    if parts != 3 {
+        return None
+    }
+    Some(version)
+}
+
+/// Parses a version with one to three parts, as constraints write them: "1", "1.2" or "1.2.3".
+/// Each part is 1 to 6 ASCII digits, without a leading zero unless the part is "0". Missing parts
+/// are 0. Also returns how many parts were given.
+pub fn parse_partial(text: String) -> Option[(Version, Int)] {
+    let pieces = text.split(".")
+    if pieces.len() > 3 {
+        return None
+    }
+    var numbers: List[Int] = []
+    for piece in pieces {
+        numbers.push(part(piece)?)
+    }
+    let given = numbers.len()
+    while numbers.len() < 3 {
+        numbers.push(0)
+    }
+    Some((Version { major: numbers[0], minor: numbers[1], patch: numbers[2] }, given))
+}
+
+/// "1.10.0".
+pub fn format_version(version: Version) -> String {
+    "${version.major}.${version.minor}.${version.patch}"
+}
+
+/// Orders two versions: negative when `a` is older than `b`, 0 when they're the same, positive
+/// when `a` is newer.
+pub fn compare(a: Version, b: Version) -> Int {
+    if a.major != b.major {
+        return a.major - b.major
+    }
+    if a.minor != b.minor {
+        return a.minor - b.minor
+    }
+    a.patch - b.patch
+}
+
+fn part(text: String) -> Option[Int] {
+    let chars = text.chars()
+    if chars.is_empty() || chars.len() > 6 || !chars.all(fn(c) => c.is_digit()) {
+        return None
+    }
+    if chars.len() > 1 && chars[0] == '0' {
+        return None
+    }
+    text.parse_int()
+}

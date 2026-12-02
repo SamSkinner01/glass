@@ -1,0 +1,60 @@
+use message.{Request, Response, text}
+use route.{Route}
+
+/// Something the server does around every request, in the order the server lists them.
+pub enum Middleware {
+    /// Logs "METHOD TARGET -> STATUS" for every request, after the response is ready.
+    AccessLog,
+    /// A request for a route marked `auth` needs the header `authorization: Bearer TOKEN`.
+    RequireToken(token: String),
+    /// Adds the header to every response that doesn't already have it.
+    DefaultHeader(name: String, value: String),
+}
+
+/// Runs before the handler, and only when a route was found. `Some(response)` answers the request
+/// instead of the handler (and skips the remaining `before` steps).
+pub fn before(middleware: Middleware, request: Request, route: Route) -> Option[Response] {
+    match middleware {
+        Middleware.RequireToken(token) => {
+            if !route.auth {
+                return None
+            }
+            let expected = "Bearer ${token}"
+            match request.headers.get("authorization") {
+                None => Some(unauthorized("missing token")),
+                Some(value) if value == expected => None,
+                Some(_) => Some(unauthorized("wrong token")),
+            }
+        },
+        Middleware.AccessLog | Middleware.DefaultHeader(..) => None,
+    }
+}
+
+/// Runs after every request, whatever the outcome, with the response so far. Returns the response
+/// to pass on and the log line to record, if any.
+pub fn after(
+    middleware: Middleware,
+    request: Request,
+    response: Response,
+) -> (Response, Option[String]) {
+    match middleware {
+        Middleware.AccessLog => {
+            let line = "${request.method} ${request.target} -> ${response.status}"
+            (response, Some(line))
+        },
+        Middleware.RequireToken(..) => (response, None),
+        Middleware.DefaultHeader(name, value) => {
+            var out = response
+            if !out.headers.contains_key(name) {
+                out.headers[name] = value
+            }
+            (out, None)
+        },
+    }
+}
+
+fn unauthorized(why: String) -> Response {
+    var response = text(401, body: why)
+    response.headers["www-authenticate"] = "Bearer"
+    response
+}

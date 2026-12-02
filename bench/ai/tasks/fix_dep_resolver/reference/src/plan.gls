@@ -1,0 +1,73 @@
+use graph.{find_cycle}
+use manifest.{ManifestError, explain_manifest, parse_manifest}
+use resolve.{ResolveError, Resolution, explain_resolve, resolve}
+use version.{format_version}
+
+/// Why there's no install plan.
+pub enum PlanError {
+    Manifest(error: ManifestError),
+    Resolve(error: ResolveError),
+    Cycle(path: List[String]),
+}
+
+/// A message for people: the manifest or resolve error's message, or
+/// "dependency cycle: a -> b -> a".
+pub fn explain(error: PlanError) -> String {
+    match error {
+        PlanError.Manifest(error) => explain_manifest(error),
+        PlanError.Resolve(error) => explain_resolve(error),
+        PlanError.Cycle(path) => "dependency cycle: ${path.join(" -> ")}",
+    }
+}
+
+/// The install plan for a manifest: one line per package, in install order (see
+/// `install_order`).
+pub fn plan(text: String) -> Result[List[String], PlanError] {
+    let manifest = parse_manifest(text).map_err(fn(e) => PlanError.Manifest(error: e))?
+    let resolution = resolve(manifest).map_err(fn(e) => PlanError.Resolve(error: e))?
+    match find_cycle(resolution.deps) {
+        Some(path) => return Err(PlanError.Cycle(path: path)),
+        None => {},
+    }
+    Ok(render_plan(resolution))
+}
+
+/// "install log 1.4.2", or "install web 1.10.0 (needs http, log)" for a package with
+/// dependencies, named in alphabetical order.
+pub fn render_plan(resolution: Resolution) -> List[String] {
+    install_order(resolution.deps)
+        .map(fn(name) => {
+            let line = "install ${name} ${format_version(resolution.versions[name])}"
+            let needs = resolution.deps[name].sorted()
+            if needs.is_empty() { line } else { "${line} (needs ${needs.join(", ")})" }
+        })
+}
+
+/// The order to install packages in, given each package's dependencies (an entry for every
+/// package, and no cycles): every package comes after its dependencies, and at each step the
+/// next package is the alphabetically first of those whose dependencies are all installed.
+pub fn install_order(deps: Map[String, List[String]]) -> List[String] {
+    var waiting: Map[String, Int] = [:]
+    var dependents: Map[String, List[String]] = [:]
+    for e in deps.entries() {
+        let needs = e.value.unique()
+        waiting[e.key] = needs.len()
+        for dep in needs {
+            dependents.update(key: dep, default: [], fn(names) => names + [e.key])
+        }
+    }
+    var ready = deps.keys().filter(fn(name) => waiting[name] == 0).sorted()
+    var order: List[String] = []
+    while !ready.is_empty() {
+        let next = ready[0]
+        ready = ready.skip(1)
+        order.push(next)
+        for name in dependents.get(next).unwrap_or([]) {
+            waiting[name] -= 1
+            if waiting[name] == 0 {
+                ready = (ready + [name]).sorted()
+            }
+        }
+    }
+    order
+}
