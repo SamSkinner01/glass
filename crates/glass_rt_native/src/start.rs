@@ -6,8 +6,10 @@
 //! committed lazily), so deep recursion and deep recursive values behave as on the VM. A
 //! stack overflow is reported as a panic (R0012).
 //!
-//! A test executable (`glass test --native`) runs `exe K SEED`: test number `K` of the
-//! reflected test list, through `glass_vm`'s test runner ([`crate::testrun`]).
+//! A test executable (`glass test --native`) starts through [`glass_rt_start_tests`] and runs
+//! `exe K SEED`: test number `K` of the reflected test list, through `glass_vm`'s test runner
+//! ([`crate::testrun`]). Only that entry refers to the test runner and the JSON it reports
+//! in, so other executables don't link them (ADR-255).
 
 use crate::list::{self, ListObj};
 use crate::panic::panic_with;
@@ -79,10 +81,11 @@ pub struct ProgramInfo {
     pub text_hi: usize,
     /// Types, layouts and callable functions for the runtime (null: none needed).
     pub reflect: *const crate::reflect::ReflectInfo,
-    /// The configuration `glass build` baked in: JSON `{"grants": [...], "seed": N|null}`.
+    /// The configuration `glass build` baked in (`glass_codegen::config_bytes`): netstrings,
+    /// the seed (empty for none) and then each grant.
     pub config: *const u8,
     pub config_len: u64,
-    /// 1 for a test executable.
+    /// 1 for a test executable (which starts through [`glass_rt_start_tests`]).
     pub test: u64,
 }
 
@@ -93,14 +96,38 @@ struct Config {
 }
 
 fn config(info: &ProgramInfo) -> Config {
-    let text = if info.config.is_null() {
-        ""
+    let bytes = if info.config.is_null() {
+        &[][..]
     } else {
-        unsafe { std::str::from_utf8(std::slice::from_raw_parts(info.config, info.config_len as usize)).unwrap_or("") }
+        unsafe { std::slice::from_raw_parts(info.config, info.config_len as usize) }
     };
-    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
-    let grants = v["grants"].as_array().into_iter().flatten().filter_map(|g| g.as_str().map(str::to_string)).collect();
-    Config { grants, seed: v["seed"].as_u64() }
+    match parse_config(bytes) {
+        Some((seed, grants)) => Config { grants, seed },
+        None => fail_start("the executable's baked-in configuration is damaged"),
+    }
+}
+
+/// Reads `glass_codegen::config_bytes`: netstrings (`5:hello,`), the seed (empty for none)
+/// and then each grant. `None` if malformed. Nothing baked in is no seed and no grants.
+pub fn parse_config(mut b: &[u8]) -> Option<(Option<u64>, Vec<String>)> {
+    let mut fields = Vec::new();
+    while !b.is_empty() {
+        let colon = b.iter().position(|&c| c == b':')?;
+        let len: usize = std::str::from_utf8(&b[..colon]).ok()?.parse().ok()?;
+        let rest = &b[colon + 1..];
+        if rest.len() <= len || rest[len] != b',' {
+            return None;
+        }
+        fields.push(String::from_utf8(rest[..len].to_vec()).ok()?);
+        b = &rest[len + 1..];
+    }
+    let mut fields = fields.into_iter();
+    let seed = match fields.next() {
+        None => None,
+        Some(s) if s.is_empty() => None,
+        Some(s) => Some(s.parse().ok()?),
+    };
+    Some((seed, fields.collect()))
 }
 
 /// The file descriptor `glass test --native` reads the outcome from (`GLASS_RT_RECORD_FD`).
@@ -148,16 +175,40 @@ pub unsafe extern "C" fn glass_rt_start(
     entry: extern "C" fn(*mut ListObj) -> i32,
     info: *const ProgramInfo,
 ) -> i32 {
+    start(argc, argv, entry, info, None)
+}
+
+/// Runs a test executable: `exe K SEED` runs test `K` with that seed. Under
+/// `glass test --native`, results and panics go to the record file it names.
+#[no_mangle]
+pub unsafe extern "C" fn glass_rt_start_tests(
+    argc: i32,
+    argv: *const *const libc::c_char,
+    entry: extern "C" fn(*mut ListObj) -> i32,
+    info: *const ProgramInfo,
+) -> i32 {
+    if let Some(fd) = std::env::var("GLASS_RT_RECORD_FD").ok().and_then(|v| v.parse::<i32>().ok()) {
+        let _ = RECORD_FD.set(fd);
+        crate::panic::record_panics(crate::panic::write_record);
+    }
+    start(argc, argv, entry, info, Some(crate::testrun::run))
+}
+
+/// Starts the program; `tests` runs test `K` with a seed in a test executable.
+unsafe fn start(
+    argc: i32,
+    argv: *const *const libc::c_char,
+    entry: extern "C" fn(*mut ListObj) -> i32,
+    info: *const ProgramInfo,
+    tests: Option<fn(usize, u64) -> i32>,
+) -> i32 {
     let _ = INFO.set(Info(info));
     let _ = SOURCES.set(Sources { ptr: (*info).srcs, len: (*info).nsrcs as usize });
-    let test = (*info).test != 0;
+    let test = tests.is_some();
     let mut argv_s: Vec<String> = Vec::new();
     for i in 1..argc.max(0) as usize {
         let c = std::ffi::CStr::from_ptr(*argv.add(i));
         argv_s.push(c.to_string_lossy().into_owned());
-    }
-    if let Some(fd) = std::env::var("GLASS_RT_RECORD_FD").ok().and_then(|v| v.parse::<i32>().ok()) {
-        let _ = RECORD_FD.set(fd);
     }
     let cfg = config(&*info);
     // A test executable gets `K SEED`; its random generator is seeded per test.
@@ -196,13 +247,13 @@ pub unsafe extern "C" fn glass_rt_start(
         let l = list;
         crate::sched::enter_main();
         install_overflow_handler();
-        let code = match (test, test_index) {
-            (true, Some(k)) => {
+        let code = match (tests, test_index) {
+            (Some(run), Some(k)) => {
                 let _ = l;
-                crate::testrun::run(k, seed.unwrap_or(0))
+                run(k, seed.unwrap_or(0))
             }
-            (true, None) => 2,
-            _ => entry(l.0),
+            (Some(_), None) => 2,
+            (None, _) => entry(l.0),
         };
         flush_stdout();
         crate::sched::trim();
@@ -294,5 +345,30 @@ extern "C" fn on_segv(_sig: i32, info: *mut libc::siginfo_t, _ctx: *mut libc::c_
     unsafe {
         libc::write(2, msg.as_ptr().cast(), msg.len());
         libc::_exit(134);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_config;
+
+    #[test]
+    fn baked_config_round_trips() {
+        let grants = vec!["net=api.example.com".to_string(), "fs.read=/tmp/a,b:c".to_string(), String::new(), "héllo".to_string()];
+        for seed in [None, Some(0), Some(u64::MAX)] {
+            let bytes = glass_codegen_config(&grants, seed);
+            assert_eq!(parse_config(bytes.as_bytes()), Some((seed, grants.clone())));
+        }
+        assert_eq!(parse_config(b""), Some((None, vec![])));
+        assert_eq!(parse_config(b"0:,"), Some((None, vec![])));
+        for bad in [&b"3:ab,"[..], b"x:,", b"2:ab", b"2:abc", b"1:x,", b"0:,1:a"] {
+            assert_eq!(parse_config(bad), None, "{:?}", String::from_utf8_lossy(bad));
+        }
+    }
+
+    /// The format `glass_codegen::config_bytes` writes (that crate isn't a dependency here).
+    fn glass_codegen_config(grants: &[String], seed: Option<u64>) -> String {
+        let seed = seed.map_or(String::new(), |s| s.to_string());
+        std::iter::once(&seed).chain(grants).map(|f| format!("{}:{f},", f.len())).collect()
     }
 }

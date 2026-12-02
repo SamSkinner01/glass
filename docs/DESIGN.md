@@ -3410,3 +3410,37 @@ Correctness is checked by three new differential-corpus programs, each also run 
 - The servers still use one thread per connection.
 
 **Revisit if:** a server needs thousands of concurrent connections (ADR-236's reactor), or a well-behaved server is seen to delay its close.
+
+## ADR-255: Executables link `libm` only when used, and only test executables carry the test runner
+
+**Status:** accepted
+
+**Context:** Small native programs peaked at 3.2 to 3.5 MiB of resident memory, against 2.1 to 2.6 MiB for Go, C and Rust. Measured on *fib*:
+- `libm`, which *fib* never calls, accounted for 472 KiB. The link passed `-lm` without `--as-needed`.
+- The executable's own code accounted for 780 KiB. Startup touches code in 11 of its 12 64 KiB windows, and the kernel maps each touched window whole (fault-around). So the resident share follows the code's total size, not what runs.
+- Every executable linked the test runner, the property-test engine and serde_json. The test runner was reachable from the shared start function. serde_json read the baked-in configuration and wrote test records.
+
+**Decision:**
+- **`libm` only when used.** Executables link with `--as-needed` and without `-lm`. GNU ld decides `--as-needed` before `--gc-sections` removes code, and the runtime archive mentions `libm` functions from code most programs never reach, so leaving `-lm` out is the only way to drop it.
+  - A program that does call into `libm` (`Float.pow`, `sin`, `exp`, ...) fails that link and is linked again with every library. That costs one extra link, at build time only.
+- **A separate start for tests.** Test executables start through `glass_rt_start_tests`, which installs the test runner and the JSON panic recorder. `glass_rt_start` refers to neither, so ordinary executables don't link them.
+  - The record file (`GLASS_RT_RECORD_FD`) is honored only by test executables. Before, setting it in the environment of an ordinary executable redirected its panic reports.
+- **Netstring configuration.** The baked-in configuration (seed, grants) is netstrings (`len:bytes,`) instead of JSON, so reading it needs no JSON parser. The format can't be ambiguous even if a grant holds a NUL or a comma.
+
+**Results** (*fib*):
+
+| | Before | After |
+|---|---|---|
+| Code | 926 KB | 634 KB |
+| Shared libraries | libgcc_s, libm, libc | libgcc_s, libc |
+| Peak memory | 3,228 KiB | **2,628 KiB** |
+
+For comparison, peak memory is 2,096 KiB for C, 2,132 KiB for Go and 2,196 KiB for Rust. Most of the remaining 0.4 to 0.5 MiB is code that runs at startup: the OS sandbox and the runtime's start-up code. Some is Rust std's backtrace symbolizer, which Rust's own executables carry too. The VM, the differential corpus and native test runs (passing and failing tests, properties and panics) are unchanged.
+
+**Why:** O5. None of this memory does any work for a program that doesn't use it.
+
+**Trade-offs:**
+- A program that uses `libm` links twice. The second link runs only after the first fails, so other link errors are reported from the full link.
+- `GLASS_CC` linkers must accept `-Wl,--as-needed`. All of cc, gcc, clang, lld and mold do.
+
+**Revisit if:** small-program memory becomes a target. Ordering startup code together at link time (`--section-ordering-file`, binutils 2.43+) would shrink the resident share further.

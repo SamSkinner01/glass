@@ -773,7 +773,8 @@ impl<'m> Cg<'m> {
     }
 
     /// The entry of a test executable: the runtime runs the tests itself (`@glass.reflect`
-    /// lists them), so the entry function is never called.
+    /// lists them), so the entry function is never called. Only test executables start
+    /// through `glass_rt_start_tests`, so only they link the runtime's test runner.
     fn test_entry_point(&mut self) {
         self.has_site_param = false;
         let saved = self.begin_fn();
@@ -781,7 +782,7 @@ impl<'m> Cg<'m> {
         self.end_fn("define internal i32 @glass.entry(ptr %args) section \"glass_text\"", saved);
         let _ = write!(
             self.fns,
-            "define i32 @main(i32 %argc, ptr %argv) {{\n  %r = call i32 @glass_rt_start(i32 %argc, ptr %argv, ptr @glass.entry, ptr @glass.info)\n  ret i32 %r\n}}\n\n"
+            "define i32 @main(i32 %argc, ptr %argv) {{\n  %r = call i32 @glass_rt_start_tests(i32 %argc, ptr %argv, ptr @glass.entry, ptr @glass.info)\n  ret i32 %r\n}}\n\n"
         );
     }
 

@@ -56,30 +56,22 @@ pub fn tests_to_llvm_ir(m: &Module, tests: &[usize], opts: CgOptions, config: St
     emit::Cg::new(m, opts).with_config(config).tests_program(tests)
 }
 
-/// The configuration baked into an executable: the `--allow` grants and the `--seed`.
-pub fn config_json(grants: &[String], seed: Option<u64>) -> String {
-    let gs: Vec<String> = grants.iter().map(|g| json_str(g)).collect();
-    let seed = seed.map_or("null".to_string(), |s| s.to_string());
-    format!("{{\"grants\": [{}], \"seed\": {seed}}}", gs.join(", "))
-}
-
-fn json_str(s: &str) -> String {
-    let mut o = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-            c => o.push(c),
-        }
+/// The configuration baked into an executable: the `--seed` (empty for none), then each
+/// `--allow` grant, as netstrings (`5:hello,`). The runtime reads it with
+/// `glass_rt_native::start::parse_config`; a format this simple needs no JSON parser in
+/// every executable (ADR-255).
+pub fn config_bytes(grants: &[String], seed: Option<u64>) -> String {
+    let mut out = String::new();
+    let seed = seed.map_or(String::new(), |s| s.to_string());
+    for field in std::iter::once(&seed).chain(grants) {
+        out.push_str(&format!("{}:{field},", field.len()));
     }
-    o.push('"');
-    o
+    out
 }
 
 /// Compiles a test executable (see [`tests_to_llvm_ir`]) to `out`.
 pub fn build_test_executable(m: &Module, tests: &[usize], out: &Path, opts: &BuildOptions) -> Result<(), BuildError> {
-    let config = config_json(&opts.grants, None);
+    let config = config_bytes(&opts.grants, None);
     let ir = tests_to_llvm_ir(m, tests, CgOptions { release: opts.release }, config).map_err(BuildError::Unsupported)?;
     if let Some(p) = &opts.emit_ir {
         std::fs::write(p, &ir).map_err(|e| BuildError::Io(format!("can't write {}: {e}", p.display())))?;
@@ -176,9 +168,18 @@ pub fn runtime_library() -> Result<PathBuf, String> {
 #[cfg(feature = "llvm")]
 const SYSTEM_LIBS: &[&str] = &["-lgcc_s", "-lutil", "-lrt", "-lpthread", "-lm", "-ldl", "-lc"];
 
+/// The libraries most programs need: [`SYSTEM_LIBS`] without `libm`, linked only if used.
+/// GNU ld decides `--as-needed` before `--gc-sections` drops unused code, and the runtime
+/// archive mentions `libm` functions from code most programs never reach, so `-lm` has to
+/// be left out to be dropped. A program that does call into `libm` (`Float.pow`, `exp`,
+/// ...) fails that link and is linked again with every library. Mapping `libm` costs about
+/// 0.5 MiB of resident memory (ADR-255).
+#[cfg(feature = "llvm")]
+const LEAN_LIBS: &[&str] = &["-Wl,--as-needed", "-lgcc_s", "-lutil", "-lrt", "-lpthread", "-ldl", "-lc"];
+
 /// Compiles `m` to an executable at `out`.
 pub fn build_executable(m: &Module, out: &Path, opts: &BuildOptions) -> Result<(), BuildError> {
-    let config = config_json(&opts.grants, opts.seed);
+    let config = config_bytes(&opts.grants, opts.seed);
     let ir = emit::Cg::new(m, CgOptions { release: opts.release }).with_config(config).program().map_err(BuildError::Unsupported)?;
     if let Some(p) = &opts.emit_ir {
         std::fs::write(p, &ir).map_err(|e| BuildError::Io(format!("can't write {}: {e}", p.display())))?;
@@ -198,14 +199,13 @@ fn compile_ir(ir: &str, out: &Path, opts: &BuildOptions) -> Result<(), BuildErro
     let eo = llvm::EmitOptions { opt_level: if opts.release { 3 } else { 1 }, native_cpu: opts.native_cpu };
     llvm::emit_object(ir, &obj, eo, false).map_err(BuildError::Llvm)?;
     let cc = std::env::var("GLASS_CC").unwrap_or_else(|_| "cc".to_string());
-    let output = std::process::Command::new(&cc)
-        .arg("-o")
-        .arg(out)
-        .arg(&obj)
-        .arg(&rt)
-        .args(SYSTEM_LIBS)
-        .arg("-Wl,--gc-sections")
-        .output();
+    let link = |libs: &[&str]| {
+        std::process::Command::new(&cc).arg("-o").arg(out).arg(&obj).arg(&rt).args(libs).arg("-Wl,--gc-sections").output()
+    };
+    let output = match link(LEAN_LIBS) {
+        Ok(o) if o.status.success() => Ok(o),
+        _ => link(SYSTEM_LIBS),
+    };
     let _ = std::fs::remove_file(&obj);
     match output {
         Ok(o) if o.status.success() => Ok(()),

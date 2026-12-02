@@ -8,6 +8,7 @@ use crate::start::source;
 use crate::string::GStr;
 use glass_diag::{Diagnostic, Span};
 use glass_runtime::num::int;
+use std::sync::OnceLock;
 
 pub use crate::Site;
 
@@ -96,12 +97,12 @@ pub fn raise(rec: PanicRecord) -> ! {
 /// Reports `rec` and exits with 101, whatever is running.
 pub fn fatal(rec: PanicRecord) -> ! {
     if let Some(c) = rec.exit {
-        if !write_record(&rec) {
+        if !recorded(&rec) {
             flush_stdout();
         }
         unsafe { libc::_exit(c) }
     }
-    if write_record(&rec) {
+    if recorded(&rec) {
         // The test runner reports it.
         flush_stdout();
         unsafe { libc::_exit(101) }
@@ -140,10 +141,24 @@ pub fn record_json(rec: &PanicRecord) -> serde_json::Value {
 }
 
 /// Under `glass test --native` (`GLASS_RT_RECORD_FD` names an inherited file), writes the
-/// panic there instead of printing it.
-fn write_record(rec: &PanicRecord) -> bool {
+/// panic there instead of printing it. Installed by the test executables' start
+/// ([`record_panics`]), so other executables don't link the JSON writer.
+pub(crate) fn write_record(rec: &PanicRecord) -> bool {
     let text = serde_json::json!({ "panic": record_json(rec) }).to_string();
     crate::start::write_test_record(&text)
+}
+
+/// Where panics are reported instead of being printed (see [`write_record`]).
+static RECORDER: OnceLock<fn(&PanicRecord) -> bool> = OnceLock::new();
+
+/// Sends every panic to `f` (which returns whether it took it) instead of printing it.
+pub(crate) fn record_panics(f: fn(&PanicRecord) -> bool) {
+    let _ = RECORDER.set(f);
+}
+
+/// Gives `rec` to the recorder, if there is one; returns whether it took it.
+fn recorded(rec: &PanicRecord) -> bool {
+    RECORDER.get().is_some_and(|f| f(rec))
 }
 
 /// Frames shown from the inside of a deep stack, as on the VM (`glass_vm::report`).

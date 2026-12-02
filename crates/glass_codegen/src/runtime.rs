@@ -21,6 +21,7 @@ declare i64 @llvm.bswap.i64(i64)
 @glass_rt_unit_info = external constant {i64, i64, i64, ptr, ptr, ptr, ptr, ptr, ptr}
 
 declare i32 @glass_rt_start(i32, ptr, ptr, ptr)
+declare i32 @glass_rt_start_tests(i32, ptr, ptr, ptr)
 declare zeroext i1 @glass_rt_read_line(ptr)
 declare {i64, i64} @glass_rt_read_all()
 declare noalias ptr @glass_rt_alloc(i64)
