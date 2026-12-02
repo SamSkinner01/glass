@@ -108,3 +108,7 @@ For completion, hover, live errors and quick fixes, set up [VS Code, VSCodium or
 | `PROMPT.md` | The design and implementation plan Glass was built from |
 
 **Running the tests:** run them one crate at a time, as in `cargo test -p glass_check`. The whole workspace at once needs a lot of memory.
+
+## License
+
+Glass is released under the [MIT License](LICENSE).

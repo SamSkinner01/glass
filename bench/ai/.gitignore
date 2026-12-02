@@ -1,2 +1,8 @@
-results/
+results/*
+# Published runs, cited by REPORT.md and REPORT-early.md:
+!results/phase3-early/
+!results/phase9-haiku/
+!results/phase9-sonnet/
+!results/hard-haiku/
+!results/hard-sonnet/
 __pycache__/

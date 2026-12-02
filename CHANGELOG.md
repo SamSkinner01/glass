@@ -23,4 +23,9 @@ This release closes the performance shortfalls 0.1.0 reported, and adds a harder
 
 - **Eight hard multi-file AI tasks** ([report](bench/ai/REPORT.md#011-eight-hard-multi-file-tasks)): four extensions and four bug fixes, with starters of 453 to 744 lines over 8 to 12 modules. Each bug report leaves one bug out. With Claude Haiku and Sonnet standing in for the model, as in 0.1.0: both models passed every task in both languages within two rounds, and every Glass attempt that type-checked passed all its hidden tests (82 of 82 across both task sets). Glass passed 7 of 8 tasks at the first attempt with each model. Python passed 7 of 8 with Haiku and 8 of 8 with Sonnet. Every first-attempt miss, in either language, was a mistake a checker finds without running the code. Glass's misses had certain fixes, so `glass check --fix` alone makes them pass. Even these tasks don't show Glass beating Python with these models.
 - The task linter run by `bench/ai/run --validate` no longer flags `{{name}}` template text as mistaken interpolation, or a `var self` method that changes a field through a method call (`self.items.remove_at(0)`) as never mutating.
+- The raw model replies, feedback and scores behind both AI reports are now committed under `bench/ai/results/`, so the reports' links resolve in a fresh clone.
 - Four new differential-corpus programs cover the new native paths: `str_slices`, `str_contains`, `split_count` and `sorts`.
+
+### Repository
+
+- Glass is released under the MIT License, now in [LICENSE](LICENSE). The crate, editor-extension and grammar metadata said `MIT OR Apache-2.0` and now say `MIT`.

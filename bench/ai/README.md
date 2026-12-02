@@ -13,7 +13,7 @@ bench/ai/
   pytest_lite.py      stand-in for pytest when it isn't installed
   tools/glass_lint.py heuristic Glass rule checks used by --validate
   tasks/<id>/         one directory per task (format below)
-  results/            default output directory (not committed)
+  results/            default output directory; only the published runs are committed
 ```
 
 ## Running it

@@ -4,7 +4,7 @@
   "description": "Glass language support: highlighting, diagnostics, completion, hover, inlay hints, formatting and test lenses through `glass lsp`.",
   "version": "0.1.0",
   "publisher": "glass-lang",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.91.0"
   },

@@ -76,7 +76,7 @@ By category, both models scored 100% at first attempt on data transformation, JS
 **Tasks:** the eight hard tasks added in 0.1.1: four extensions (`ext_job_retries`, `ext_ledger_currency`, `ext_router_params`, `ext_stock_lots`) and four bug fixes (`fix_dep_resolver`, `fix_rate_limiter`, `fix_report_pipeline`, `fix_template_engine`). Their starters are 453 to 744 lines over 8 to 12 modules, 2.5 to 4 times the largest Phase 9 starter (183 lines). An extension changes 6 to 8 modules and several enums, so match sites in other modules must be found. Each bug-fix task has four bugs in three or four modules, and its report leaves one out: only the spec's statement of intended behavior reveals it.
 **Raw data:** `bench/ai/results/hard-haiku/` and `bench/ai/results/hard-sonnet/`, laid out like the Phase 9 data.
 
-The protocol was the same as above: Claude Haiku and Claude Sonnet subagents stood in for the model command, with separate stand-ins per language, each reading only its system prompt and the harness's messages. Every round was scored with a copy of `glass` frozen before the first reply was read, so no compiler change made during the run could affect the scores.
+The protocol was the same as above: Claude Haiku and Claude Sonnet subagents stood in for the model command, with separate stand-ins per language, each reading only its system prompt and the harness's messages. Every round was scored with a copy of `glass` frozen before the first reply was read (built at commit 2505059), so no compiler change made during the run could affect the scores.
 
 | Metric | Sonnet Glass | Sonnet Python | Haiku Glass | Haiku Python |
 |---|---|---|---|---|

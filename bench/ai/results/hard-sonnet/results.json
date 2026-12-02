@@ -1,0 +1,1971 @@
+{
+  "config": {
+    "started": "2026-12-02T13:56:31",
+    "mode": "score",
+    "model_cmd": null,
+    "score_dir": "<scratch>/hard/sonnet/attempts",
+    "langs": [
+      "glass",
+      "python"
+    ],
+    "check_only": false,
+    "iterations": 5,
+    "tasks": [
+      "alg_lru_cache",
+      "alg_merge_intervals",
+      "alg_shortest_path",
+      "alg_topo_sort",
+      "api_create_order",
+      "api_paginate",
+      "api_repo_stars",
+      "api_retry",
+      "cli_grep",
+      "cli_todo",
+      "cli_wc",
+      "conc_crawl",
+      "conc_fetch_all",
+      "conc_par_wordfreq",
+      "dt_dedupe_contacts",
+      "dt_inverted_index",
+      "dt_pivot_table",
+      "dt_sales_by_region",
+      "ext_inventory_rename",
+      "ext_job_retries",
+      "ext_ledger_currency",
+      "ext_payment_wallet",
+      "ext_router_params",
+      "ext_shapes_triangle",
+      "ext_stock_lots",
+      "fix_bank_ledger",
+      "fix_compile_errors",
+      "fix_dep_resolver",
+      "fix_moving_average",
+      "fix_rate_limiter",
+      "fix_report_pipeline",
+      "fix_template_engine",
+      "fix_tokenizer",
+      "fp_csv_totals",
+      "fp_dir_stats",
+      "fp_env_rewrite",
+      "fp_merge_logs",
+      "sp_ini_parser",
+      "sp_parse_duration",
+      "sp_query_string",
+      "sp_semver_sort"
+    ],
+    "glass": "<scratch>/hard/glass-frozen",
+    "prompt_format": "text"
+  },
+  "runs": [
+    {
+      "lang": "glass",
+      "overall": {
+        "tasks": 41,
+        "scored": 8,
+        "not_scored": {
+          "alg_lru_cache": "no_attempts",
+          "alg_merge_intervals": "no_attempts",
+          "alg_shortest_path": "no_attempts",
+          "alg_topo_sort": "no_attempts",
+          "api_create_order": "no_attempts",
+          "api_paginate": "no_attempts",
+          "api_repo_stars": "no_attempts",
+          "api_retry": "no_attempts",
+          "cli_grep": "no_attempts",
+          "cli_todo": "no_attempts",
+          "cli_wc": "no_attempts",
+          "conc_crawl": "no_attempts",
+          "conc_fetch_all": "no_attempts",
+          "conc_par_wordfreq": "no_attempts",
+          "dt_dedupe_contacts": "no_attempts",
+          "dt_inverted_index": "no_attempts",
+          "dt_pivot_table": "no_attempts",
+          "dt_sales_by_region": "no_attempts",
+          "ext_inventory_rename": "no_attempts",
+          "ext_payment_wallet": "no_attempts",
+          "ext_shapes_triangle": "no_attempts",
+          "fix_bank_ledger": "no_attempts",
+          "fix_compile_errors": "no_attempts",
+          "fix_moving_average": "no_attempts",
+          "fix_tokenizer": "no_attempts",
+          "fp_csv_totals": "no_attempts",
+          "fp_dir_stats": "no_attempts",
+          "fp_env_rewrite": "no_attempts",
+          "fp_merge_logs": "no_attempts",
+          "sp_ini_parser": "no_attempts",
+          "sp_parse_duration": "no_attempts",
+          "sp_query_string": "no_attempts",
+          "sp_semver_sort": "no_attempts"
+        },
+        "first_attempt_parse_rate": 1.0,
+        "first_attempt_check_rate": 0.875,
+        "first_attempt_pass_rate": 0.875,
+        "pass_rate_within_n": 1.0,
+        "mean_iterations_to_green": 1.125,
+        "input_tokens": 177463,
+        "output_tokens": 31448,
+        "total_tokens": 208911,
+        "tokens_estimated": true,
+        "ungranted_capability_attempts": 0,
+        "error_codes": {
+          "E0405": 1
+        },
+        "first_attempt_error_codes": {
+          "E0405": 1
+        }
+      },
+      "categories": {
+        "data_transformation": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "dt_dedupe_contacts": "no_attempts",
+            "dt_inverted_index": "no_attempts",
+            "dt_pivot_table": "no_attempts",
+            "dt_sales_by_region": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "string_parsing": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "sp_ini_parser": "no_attempts",
+            "sp_parse_duration": "no_attempts",
+            "sp_query_string": "no_attempts",
+            "sp_semver_sort": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "json_api": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "api_create_order": "no_attempts",
+            "api_paginate": "no_attempts",
+            "api_repo_stars": "no_attempts",
+            "api_retry": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "file_processing": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "fp_csv_totals": "no_attempts",
+            "fp_dir_stats": "no_attempts",
+            "fp_env_rewrite": "no_attempts",
+            "fp_merge_logs": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "algorithms": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "alg_lru_cache": "no_attempts",
+            "alg_merge_intervals": "no_attempts",
+            "alg_shortest_path": "no_attempts",
+            "alg_topo_sort": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "cli_tools": {
+          "tasks": 3,
+          "scored": 0,
+          "not_scored": {
+            "cli_grep": "no_attempts",
+            "cli_todo": "no_attempts",
+            "cli_wc": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "concurrency": {
+          "tasks": 3,
+          "scored": 0,
+          "not_scored": {
+            "conc_crawl": "no_attempts",
+            "conc_fetch_all": "no_attempts",
+            "conc_par_wordfreq": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "bug_fix": {
+          "tasks": 8,
+          "scored": 4,
+          "not_scored": {
+            "fix_bank_ledger": "no_attempts",
+            "fix_compile_errors": "no_attempts",
+            "fix_moving_average": "no_attempts",
+            "fix_tokenizer": "no_attempts"
+          },
+          "first_attempt_parse_rate": 1.0,
+          "first_attempt_check_rate": 1.0,
+          "first_attempt_pass_rate": 1.0,
+          "pass_rate_within_n": 1.0,
+          "mean_iterations_to_green": 1.0,
+          "input_tokens": 72834,
+          "output_tokens": 8437,
+          "total_tokens": 81271,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "extension": {
+          "tasks": 7,
+          "scored": 4,
+          "not_scored": {
+            "ext_inventory_rename": "no_attempts",
+            "ext_payment_wallet": "no_attempts",
+            "ext_shapes_triangle": "no_attempts"
+          },
+          "first_attempt_parse_rate": 1.0,
+          "first_attempt_check_rate": 0.75,
+          "first_attempt_pass_rate": 0.75,
+          "pass_rate_within_n": 1.0,
+          "mean_iterations_to_green": 1.25,
+          "input_tokens": 104629,
+          "output_tokens": 23011,
+          "total_tokens": 127640,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {
+            "E0405": 1
+          },
+          "first_attempt_error_codes": {
+            "E0405": 1
+          }
+        }
+      },
+      "tasks": [
+        {
+          "task": "alg_lru_cache",
+          "category": "algorithms",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_merge_intervals",
+          "category": "algorithms",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_shortest_path",
+          "category": "algorithms",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_topo_sort",
+          "category": "algorithms",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_create_order",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_paginate",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_repo_stars",
+          "category": "json_api",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_retry",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_grep",
+          "category": "cli_tools",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_todo",
+          "category": "cli_tools",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_wc",
+          "category": "cli_tools",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_crawl",
+          "category": "concurrency",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_fetch_all",
+          "category": "concurrency",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_par_wordfreq",
+          "category": "concurrency",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_dedupe_contacts",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_inverted_index",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_pivot_table",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_sales_by_region",
+          "category": "data_transformation",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_inventory_rename",
+          "category": "extension",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_job_retries",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/config.gls",
+                "src/events.gls",
+                "src/logfmt.gls",
+                "src/metrics.gls",
+                "src/pool.gls",
+                "src/report.gls",
+                "src/state.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 19242,
+              "output_tokens": 5870,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 1,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 24,
+              "tests_failed": 0,
+              "tests_total": 24,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 19242,
+          "output_tokens": 5870,
+          "total_tokens": 25112,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "ext_ledger_currency",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/balancing.gls",
+                "src/errors.gls",
+                "src/journal.gls",
+                "src/ledger.gls",
+                "src/lines.gls",
+                "src/money.gls",
+                "src/parser.gls",
+                "src/report.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 18774,
+              "output_tokens": 4699,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 21,
+              "tests_failed": 0,
+              "tests_total": 21,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 18774,
+          "output_tokens": 4699,
+          "total_tokens": 23473,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "ext_payment_wallet",
+          "category": "extension",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_router_params",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/context.gls",
+                "src/matcher.gls",
+                "src/message.gls",
+                "src/route.gls",
+                "src/server.gls",
+                "src/table.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 20900,
+              "output_tokens": 4757,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": false,
+              "tests_ok": null,
+              "green": false,
+              "errors": 1,
+              "warnings": 0,
+              "error_codes": {
+                "E0405": 1
+              },
+              "r0009": 0,
+              "tests_passed": 0,
+              "tests_failed": 0,
+              "tests_total": 0,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ]
+            },
+            {
+              "n": 2,
+              "files": [
+                "src/table.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 25867,
+              "output_tokens": 2000,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 21,
+              "tests_failed": 0,
+              "tests_total": 21,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 2,
+          "first_parse": true,
+          "first_check": false,
+          "first_pass": false,
+          "passed": true,
+          "iterations_to_green": 2,
+          "input_tokens": 46767,
+          "output_tokens": 6757,
+          "total_tokens": 53524,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {
+            "E0405": 1
+          },
+          "first_error_codes": {
+            "E0405": 1
+          }
+        },
+        {
+          "task": "ext_shapes_triangle",
+          "category": "extension",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_stock_lots",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/allocate.gls",
+                "src/audit_log.gls",
+                "src/commands.gls",
+                "src/engine.gls",
+                "src/parse.gls",
+                "src/reports.gls",
+                "src/stock.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 19846,
+              "output_tokens": 5685,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 22,
+              "tests_failed": 0,
+              "tests_total": 22,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.03
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 19846,
+          "output_tokens": 5685,
+          "total_tokens": 25531,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_bank_ledger",
+          "category": "bug_fix",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_compile_errors",
+          "category": "bug_fix",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_dep_resolver",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/constraint.gls",
+                "src/plan.gls",
+                "src/resolve.gls",
+                "src/version.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 18812,
+              "output_tokens": 3303,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 23,
+              "tests_failed": 0,
+              "tests_total": 23,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 18812,
+          "output_tokens": 3303,
+          "total_tokens": 22115,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_moving_average",
+          "category": "bug_fix",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_rate_limiter",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/bucket.gls",
+                "src/config.gls",
+                "src/decision.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 17884,
+              "output_tokens": 1906,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 22,
+              "tests_failed": 0,
+              "tests_total": 22,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 17884,
+          "output_tokens": 1906,
+          "total_tokens": 19790,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_report_pipeline",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/csv_reader.gls",
+                "src/filters.gls",
+                "src/pages.gls",
+                "src/stats.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 17846,
+              "output_tokens": 1479,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 23,
+              "tests_failed": 0,
+              "tests_total": 23,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [
+                "io"
+              ],
+              "test_seconds": 0.01
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 17846,
+          "output_tokens": 1479,
+          "total_tokens": 19325,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_template_engine",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "src/context.gls",
+                "src/filters.gls",
+                "src/lexer.gls"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 18292,
+              "output_tokens": 1749,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": 0,
+              "tests_passed": 19,
+              "tests_failed": 0,
+              "tests_total": 19,
+              "tool_error": null,
+              "check_seconds": 0.01,
+              "effects": [],
+              "test_seconds": 0.02
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 18292,
+          "output_tokens": 1749,
+          "total_tokens": 20041,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": 0,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_tokenizer",
+          "category": "bug_fix",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_csv_totals",
+          "category": "file_processing",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_dir_stats",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_env_rewrite",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_merge_logs",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_ini_parser",
+          "category": "string_parsing",
+          "difficulty": "hard",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_parse_duration",
+          "category": "string_parsing",
+          "difficulty": "easy",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_query_string",
+          "category": "string_parsing",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_semver_sort",
+          "category": "string_parsing",
+          "difficulty": "medium",
+          "lang": "glass",
+          "status": "no_attempts",
+          "iterations": []
+        }
+      ]
+    },
+    {
+      "lang": "python",
+      "overall": {
+        "tasks": 41,
+        "scored": 8,
+        "not_scored": {
+          "alg_lru_cache": "no_attempts",
+          "alg_merge_intervals": "no_attempts",
+          "alg_shortest_path": "no_attempts",
+          "alg_topo_sort": "no_attempts",
+          "api_create_order": "no_attempts",
+          "api_paginate": "no_attempts",
+          "api_repo_stars": "no_attempts",
+          "api_retry": "no_attempts",
+          "cli_grep": "no_attempts",
+          "cli_todo": "no_attempts",
+          "cli_wc": "no_attempts",
+          "conc_crawl": "no_attempts",
+          "conc_fetch_all": "no_attempts",
+          "conc_par_wordfreq": "no_attempts",
+          "dt_dedupe_contacts": "no_attempts",
+          "dt_inverted_index": "no_attempts",
+          "dt_pivot_table": "no_attempts",
+          "dt_sales_by_region": "no_attempts",
+          "ext_inventory_rename": "no_attempts",
+          "ext_payment_wallet": "no_attempts",
+          "ext_shapes_triangle": "no_attempts",
+          "fix_bank_ledger": "no_attempts",
+          "fix_compile_errors": "no_attempts",
+          "fix_moving_average": "no_attempts",
+          "fix_tokenizer": "no_attempts",
+          "fp_csv_totals": "no_attempts",
+          "fp_dir_stats": "no_attempts",
+          "fp_env_rewrite": "no_attempts",
+          "fp_merge_logs": "no_attempts",
+          "sp_ini_parser": "no_attempts",
+          "sp_parse_duration": "no_attempts",
+          "sp_query_string": "no_attempts",
+          "sp_semver_sort": "no_attempts"
+        },
+        "first_attempt_parse_rate": 1.0,
+        "first_attempt_check_rate": 1.0,
+        "first_attempt_pass_rate": 1.0,
+        "pass_rate_within_n": 1.0,
+        "mean_iterations_to_green": 1.0,
+        "input_tokens": 59442,
+        "output_tokens": 28615,
+        "total_tokens": 88057,
+        "tokens_estimated": true,
+        "ungranted_capability_attempts": null,
+        "error_codes": {},
+        "first_attempt_error_codes": {}
+      },
+      "categories": {
+        "data_transformation": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "dt_dedupe_contacts": "no_attempts",
+            "dt_inverted_index": "no_attempts",
+            "dt_pivot_table": "no_attempts",
+            "dt_sales_by_region": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "string_parsing": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "sp_ini_parser": "no_attempts",
+            "sp_parse_duration": "no_attempts",
+            "sp_query_string": "no_attempts",
+            "sp_semver_sort": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "json_api": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "api_create_order": "no_attempts",
+            "api_paginate": "no_attempts",
+            "api_repo_stars": "no_attempts",
+            "api_retry": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "file_processing": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "fp_csv_totals": "no_attempts",
+            "fp_dir_stats": "no_attempts",
+            "fp_env_rewrite": "no_attempts",
+            "fp_merge_logs": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "algorithms": {
+          "tasks": 4,
+          "scored": 0,
+          "not_scored": {
+            "alg_lru_cache": "no_attempts",
+            "alg_merge_intervals": "no_attempts",
+            "alg_shortest_path": "no_attempts",
+            "alg_topo_sort": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "cli_tools": {
+          "tasks": 3,
+          "scored": 0,
+          "not_scored": {
+            "cli_grep": "no_attempts",
+            "cli_todo": "no_attempts",
+            "cli_wc": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "concurrency": {
+          "tasks": 3,
+          "scored": 0,
+          "not_scored": {
+            "conc_crawl": "no_attempts",
+            "conc_fetch_all": "no_attempts",
+            "conc_par_wordfreq": "no_attempts"
+          },
+          "first_attempt_parse_rate": null,
+          "first_attempt_check_rate": null,
+          "first_attempt_pass_rate": null,
+          "pass_rate_within_n": null,
+          "mean_iterations_to_green": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0,
+          "tokens_estimated": false,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "bug_fix": {
+          "tasks": 8,
+          "scored": 4,
+          "not_scored": {
+            "fix_bank_ledger": "no_attempts",
+            "fix_compile_errors": "no_attempts",
+            "fix_moving_average": "no_attempts",
+            "fix_tokenizer": "no_attempts"
+          },
+          "first_attempt_parse_rate": 1.0,
+          "first_attempt_check_rate": 1.0,
+          "first_attempt_pass_rate": 1.0,
+          "pass_rate_within_n": 1.0,
+          "mean_iterations_to_green": 1.0,
+          "input_tokens": 26540,
+          "output_tokens": 8749,
+          "total_tokens": 35289,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        },
+        "extension": {
+          "tasks": 7,
+          "scored": 4,
+          "not_scored": {
+            "ext_inventory_rename": "no_attempts",
+            "ext_payment_wallet": "no_attempts",
+            "ext_shapes_triangle": "no_attempts"
+          },
+          "first_attempt_parse_rate": 1.0,
+          "first_attempt_check_rate": 1.0,
+          "first_attempt_pass_rate": 1.0,
+          "pass_rate_within_n": 1.0,
+          "mean_iterations_to_green": 1.0,
+          "input_tokens": 32902,
+          "output_tokens": 19866,
+          "total_tokens": 52768,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_attempt_error_codes": {}
+        }
+      },
+      "tasks": [
+        {
+          "task": "alg_lru_cache",
+          "category": "algorithms",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_merge_intervals",
+          "category": "algorithms",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_shortest_path",
+          "category": "algorithms",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "alg_topo_sort",
+          "category": "algorithms",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_create_order",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_paginate",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_repo_stars",
+          "category": "json_api",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "api_retry",
+          "category": "json_api",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_grep",
+          "category": "cli_tools",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_todo",
+          "category": "cli_tools",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "cli_wc",
+          "category": "cli_tools",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_crawl",
+          "category": "concurrency",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_fetch_all",
+          "category": "concurrency",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "conc_par_wordfreq",
+          "category": "concurrency",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_dedupe_contacts",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_inverted_index",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_pivot_table",
+          "category": "data_transformation",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "dt_sales_by_region",
+          "category": "data_transformation",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_inventory_rename",
+          "category": "extension",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_job_retries",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "config.py",
+                "events.py",
+                "logfmt.py",
+                "metrics.py",
+                "pool.py",
+                "report.py",
+                "state.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 7946,
+              "output_tokens": 5697,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 24,
+              "tests_failed": 0,
+              "tests_total": 24,
+              "tool_error": null,
+              "test_seconds": 0.06
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 7946,
+          "output_tokens": 5697,
+          "total_tokens": 13643,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "ext_ledger_currency",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "balancing.py",
+                "errors.py",
+                "journal.py",
+                "ledger.py",
+                "lines.py",
+                "money.py",
+                "parser.py",
+                "report.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 7108,
+              "output_tokens": 4559,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 21,
+              "tests_failed": 0,
+              "tests_total": 21,
+              "tool_error": null,
+              "test_seconds": 0.05
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 7108,
+          "output_tokens": 4559,
+          "total_tokens": 11667,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "ext_payment_wallet",
+          "category": "extension",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_router_params",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "context.py",
+                "matcher.py",
+                "message.py",
+                "route.py",
+                "server.py",
+                "table.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 9210,
+              "output_tokens": 4090,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 21,
+              "tests_failed": 0,
+              "tests_total": 21,
+              "tool_error": null,
+              "test_seconds": 0.06
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 9210,
+          "output_tokens": 4090,
+          "total_tokens": 13300,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "ext_shapes_triangle",
+          "category": "extension",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "ext_stock_lots",
+          "category": "extension",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "allocate.py",
+                "audit_log.py",
+                "commands.py",
+                "engine.py",
+                "parse.py",
+                "reports.py",
+                "stock.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 8638,
+              "output_tokens": 5520,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 22,
+              "tests_failed": 0,
+              "tests_total": 22,
+              "tool_error": null,
+              "test_seconds": 0.07
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 8638,
+          "output_tokens": 5520,
+          "total_tokens": 14158,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_bank_ledger",
+          "category": "bug_fix",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_compile_errors",
+          "category": "bug_fix",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_dep_resolver",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "constraint.py",
+                "plan.py",
+                "resolve.py",
+                "version.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 7418,
+              "output_tokens": 3314,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 23,
+              "tests_failed": 0,
+              "tests_total": 23,
+              "tool_error": null,
+              "test_seconds": 0.05
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 7418,
+          "output_tokens": 3314,
+          "total_tokens": 10732,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_moving_average",
+          "category": "bug_fix",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fix_rate_limiter",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "bucket.py",
+                "config.py",
+                "decision.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 6370,
+              "output_tokens": 1849,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 22,
+              "tests_failed": 0,
+              "tests_total": 22,
+              "tool_error": null,
+              "test_seconds": 0.09
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 6370,
+          "output_tokens": 1849,
+          "total_tokens": 8219,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_report_pipeline",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "csv_reader.py",
+                "filters.py",
+                "pages.py",
+                "stats.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 6228,
+              "output_tokens": 1468,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 23,
+              "tests_failed": 0,
+              "tests_total": 23,
+              "tool_error": null,
+              "test_seconds": 0.05
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 6228,
+          "output_tokens": 1468,
+          "total_tokens": 7696,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_template_engine",
+          "category": "bug_fix",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "ok",
+          "iterations": [
+            {
+              "n": 1,
+              "files": [
+                "context.py",
+                "filters.py",
+                "lexer.py",
+                "value.py"
+              ],
+              "extract_notes": [],
+              "model_seconds": 0.0,
+              "input_tokens": 6524,
+              "output_tokens": 2118,
+              "tokens_estimated": true,
+              "parse_ok": true,
+              "check_ok": true,
+              "tests_ok": true,
+              "green": true,
+              "errors": 0,
+              "warnings": 0,
+              "error_codes": {},
+              "r0009": null,
+              "tests_passed": 19,
+              "tests_failed": 0,
+              "tests_total": 19,
+              "tool_error": null,
+              "test_seconds": 0.06
+            }
+          ],
+          "attempts": 1,
+          "first_parse": true,
+          "first_check": true,
+          "first_pass": true,
+          "passed": true,
+          "iterations_to_green": 1,
+          "input_tokens": 6524,
+          "output_tokens": 2118,
+          "total_tokens": 8642,
+          "tokens_estimated": true,
+          "ungranted_capability_attempts": null,
+          "error_codes": {},
+          "first_error_codes": {}
+        },
+        {
+          "task": "fix_tokenizer",
+          "category": "bug_fix",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_csv_totals",
+          "category": "file_processing",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_dir_stats",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_env_rewrite",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "fp_merge_logs",
+          "category": "file_processing",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_ini_parser",
+          "category": "string_parsing",
+          "difficulty": "hard",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_parse_duration",
+          "category": "string_parsing",
+          "difficulty": "easy",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_query_string",
+          "category": "string_parsing",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        },
+        {
+          "task": "sp_semver_sort",
+          "category": "string_parsing",
+          "difficulty": "medium",
+          "lang": "python",
+          "status": "no_attempts",
+          "iterations": []
+        }
+      ]
+    }
+  ]
+}
